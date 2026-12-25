@@ -1,0 +1,44 @@
+{
+  "name": "error_429_retry_after",
+  "kind": "error",
+  "request": {
+    "model": "test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 429,
+    "headers": {
+      "Content-Type": "application/json",
+      "Retry-After": "7"
+    },
+    "body": {
+      "error": {
+        "message": "Rate limit reached for requests.",
+        "type": "requests",
+        "param": null,
+        "code": "rate_limit_exceeded"
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "test-model"
+  },
+  "expect": {
+    "error": {
+      "kind": "quota",
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retry_after_ms": 7000
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "name": "error_400_invalid_key",
+  "kind": "error",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 400,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": 400,
+        "message": "API key not valid. Please pass a valid API key.",
+        "status": "INVALID_ARGUMENT"
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1beta/models/gemini-test-model:generateContent",
+    "headers_present": [
+      "x-goog-api-key",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "error": {
+      "kind": "bad_request",
+      "status": 400,
+      "code": "INVALID_ARGUMENT"
+    }
+  }
+}

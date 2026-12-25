@@ -1,0 +1,44 @@
+{
+  "name": "error_503_retry_after",
+  "kind": "error",
+  "request": {
+    "model": "test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 503,
+    "headers": {
+      "Content-Type": "application/json",
+      "Retry-After": "2"
+    },
+    "body": {
+      "error": {
+        "message": "The server is overloaded.",
+        "type": "server_error",
+        "param": null,
+        "code": null
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "test-model"
+  },
+  "expect": {
+    "error": {
+      "kind": "retryable",
+      "status": 503,
+      "code": "server_error",
+      "retry_after_ms": 2000
+    }
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "name": "tools_claude_call",
+  "kind": "tools",
+  "request": {
+    "model": "claude-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Weather in Paris?"
+      }
+    ],
+    "max_tokens": 64,
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "get_weather",
+          "description": "Get the weather for a city.",
+          "parameters": {
+            "properties": {
+              "city": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "city"
+            ],
+            "type": "object"
+          }
+        }
+      }
+    ],
+    "tool_choice": "auto"
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "content": [
+        {
+          "text": "Let me check.",
+          "type": "text"
+        },
+        {
+          "id": "toolu_synthetic_1",
+          "input": {
+            "city": "Paris"
+          },
+          "name": "get_weather",
+          "type": "tool_use"
+        }
+      ],
+      "id": "msg_synthetic_1",
+      "model": "claude-test-model",
+      "role": "assistant",
+      "stop_reason": "tool_use",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "input_tokens": 50,
+        "output_tokens": 30
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/projects/zw-test-project/locations/us-central1/publishers/anthropic/models/claude-test-model:rawPredict",
+    "headers_present": [
+      "Authorization",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "response": {
+      "id": "msg_synthetic_1",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "claude-test-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Let me check.",
+            "tool_calls": [
+              {
+                "id": "toolu_synthetic_1",
+                "type": "function",
+                "function": {
+                  "name": "get_weather",
+                  "arguments": "{\"city\":\"Paris\"}"
+                }
+              }
+            ]
+          },
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 50,
+        "completion_tokens": 30,
+        "total_tokens": 80
+      }
+    }
+  }
+}

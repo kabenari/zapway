@@ -1,0 +1,42 @@
+{
+  "name": "error_404_model_not_found",
+  "kind": "error",
+  "request": {
+    "model": "test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 404,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "message": "model 'test-model' not found",
+        "type": "api_error",
+        "param": null,
+        "code": null
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "test-model"
+  },
+  "expect": {
+    "error": {
+      "kind": "bad_request",
+      "status": 404,
+      "code": "api_error"
+    }
+  }
+}

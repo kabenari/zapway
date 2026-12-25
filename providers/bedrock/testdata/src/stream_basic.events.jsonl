@@ -1,0 +1,6 @@
+{"event": "messageStart", "payload": {"role": "assistant"}}
+{"event": "contentBlockDelta", "payload": {"contentBlockIndex": 0, "delta": {"text": "Hello"}}}
+{"event": "contentBlockDelta", "payload": {"contentBlockIndex": 0, "delta": {"text": " there."}}}
+{"event": "contentBlockStop", "payload": {"contentBlockIndex": 0}}
+{"event": "messageStop", "payload": {"stopReason": "end_turn"}}
+{"event": "metadata", "payload": {"usage": {"inputTokens": 12, "outputTokens": 5, "totalTokens": 17}, "metrics": {"latencyMs": 210}}}

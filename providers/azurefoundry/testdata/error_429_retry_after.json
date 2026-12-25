@@ -1,0 +1,43 @@
+{
+  "name": "error_429_retry_after",
+  "kind": "error",
+  "request": {
+    "model": "Phi-4-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 429,
+    "headers": {
+      "Content-Type": "application/json",
+      "Retry-After": "7"
+    },
+    "body": {
+      "error": {
+        "code": "429",
+        "message": "Rate limit is exceeded. Try again later.",
+        "status": 429
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "Phi-4-synthetic"
+  },
+  "expect": {
+    "error": {
+      "kind": "quota",
+      "status": 429,
+      "code": "429",
+      "retry_after_ms": 7000
+    }
+  }
+}

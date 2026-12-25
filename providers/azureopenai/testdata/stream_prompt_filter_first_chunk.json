@@ -1,0 +1,61 @@
+{
+  "name": "stream_prompt_filter_first_chunk",
+  "kind": "stream",
+  "request": {
+    "model": "gpt4o-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Say hi."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"id\":\"\",\"object\":\"\",\"created\":0,\"model\":\"\",\"prompt_filter_results\":[{\"prompt_index\":0,\"content_filter_results\":{\"hate\":{\"filtered\":false,\"severity\":\"safe\"}}}],\"choices\":[]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"gpt4o-synthetic\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"gpt4o-synthetic\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Hi\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"gpt4o-synthetic\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"gpt4o-synthetic\",\"choices\":[],\"usage\":{\"prompt_tokens\":8,\"completion_tokens\":2,\"total_tokens\":10}}\n\ndata: [DONE]\n\n"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/openai/deployments/gpt4o-synthetic/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "gpt4o-synthetic"
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "chatcmpl-synthetic-1",
+        "model": "gpt4o-synthetic"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "Hi"
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "stop"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 8,
+          "completion_tokens": 2,
+          "total_tokens": 10
+        }
+      }
+    ]
+  }
+}

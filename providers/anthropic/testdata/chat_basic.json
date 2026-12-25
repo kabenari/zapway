@@ -1,0 +1,71 @@
+{
+  "name": "chat_basic",
+  "kind": "chat",
+  "request": {
+    "model": "claude-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Say hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "id": "msg_synthetic_1",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-test-model",
+      "content": [
+        {
+          "type": "text",
+          "text": "Hello there."
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 12,
+        "output_tokens": 6
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/messages",
+    "headers_present": [
+      "x-api-key",
+      "anthropic-version",
+      "Content-Type"
+    ],
+    "body_model": "claude-test-model"
+  },
+  "expect": {
+    "response": {
+      "id": "msg_synthetic_1",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "claude-test-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Hello there."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 12,
+        "completion_tokens": 6,
+        "total_tokens": 18
+      }
+    }
+  }
+}

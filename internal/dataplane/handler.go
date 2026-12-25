@@ -1,0 +1,163 @@
+// Package dataplane builds the HTTP handler served on the data-plane listener:
+// probes, the middleware chain and the ingress surfaces.
+package dataplane
+
+import (
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/zapway/zapway/internal/credpool"
+	"github.com/zapway/zapway/internal/health"
+	"github.com/zapway/zapway/internal/policy"
+	"github.com/zapway/zapway/internal/pricing"
+	"github.com/zapway/zapway/internal/router"
+	"github.com/zapway/zapway/internal/snapshot"
+	"github.com/zapway/zapway/internal/telemetry"
+	"github.com/zapway/zapway/pkg/provider"
+)
+
+// SnapshotSource yields the current config snapshot. *snapshot.Holder
+// satisfies it.
+type SnapshotSource interface{ Current() *snapshot.Snapshot }
+
+// Options are the data-plane tunables. Zero values mean the default.
+type Options struct {
+	RequestTimeout      time.Duration // default 30s: non-stream call, and time to first frame on streams
+	ConnectTimeout      time.Duration // default 10s: dial and TLS handshake
+	MaxBodyBytes        int64         // default 20 MiB
+	MaxIdleConnsPerHost int           // default 32
+	// CredentialPool tunes the per-provider credential pools. Zero means the
+	// credpool defaults; Now defaults to Deps.Now. Provider and Logger are set
+	// per target and any value here is overwritten.
+	CredentialPool credpool.Options
+}
+
+// Defaults applied to zero Options fields.
+const (
+	defaultRequestTimeout      = 30 * time.Second
+	defaultConnectTimeout      = 10 * time.Second
+	defaultMaxBodyBytes        = 20 << 20
+	defaultMaxIdleConnsPerHost = 32
+)
+
+func (o Options) withDefaults() Options {
+	if o.RequestTimeout <= 0 {
+		o.RequestTimeout = defaultRequestTimeout
+	}
+	if o.ConnectTimeout <= 0 {
+		o.ConnectTimeout = defaultConnectTimeout
+	}
+	if o.MaxBodyBytes <= 0 {
+		o.MaxBodyBytes = defaultMaxBodyBytes
+	}
+	if o.MaxIdleConnsPerHost <= 0 {
+		o.MaxIdleConnsPerHost = defaultMaxIdleConnsPerHost
+	}
+	return o
+}
+
+// Deps is everything the data plane needs. A nil Logger discards, a nil Usage
+// is telemetry.NopSink, a nil Snapshots is an empty holder (every key is
+// unknown) and a nil Providers is provider.Default().
+type Deps struct {
+	Ready     *health.Readiness
+	Snapshots SnapshotSource
+	Providers *provider.Registry
+	Usage     telemetry.Sink
+	Pricing   *pricing.Catalog // nil: no catalogue; only per-model overrides price
+	// Admitter enforces rate limits and budgets. nil builds an in-memory one
+	// with no spend writer, which admits everything while no limits or budgets
+	// are configured.
+	Admitter *policy.Admitter
+	// Health is the circuit-breaker seam (WI-35). nil allows every target.
+	Health  router.Health
+	Logger  *slog.Logger
+	Options Options
+	Now     func() time.Time // tests only; default time.Now
+}
+
+// methodNotAllowed answers a known route called with the wrong method: a 405
+// with the Allow header listing the accepted methods.
+func methodNotAllowed(allowed ...string) http.HandlerFunc {
+	allow := strings.Join(allowed, ", ")
+	use := "Use " + strings.Join(allowed, " or ") + " for this endpoint."
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Allow", allow)
+		writeError(w, apiError{Status: http.StatusMethodNotAllowed, Type: typeInvalidRequest, Code: "method_not_allowed", Message: use})
+	}
+}
+
+// Gateway is the data plane: its HTTP handler and the in-process playground
+// runner. Both use the same chat pipeline, so rate limits, budgets, provider
+// targets and credential pools are shared.
+type Gateway struct {
+	chat    *chatHandler
+	handler http.Handler
+}
+
+// Handler returns the data-plane HTTP handler.
+func (g *Gateway) Handler() http.Handler { return g.handler }
+
+// NewHandler returns the data-plane handler: probes outside the middleware
+// chain, and /v1/ routes inside it.
+func NewHandler(d Deps) http.Handler { return New(d).Handler() }
+
+// New builds the data plane.
+func New(d Deps) *Gateway {
+	if d.Logger == nil {
+		d.Logger = slog.New(slog.DiscardHandler)
+	}
+	if d.Ready == nil {
+		d.Ready = health.NewReadiness()
+	}
+	if d.Usage == nil {
+		d.Usage = telemetry.NopSink{}
+	}
+	if d.Snapshots == nil {
+		d.Snapshots = snapshot.NewHolder()
+	}
+	if d.Providers == nil {
+		d.Providers = provider.Default()
+	}
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	if d.Admitter == nil {
+		d.Admitter = policy.NewAdmitter(policy.AdmitterOptions{Now: d.Now})
+	}
+	opts := d.Options.withDefaults()
+	if opts.CredentialPool.Now == nil {
+		opts.CredentialPool.Now = d.Now
+	}
+
+	chat := &chatHandler{
+		snaps:   d.Snapshots,
+		targets: newTargets(d.Providers, opts, d.Logger),
+		usage:   d.Usage,
+		opts:    opts,
+		now:     d.Now,
+		pricing: d.Pricing,
+		log:     d.Logger,
+		policy:  policy.NewEngine(),
+		router:  router.New(router.Options{Health: d.Health, DefaultTimeout: opts.RequestTimeout, Logger: d.Logger}),
+		adm:     d.Admitter,
+	}
+
+	v1 := http.NewServeMux()
+	v1.HandleFunc("POST /v1/chat/completions", chat.serve)
+	v1.HandleFunc("/v1/chat/completions", methodNotAllowed(http.MethodPost))
+	v1.HandleFunc("POST /v1/embeddings", chat.serveEmbeddings)
+	v1.HandleFunc("/v1/embeddings", methodNotAllowed(http.MethodPost))
+	v1.HandleFunc("GET /v1/models", chat.serveModels) // HEAD is served by the same pattern
+	v1.HandleFunc("/v1/models", methodNotAllowed(http.MethodGet, http.MethodHead))
+	v1.HandleFunc("/v1/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, apiError{Status: http.StatusNotFound, Type: typeInvalidRequest, Code: "not_found", Message: "Unknown API route."})
+	})
+
+	mux := http.NewServeMux()
+	health.Register(mux, d.Ready) // outside the chain: probes are not request-logged
+	mux.Handle("/v1/", chain(v1, d.Logger, d.Now, opts.MaxBodyBytes))
+	return &Gateway{chat: chat, handler: mux}
+}

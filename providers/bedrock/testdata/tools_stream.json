@@ -1,0 +1,112 @@
+{
+  "name": "tools_stream",
+  "kind": "stream",
+  "request": {
+    "model": "anthropic.claude-test-v1:0",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Weather in Paris?"
+      }
+    ],
+    "max_tokens": 64,
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "get_weather",
+          "description": "Get the weather for a city.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "city": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "city"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/vnd.amazon.eventstream",
+      "x-amzn-requestid": "req-synthetic-9"
+    },
+    "body_base64": "AAAAdwAAAFKrtdNuDTpjb250ZW50LXR5cGUHABBhcHBsaWNhdGlvbi9qc29uDTptZXNzYWdlLXR5cGUHAAVldmVudAs6ZXZlbnQtdHlwZQcADG1lc3NhZ2VTdGFydHsicm9sZSI6ICJhc3Npc3RhbnQifTApxQEAAACfAAAAV8N7q/8NOmNvbnRlbnQtdHlwZQcAEGFwcGxpY2F0aW9uL2pzb24NOm1lc3NhZ2UtdHlwZQcABWV2ZW50CzpldmVudC10eXBlBwARY29udGVudEJsb2NrRGVsdGF7ImNvbnRlbnRCbG9ja0luZGV4IjogMCwgImRlbHRhIjogeyJ0ZXh0IjogIkNoZWNraW5nLiJ9fZ9nCk8AAAB+AAAAVqHIdQYNOmNvbnRlbnQtdHlwZQcAEGFwcGxpY2F0aW9uL2pzb24NOm1lc3NhZ2UtdHlwZQcABWV2ZW50CzpldmVudC10eXBlBwAQY29udGVudEJsb2NrU3RvcHsiY29udGVudEJsb2NrSW5kZXgiOiAwfXTLwy0AAADSAAAAV2MYNwcNOmNvbnRlbnQtdHlwZQcAEGFwcGxpY2F0aW9uL2pzb24NOm1lc3NhZ2UtdHlwZQcABWV2ZW50CzpldmVudC10eXBlBwARY29udGVudEJsb2NrU3RhcnR7ImNvbnRlbnRCbG9ja0luZGV4IjogMSwgInN0YXJ0IjogeyJ0b29sVXNlIjogeyJ0b29sVXNlSWQiOiAidG9vbHVzZV9zeW50aGV0aWNfMSIsICJuYW1lIjogImdldF93ZWF0aGVyIn19fU5jssAAAACuAAAAV186OskNOmNvbnRlbnQtdHlwZQcAEGFwcGxpY2F0aW9uL2pzb24NOm1lc3NhZ2UtdHlwZQcABWV2ZW50CzpldmVudC10eXBlBwARY29udGVudEJsb2NrRGVsdGF7ImNvbnRlbnRCbG9ja0luZGV4IjogMSwgImRlbHRhIjogeyJ0b29sVXNlIjogeyJpbnB1dCI6ICJ7XCJjaXR5XCI6In19farJ+TkAAACuAAAAV186OskNOmNvbnRlbnQtdHlwZQcAEGFwcGxpY2F0aW9uL2pzb24NOm1lc3NhZ2UtdHlwZQcABWV2ZW50CzpldmVudC10eXBlBwARY29udGVudEJsb2NrRGVsdGF7ImNvbnRlbnRCbG9ja0luZGV4IjogMSwgImRlbHRhIjogeyJ0b29sVXNlIjogeyJpbnB1dCI6ICJcIlBhcmlzXCJ9In19fSu9uhcAAAB+AAAAVqHIdQYNOmNvbnRlbnQtdHlwZQcAEGFwcGxpY2F0aW9uL2pzb24NOm1lc3NhZ2UtdHlwZQcABWV2ZW50CzpldmVudC10eXBlBwAQY29udGVudEJsb2NrU3RvcHsiY29udGVudEJsb2NrSW5kZXgiOiAxfW3Q8mwAAAB7AAAAUfdMb9UNOmNvbnRlbnQtdHlwZQcAEGFwcGxpY2F0aW9uL2pzb24NOm1lc3NhZ2UtdHlwZQcABWV2ZW50CzpldmVudC10eXBlBwALbWVzc2FnZVN0b3B7InN0b3BSZWFzb24iOiAidG9vbF91c2UifVy8IFUAAADCAAAATmeTCEUNOmNvbnRlbnQtdHlwZQcAEGFwcGxpY2F0aW9uL2pzb24NOm1lc3NhZ2UtdHlwZQcABWV2ZW50CzpldmVudC10eXBlBwAIbWV0YWRhdGF7InVzYWdlIjogeyJpbnB1dFRva2VucyI6IDUwLCAib3V0cHV0VG9rZW5zIjogMTgsICJ0b3RhbFRva2VucyI6IDY4fSwgIm1ldHJpY3MiOiB7ImxhdGVuY3lNcyI6IDMwMH19E3Lbcw=="
+  },
+  "check": {
+    "method": "POST",
+    "path": "/model/anthropic.claude-test-v1:0/converse-stream",
+    "headers_present": [
+      "Authorization",
+      "X-Amz-Date",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "req-synthetic-9",
+        "model": "anthropic.claude-test-v1:0"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "Checking."
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "tool_call": {
+            "index": 0,
+            "id": "tooluse_synthetic_1",
+            "name": "get_weather"
+          }
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "tool_call": {
+            "index": 0,
+            "arguments": "{\"city\":"
+          }
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "tool_call": {
+            "index": 0,
+            "arguments": "\"Paris\"}"
+          }
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "tool_calls"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 50,
+          "completion_tokens": 18,
+          "total_tokens": 68
+        }
+      }
+    ]
+  }
+}

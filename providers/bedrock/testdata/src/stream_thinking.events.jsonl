@@ -1,0 +1,9 @@
+{"event": "messageStart", "payload": {"role": "assistant"}}
+{"event": "contentBlockDelta", "payload": {"contentBlockIndex": 0, "delta": {"reasoningContent": {"text": "Add two "}}}}
+{"event": "contentBlockDelta", "payload": {"contentBlockIndex": 0, "delta": {"reasoningContent": {"text": "and two."}}}}
+{"event": "contentBlockDelta", "payload": {"contentBlockIndex": 0, "delta": {"reasoningContent": {"signature": "c2lnLXN5bnRoZXRpYy0x"}}}}
+{"event": "contentBlockStop", "payload": {"contentBlockIndex": 0}}
+{"event": "contentBlockDelta", "payload": {"contentBlockIndex": 1, "delta": {"text": "Four."}}}
+{"event": "contentBlockStop", "payload": {"contentBlockIndex": 1}}
+{"event": "messageStop", "payload": {"stopReason": "end_turn"}}
+{"event": "metadata", "payload": {"usage": {"inputTokens": 14, "outputTokens": 40, "totalTokens": 54}, "metrics": {"latencyMs": 640}}}

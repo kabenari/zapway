@@ -1,0 +1,94 @@
+{
+  "name": "chat_thought_signature",
+  "kind": "chat",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Think, then answer: 2+2?"
+      }
+    ],
+    "max_tokens": 256,
+    "reasoning": {
+      "effort": "low"
+    }
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "candidates": [
+        {
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Adding two and two.",
+                "thought": true
+              },
+              {
+                "text": "4",
+                "thoughtSignature": "c2lnLXN5bnRoZXRpYy0x"
+              }
+            ]
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "usageMetadata": {
+        "promptTokenCount": 9,
+        "candidatesTokenCount": 1,
+        "thoughtsTokenCount": 12,
+        "totalTokenCount": 22
+      },
+      "modelVersion": "gemini-test-model",
+      "responseId": "resp-synthetic-1"
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1beta/models/gemini-test-model:generateContent",
+    "headers_present": [
+      "x-goog-api-key",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "response": {
+      "id": "resp-synthetic-1",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "gemini-test-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "4",
+            "reasoning_blocks": [
+              {
+                "type": "thinking",
+                "text": "Adding two and two."
+              },
+              {
+                "type": "reasoning",
+                "data": "c2lnLXN5bnRoZXRpYy0x"
+              }
+            ]
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 9,
+        "completion_tokens": 13,
+        "total_tokens": 22,
+        "reasoning_tokens": 12
+      }
+    }
+  }
+}

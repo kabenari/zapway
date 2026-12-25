@@ -1,0 +1,94 @@
+{
+  "name": "chat_thinking_blocks",
+  "kind": "chat",
+  "request": {
+    "model": "claude-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Think, then answer: 2+2?"
+      }
+    ],
+    "max_tokens": 4096,
+    "reasoning": {
+      "budget_tokens": 1024
+    }
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "id": "msg_synthetic_1",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-test-model",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "Add two and two.",
+          "signature": "c2lnLXN5bnRoZXRpYy0x"
+        },
+        {
+          "type": "redacted_thinking",
+          "data": "cmVkYWN0ZWQtc3ludGhldGlj"
+        },
+        {
+          "type": "text",
+          "text": "Four."
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 40
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/messages",
+    "headers_present": [
+      "x-api-key",
+      "anthropic-version",
+      "Content-Type"
+    ],
+    "body_model": "claude-test-model"
+  },
+  "expect": {
+    "response": {
+      "id": "msg_synthetic_1",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "claude-test-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Four.",
+            "reasoning_blocks": [
+              {
+                "type": "thinking",
+                "text": "Add two and two.",
+                "signature": "c2lnLXN5bnRoZXRpYy0x"
+              },
+              {
+                "type": "redacted_thinking",
+                "data": "cmVkYWN0ZWQtc3ludGhldGlj"
+              }
+            ]
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 20,
+        "completion_tokens": 40,
+        "total_tokens": 60
+      }
+    }
+  }
+}

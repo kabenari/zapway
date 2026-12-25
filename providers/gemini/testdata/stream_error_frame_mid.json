@@ -1,0 +1,57 @@
+{
+  "name": "stream_error_frame_mid",
+  "kind": "stream",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Count to three."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"One, \"}]},\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":15,\"candidatesTokenCount\":2,\"totalTokenCount\":17},\"modelVersion\":\"gemini-test-model\",\"responseId\":\"resp-synthetic-1\"}\n\ndata: {\"error\":{\"code\":503,\"message\":\"The model is overloaded.\",\"status\":\"UNAVAILABLE\"}}\n\n"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1beta/models/gemini-test-model:streamGenerateContent",
+    "headers_present": [
+      "x-goog-api-key",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "resp-synthetic-1",
+        "model": "gemini-test-model"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "One, "
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 15,
+          "completion_tokens": 2,
+          "total_tokens": 17
+        }
+      }
+    ],
+    "error": {
+      "kind": "retryable",
+      "code": "UNAVAILABLE",
+      "phase": "mid_stream"
+    }
+  }
+}

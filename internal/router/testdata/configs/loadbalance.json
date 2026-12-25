@@ -1,0 +1,59 @@
+{
+  "loadbalance_weights_low_draw_picks_heavier": {
+    "config": {"strategy": {"mode": "loadbalance"}, "targets": [{"model": "a/m1", "weight": 0.7}, {"model": "b/m2", "weight": 0.3}]},
+    "alias": true, "request": {"model": "team-default"}, "rand": [0.2],
+    "expect": {"calls": ["a/m1"], "served": "a/m1"}
+  },
+  "loadbalance_weights_high_draw_picks_lighter": {
+    "config": {"strategy": {"mode": "loadbalance"}, "targets": [{"model": "a/m1", "weight": 0.7}, {"model": "b/m2", "weight": 0.3}]},
+    "alias": true, "request": {"model": "team-default"}, "rand": [0.8],
+    "expect": {"calls": ["b/m2"], "served": "b/m2"}
+  },
+  "loadbalance_zero_weight_never_chosen": {
+    "config": {"strategy": {"mode": "loadbalance"}, "targets": [{"model": "a/m1", "weight": 0}, {"model": "b/m2", "weight": 1}]},
+    "alias": true, "request": {"model": "team-default"}, "rand": [0.0],
+    "expect": {"calls": ["b/m2"], "served": "b/m2"}
+  },
+  "loadbalance_skips_denied_and_renormalises": {
+    "config": {"strategy": {"mode": "loadbalance"}, "targets": [{"model": "a/m1", "weight": 0.5}, {"model": "b/m2", "weight": 0.5}]},
+    "alias": true, "request": {"model": "team-default"}, "rand": [0.0], "deny": ["a/*"],
+    "expect": {"calls": ["b/m2"], "served": "b/m2"}
+  },
+  "loadbalance_skips_unhealthy": {
+    "config": {"strategy": {"mode": "loadbalance"}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"}, "rand": [0.0], "unhealthy": ["a/m1"],
+    "expect": {"calls": ["b/m2"], "served": "b/m2"}
+  },
+  "loadbalance_no_implicit_fallback": {
+    "config": {"strategy": {"mode": "loadbalance"}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"}, "rand": [0.0],
+    "upstreams": {"a/m1": [{"status": 503}]},
+    "expect": {"calls": ["a/m1"], "error_kind": "retryable"}
+  },
+  "loadbalance_nested_in_fallback": {
+    "config": {"strategy": {"mode": "fallback"}, "targets": [
+      {"strategy": {"mode": "loadbalance"}, "targets": [{"model": "azure-eastus/gpt-5", "weight": 0.7}, {"model": "azure-swedencentral/gpt-5", "weight": 0.3}]},
+      {"model": "openai/gpt-5"}]},
+    "alias": true, "request": {"model": "team-default"}, "rand": [0.0],
+    "upstreams": {"azure-eastus/gpt-5": [{"status": 503}]},
+    "expect": {"calls": ["azure-eastus/gpt-5", "openai/gpt-5"], "served": "openai/gpt-5"}
+  },
+  "fallback_nested_in_loadbalance": {
+    "config": {"strategy": {"mode": "loadbalance"}, "targets": [
+      {"strategy": {"mode": "fallback"}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+      {"model": "c/m3"}]},
+    "alias": true, "request": {"model": "team-default"}, "rand": [0.1],
+    "upstreams": {"a/m1": [{"status": 503}]},
+    "expect": {"calls": ["a/m1", "b/m2"], "served": "b/m2"}
+  },
+  "nested_three_levels": {
+    "config": {"strategy": {"mode": "fallback"}, "targets": [
+      {"strategy": {"mode": "fallback"}, "targets": [
+        {"strategy": {"mode": "loadbalance"}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+        {"model": "c/m3"}]},
+      {"model": "d/m4"}]},
+    "alias": true, "request": {"model": "team-default"}, "rand": [0.0],
+    "upstreams": {"a/m1": [{"status": 503}], "c/m3": [{"status": 503}]},
+    "expect": {"calls": ["a/m1", "c/m3", "d/m4"], "served": "d/m4"}
+  }
+}

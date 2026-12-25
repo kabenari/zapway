@@ -1,0 +1,139 @@
+package dataplane
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/zapway/zapway/internal/canonical"
+	"github.com/zapway/zapway/internal/policy"
+	"github.com/zapway/zapway/internal/snapshot"
+	"github.com/zapway/zapway/internal/telemetry"
+)
+
+// TagSource is the usage-event tag that says where a request the gateway made
+// itself came from; SourcePlayground is its value for the admin playground.
+const (
+	TagSource        = "gw.source"
+	SourcePlayground = "playground"
+)
+
+// playgroundIDPrefix starts the id of the identity built for a config run. It
+// names the rate-limit bucket of one admin and is never written to usage.
+const playgroundIDPrefix = "playground:"
+
+// Errors RunPlayground returns before anything is written.
+var (
+	// ErrPlaygroundIdentity means not exactly one of KeyID and ConfigID is set.
+	ErrPlaygroundIdentity = errors.New("dataplane: a playground run takes a key or a config")
+	// ErrKeyNotFound means the org has no key with that id.
+	ErrKeyNotFound = errors.New("dataplane: key not found")
+	// ErrKeyInactive means the key is disabled or expired.
+	ErrKeyInactive = errors.New("dataplane: key is disabled or expired")
+	// ErrConfigNotFound means the org has no config with that id.
+	ErrConfigNotFound = errors.New("dataplane: config not found")
+)
+
+// PlaygroundRequest is one playground run. Exactly one of KeyID and ConfigID is
+// set.
+type PlaygroundRequest struct {
+	OrgID, UserID   string // the acting admin
+	KeyID, ConfigID string
+	Metadata        map[string]string // as x-gw-metadata would carry it
+	Chat            *canonical.ChatRequest
+	TraceID         string
+}
+
+// RunPlayground runs r through the data plane's chat pipeline without a bearer
+// token and writes the response to w, always as a stream. A rejection before
+// the first byte is written with the data plane's status and error body. It
+// returns the finished usage event, which has also been emitted.
+//
+// A key run is that key: its policy, budgets, rate limits and config. A config
+// run has no key, so only the org's policy and budgets apply, rate limits are
+// counted per admin, and usage records the admin with no key.
+//
+// Only the admin plane calls this. The data-plane listener has no way to reach
+// it, so there is still no per-request config override there.
+func (g *Gateway) RunPlayground(ctx context.Context, w http.ResponseWriter, r PlaygroundRequest) (telemetry.Event, error) {
+	h := g.chat
+	start := h.now()
+	snap := h.snaps.Current()
+
+	if (r.KeyID == "") == (r.ConfigID == "") {
+		return telemetry.Event{}, ErrPlaygroundIdentity
+	}
+	var key *snapshot.Key
+	if r.KeyID != "" {
+		k, ok := snap.KeyByID(r.KeyID)
+		if !ok || k.OrgID != r.OrgID {
+			return telemetry.Event{}, ErrKeyNotFound
+		}
+		if k.Disabled || (!k.ExpiresAt.IsZero() && !start.Before(k.ExpiresAt)) {
+			return telemetry.Event{}, ErrKeyInactive
+		}
+		key = k
+	} else {
+		cfg, ok := snap.Config(r.ConfigID)
+		if !ok || cfg.OrgID != r.OrgID {
+			return telemetry.Event{}, ErrConfigNotFound
+		}
+		key = &snapshot.Key{ID: playgroundIDPrefix + r.UserID, OrgID: r.OrgID, ConfigID: r.ConfigID}
+	}
+
+	// The pipeline reads only the context and headers of the request.
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, "/v1/chat/completions", http.NoBody)
+	if err != nil {
+		return telemetry.Event{}, err
+	}
+	req := *r.Chat
+	req.Stream = true
+
+	c := &call{h: h, w: asStatusWriter(w), r: hr, ri: &reqInfo{}, start: start, source: SourcePlayground}
+	c.ev = telemetry.Event{
+		TraceID:     r.TraceID,
+		Time:        start.UTC(),
+		Surface:     canonical.SurfaceChatCompletions,
+		Stream:      true,
+		Outcome:     telemetry.OutcomeError,
+		UsageSource: telemetry.UsageNone,
+		OrgID:       r.OrgID,
+	}
+	if r.KeyID != "" {
+		c.ev.KeyID, c.ev.UserID, c.ev.TeamID = key.ID, key.UserID, key.TeamID
+	} else {
+		c.ev.UserID = r.UserID
+	}
+
+	func() {
+		defer c.finish()
+		var eff *policy.Effective
+		var err error
+		if r.KeyID != "" {
+			eff, err = h.policy.Resolve(snap, key)
+		} else {
+			eff, err = h.policy.ResolveUncached(snap, key)
+		}
+		if err != nil {
+			c.policyInvalid(key, err)
+			return
+		}
+		c.startCapture(eff)
+		if c.capture {
+			// There is no client body: log the request as the pipeline runs it.
+			// Marshalling a decoded request cannot fail.
+			raw, _ := json.Marshal(&req)
+			c.keepRequest(raw)
+		}
+		if err := checkMetadataLimits(r.Metadata); err != nil {
+			c.invalidMetadata(err)
+			return
+		}
+		if !c.checkTagsAndModel(eff, r.Metadata, req.Model) {
+			return
+		}
+		c.execute(snap, key, eff, &req, r.Metadata)
+	}()
+	return c.ev, nil
+}

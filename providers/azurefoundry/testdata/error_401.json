@@ -1,0 +1,41 @@
+{
+  "name": "error_401",
+  "kind": "error",
+  "request": {
+    "model": "Phi-4-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 401,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "unauthorized",
+        "message": "Access denied due to invalid subscription key.",
+        "status": 401
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "Phi-4-synthetic"
+  },
+  "expect": {
+    "error": {
+      "kind": "auth",
+      "status": 401,
+      "code": "unauthorized"
+    }
+  }
+}

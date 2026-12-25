@@ -1,0 +1,70 @@
+{
+  "name": "stream_basic",
+  "kind": "stream",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Say hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Hel\"}]},\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":4,\"candidatesTokenCount\":1,\"totalTokenCount\":5},\"modelVersion\":\"gemini-test-model\",\"responseId\":\"resp-synthetic-1\"}\r\n\r\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"lo.\"}]},\"finishReason\":\"STOP\",\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":4,\"candidatesTokenCount\":3,\"totalTokenCount\":7},\"modelVersion\":\"gemini-test-model\",\"responseId\":\"resp-synthetic-1\"}\r\n\r\n"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1beta/models/gemini-test-model:streamGenerateContent",
+    "headers_present": [
+      "x-goog-api-key",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "resp-synthetic-1",
+        "model": "gemini-test-model"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "Hel"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 4,
+          "completion_tokens": 1,
+          "total_tokens": 5
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "lo."
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "stop"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 4,
+          "completion_tokens": 3,
+          "total_tokens": 7
+        }
+      }
+    ]
+  }
+}

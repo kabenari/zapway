@@ -1,0 +1,41 @@
+{
+  "name": "error_404_unknown_model",
+  "kind": "error",
+  "request": {
+    "model": "Phi-4-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 404,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "unknown_model",
+        "message": "Unknown model: Phi-4-synthetic",
+        "status": 404
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "Phi-4-synthetic"
+  },
+  "expect": {
+    "error": {
+      "kind": "bad_request",
+      "status": 404,
+      "code": "unknown_model"
+    }
+  }
+}

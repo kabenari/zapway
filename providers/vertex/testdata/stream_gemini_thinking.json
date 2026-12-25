@@ -1,0 +1,81 @@
+{
+  "name": "stream_gemini_thinking",
+  "kind": "stream",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Think, then answer: 2+2?"
+      }
+    ],
+    "max_tokens": 256,
+    "reasoning": {
+      "budget_tokens": 1024
+    }
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Adding.\",\"thought\":true}]},\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":9,\"thoughtsTokenCount\":5,\"totalTokenCount\":14},\"modelVersion\":\"gemini-test-model\",\"responseId\":\"resp-synthetic-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"4\",\"thoughtSignature\":\"c2lnLXN5bnRoZXRpYy0x\"}]},\"finishReason\":\"STOP\",\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":9,\"candidatesTokenCount\":1,\"thoughtsTokenCount\":5,\"totalTokenCount\":15},\"modelVersion\":\"gemini-test-model\",\"responseId\":\"resp-synthetic-1\"}\n\n"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/projects/zw-test-project/locations/us-central1/publishers/google/models/gemini-test-model:streamGenerateContent",
+    "headers_present": [
+      "Authorization",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "resp-synthetic-1",
+        "model": "gemini-test-model"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "reasoning": "Adding."
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 9,
+          "completion_tokens": 5,
+          "total_tokens": 14,
+          "reasoning_tokens": 5
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "4"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "reasoning_signature": "c2lnLXN5bnRoZXRpYy0x"
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "stop"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 9,
+          "completion_tokens": 6,
+          "total_tokens": 15,
+          "reasoning_tokens": 5
+        }
+      }
+    ]
+  }
+}

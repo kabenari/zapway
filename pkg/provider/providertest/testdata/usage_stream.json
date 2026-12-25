@@ -1,0 +1,58 @@
+{
+  "name": "usage_stream",
+  "kind": "usage",
+  "call": "stream",
+  "request": {
+    "model": "fake-1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Summarise the attached notes."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"type\":\"start\",\"id\":\"s-5\",\"model\":\"fake-1\"}\n\ndata: {\"type\":\"delta\",\"delta\":{\"role\":\"assistant\",\"text\":\"Done.\"}}\n\ndata: {\"type\":\"finish\",\"finish_reason\":\"stop\"}\n\ndata: {\"type\":\"usage\",\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":40,\"total_tokens\":140,\"cached_tokens\":64,\"reasoning_tokens\":16}}\n\ndata: [DONE]\n\n"
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "s-5",
+        "model": "fake-1"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant",
+          "text": "Done."
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "stop"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 100,
+          "completion_tokens": 40,
+          "total_tokens": 140,
+          "cached_tokens": 64,
+          "reasoning_tokens": 16
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 100,
+      "completion_tokens": 40,
+      "total_tokens": 140,
+      "cached_tokens": 64,
+      "reasoning_tokens": 16
+    }
+  }
+}

@@ -1,0 +1,566 @@
+package dataplane
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unicode/utf8"
+
+	"github.com/zapway/zapway/internal/canonical"
+	"github.com/zapway/zapway/internal/policy"
+	"github.com/zapway/zapway/internal/pricing"
+	"github.com/zapway/zapway/internal/router"
+	"github.com/zapway/zapway/internal/snapshot"
+	"github.com/zapway/zapway/internal/telemetry"
+	"github.com/zapway/zapway/pkg/provider"
+)
+
+// x-gw-metadata limits (plan Risk 11).
+const (
+	maxMetadataKeys     = 16
+	maxMetadataKeyLen   = 64
+	maxMetadataValueLen = 256
+)
+
+// chatHandler serves POST /v1/chat/completions.
+type chatHandler struct {
+	snaps   SnapshotSource
+	targets *targets
+	usage   telemetry.Sink
+	opts    Options
+	now     func() time.Time
+	pricing *pricing.Catalog // nil: only a per-model override can price a model
+	policy  *policy.Engine
+	router  *router.Router
+	adm     *policy.Admitter
+	log     *slog.Logger
+	// unpriced dedupes the "model has no price" warning, one per
+	// (provider type, upstream id). Its keys are bounded by the models in the
+	// config.
+	unpriced sync.Map
+	// invalidAliases dedupes the model-list warning for an alias whose config is
+	// invalid, one per snapshot and config id.
+	invalidAliases invalidAliasWarned
+}
+
+// call is the per-request state shared by the helpers below.
+type call struct {
+	h     *chatHandler
+	w     *statusWriter
+	r     *http.Request
+	ev    telemetry.Event
+	ri    *reqInfo
+	start time.Time
+
+	// rates and priced are resolved once the model is known (in-memory only).
+	rates  pricing.Rates
+	priced bool
+	// providerType and upstreamID name the model for the unpriced warning.
+	providerType, upstreamID string
+
+	// ticket is the admission reservation. It is nil until Admit succeeds; a
+	// nil ticket's methods do nothing.
+	ticket *policy.Ticket
+	// clamp is the strict-mode output cap applied to every attempt; 0 for none.
+	clamp int
+	// source tags the usage event with where an in-process request came from
+	// (TagSource); "" for a request from the data-plane listener.
+	source string
+	// capture is true when policy allows this request's bodies to be logged;
+	// reqBody is the request as received, held only then.
+	capture bool
+	reqBody []byte
+}
+
+// serve handles one chat completion request: authenticate, decode, resolve a
+// single target, call it, and relay the response. It reads only the in-memory
+// snapshot; exactly one usage event is emitted on every exit path.
+func (h *chatHandler) serve(w http.ResponseWriter, r *http.Request) {
+	c := &call{h: h, w: asStatusWriter(w), r: r, ri: reqInfoFrom(r.Context()), start: h.now()}
+	c.ev = telemetry.Event{
+		TraceID:     traceIDFrom(r.Context()),
+		Time:        c.start.UTC(),
+		Surface:     canonical.SurfaceChatCompletions,
+		Outcome:     telemetry.OutcomeError,
+		UsageSource: telemetry.UsageNone,
+	}
+	defer c.finish()
+	c.run()
+}
+
+// finish records the final status and emits the event and request-log fields.
+func (c *call) finish() {
+	// Release is a no-op after Settle. It refunds the reservation on every exit
+	// that had no usage: an upstream error before the first byte, a non-stream
+	// disconnect, a stream-open timeout, and a panic (finish is deferred).
+	c.ticket.Release()
+	c.ev.Status = c.w.status
+	if c.ev.Outcome == telemetry.OutcomeClientClosed {
+		c.ev.Status = 0
+	}
+	c.ev.Latency = c.h.now().Sub(c.start)
+	if c.source != "" {
+		// Added after routing, so config conditions never see it. The request's
+		// map is not mutated.
+		tags := make(map[string]string, len(c.ev.Tags)+1)
+		maps.Copy(tags, c.ev.Tags)
+		tags[TagSource] = c.source
+		c.ev.Tags = tags
+	}
+	c.ri.outcome = string(c.ev.Outcome)
+	c.ri.usageSource = string(c.ev.UsageSource)
+	c.ri.inTokens, c.ri.outTokens = c.ev.Usage.PromptTokens, c.ev.Usage.CompletionTokens
+	c.attachTrace()
+	c.h.usage.Emit(c.ev)
+}
+
+// reject writes a gateway-originated error and records it.
+func (c *call) reject(e apiError) {
+	c.ev.ErrorKind = e.Code
+	writeErrorFor(c.w, c.ev.Surface, e)
+}
+
+// derefInt returns *p, or 0 for nil.
+func derefInt(p *int) int {
+	if p == nil {
+		return 0
+	}
+	return *p
+}
+
+// applyClamp sets the upstream output limit to n tokens, in the field the
+// request used (max_completion_tokens, else max_tokens). It stores a fresh
+// pointer and never writes through the one shared with the caller's request.
+func applyClamp(up, req *canonical.ChatRequest, n int) {
+	v := n
+	if req.MaxCompletionTokens != nil {
+		up.MaxCompletionTokens = &v
+		return
+	}
+	up.MaxTokens = &v
+}
+
+func (c *call) run() {
+	// Authenticate and resolve the access policy before reading the body.
+	snap, key, eff, ok := c.authPolicy()
+	if !ok {
+		return
+	}
+
+	raw, apiErr := readBody(c.r.Body)
+	if apiErr != nil {
+		c.reject(*apiErr)
+		return
+	}
+	c.keepRequest(raw)
+	req, apiErr := decodeChat(raw)
+	if apiErr != nil {
+		c.reject(*apiErr)
+		return
+	}
+	c.ev.Stream = req.Stream
+	c.ri.stream = req.Stream
+
+	tags, ok := c.metadataAndModel(eff, req.Model)
+	if !ok {
+		return
+	}
+	c.execute(snap, key, eff, req, tags)
+}
+
+// execute routes, admits and runs a request whose identity, metadata and
+// requested model have passed. The data-plane listener and the playground both
+// end here, so they cannot drift.
+func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Effective, req *canonical.ChatRequest, tags map[string]string) {
+	plan, err := c.h.router.Resolve(snap, key, req.Model, router.Input{
+		Tags: tags, Stream: req.Stream, Deny: eff, Check: c.h.checkLeaf(snap, provider.CapChat, req.Stream),
+	})
+	if err != nil {
+		c.routeFailed(err, key.OrgID, req.Model)
+		return
+	}
+	promptBytes := len(canonical.ViewFromChat(req).Text())
+
+	// Admission (D3): RPM and TPM buckets, then one budget reservation priced at
+	// the most expensive usable target. It runs once per request, after the
+	// in-memory resolve and before any upstream call, so a request rejected above
+	// consumed nothing and retries and fallbacks never take a second RPM token.
+	rates, maxOutput := c.h.planPricing(plan)
+	tk, err := c.h.adm.Admit(policy.AdmitRequest{
+		Snap: snap, Key: key, Eff: eff,
+		Rates:       rates,
+		InputTokens: estimateTokens(promptBytes), ModelMaxOutput: maxOutput,
+		RequestedOutput: derefInt(req.OutputLimit()), Choices: derefInt(req.N),
+	})
+	if err != nil {
+		c.reject(quotaError(c.ev.Surface, err))
+		return
+	}
+	c.ticket = tk
+	if n := tk.ClampedOutput(); n > 0 {
+		c.clamp = n
+		c.w.Header().Set(headerWarning, "max_tokens_clamped")
+	}
+
+	// One attempt: the shallow copy carries the leaf's upstream id and the
+	// clamp. Adapters never mutate the request (WI-5), so sharing is safe.
+	var (
+		resp   *canonical.ChatResponse
+		stream canonical.Stream
+	)
+	attempt := func(ctx context.Context, l *router.Leaf) error {
+		c.bindLeaf(l)
+		tg := c.h.targets.get(snap, l.Provider)
+		up := *req
+		up.Model = l.Model.UpstreamID
+		if c.clamp > 0 {
+			applyClamp(&up, req, c.clamp)
+		}
+		var err error
+		if req.Stream {
+			stream, err = tg.p.ChatStream(ctx, &up)
+		} else {
+			resp, err = tg.p.Chat(ctx, &up)
+		}
+		return err
+	}
+	res, err := c.h.router.Run(c.r.Context(), plan, attempt)
+	c.ev.Attempts, c.ev.Fallbacks = res.Attempts, res.Fallbacks
+	c.ri.attempts, c.ri.fallbacks = res.Attempts, res.Fallbacks
+	if err != nil {
+		if _, ok := routeError(err, req.Model); ok {
+			c.routeFailed(err, key.OrgID, req.Model)
+			return
+		}
+		c.fail(err)
+		return
+	}
+	if req.Stream {
+		c.stream(res, plan, stream, req, promptBytes)
+		return
+	}
+	res.Cancel() // a non-stream response is complete; release the attempt now
+	c.nonStream(res.Leaf, resp, req, promptBytes)
+}
+
+// bindLeaf records the leaf being tried: its price and names replace the
+// previous attempt's, so the event, the cost and the log describe the leaf that
+// served (or the last one tried).
+func (c *call) bindLeaf(l *router.Leaf) {
+	c.ev.ProviderSlug, c.ev.Model = l.Provider.Slug, l.Model.Name
+	c.providerType, c.upstreamID = l.Provider.Type, l.Model.UpstreamID
+	c.rates, c.priced = c.h.pricing.Resolve(l.Provider.Type, l.Model.UpstreamID, l.Model.Pricing)
+	c.ri.provider, c.ri.model = l.Provider.Slug, l.Model.Name
+}
+
+// routeFailed rejects a request the router could not route.
+func (c *call) routeFailed(err error, orgID, requested string) {
+	e, ok := routeError(err, requested)
+	if !ok {
+		e = apiError{Status: http.StatusInternalServerError, Type: typeAPI, Code: "routing_error", Message: "The request could not be routed."}
+	}
+	if errors.Is(err, router.ErrInvalidConfig) {
+		// Log the error (it names the config id), never the body.
+		c.h.log.Error("routing config invalid", "trace_id", c.ev.TraceID, "org_id", orgID, "error", err.Error())
+	}
+	c.reject(e)
+}
+
+// policyError maps a CheckRequested failure to its 403.
+func policyError(err error, name string) apiError {
+	e := apiError{Status: http.StatusForbidden, Type: typePermission}
+	if errors.Is(err, policy.ErrModelDenied) {
+		e.Code = "model_denied"
+		e.Message = fmt.Sprintf("The model '%s' is blocked by policy.", clip(name, 100))
+		return e
+	}
+	e.Code = "model_not_allowed"
+	e.Message = fmt.Sprintf("The model '%s' is not allowed for this API key.", clip(name, 100))
+	return e
+}
+
+// readBody reads a request body under the size limit.
+func readBody(body io.Reader) ([]byte, *apiError) {
+	raw, err := io.ReadAll(body)
+	if err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			return nil, &apiError{Status: http.StatusRequestEntityTooLarge, Type: typeInvalidRequest, Code: "request_too_large", Message: "The request body is too large."}
+		}
+		e := errInvalidRequest("The request body could not be read.")
+		return nil, &e
+	}
+	return raw, nil
+}
+
+// decodeChat validates the request body. Error messages never echo
+// body content.
+func decodeChat(raw []byte) (*canonical.ChatRequest, *apiError) {
+	var req canonical.ChatRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		msg := "The request body is not valid JSON."
+		var ute *json.UnmarshalTypeError
+		if errors.As(err, &ute) && ute.Field != "" {
+			msg = fmt.Sprintf("Invalid value for field '%s'.", clip(ute.Field, 64))
+		}
+		e := errInvalidRequest(msg)
+		return nil, &e
+	}
+	var bad string
+	switch {
+	case req.Model == "":
+		bad = "'model' is required."
+	case len(req.Messages) == 0:
+		bad = "'messages' must be a non-empty array."
+	case req.N != nil && *req.N < 1:
+		bad = "'n' must be at least 1."
+	}
+	if bad != "" {
+		e := errInvalidRequest(bad)
+		return nil, &e
+	}
+	return &req, nil
+}
+
+// parseMetadata parses the x-gw-metadata header: a JSON object of string
+// values with bounded size. An absent header gives nil.
+func parseMetadata(v string) (map[string]string, error) {
+	if strings.TrimSpace(v) == "" {
+		return nil, nil
+	}
+	var m map[string]string
+	if err := json.Unmarshal([]byte(v), &m); err != nil || m == nil {
+		return nil, errors.New("x-gw-metadata must be a JSON object of string values")
+	}
+	if err := checkMetadataLimits(m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// checkMetadataLimits applies the x-gw-metadata size limits.
+func checkMetadataLimits(m map[string]string) error {
+	if len(m) > maxMetadataKeys {
+		return fmt.Errorf("x-gw-metadata allows at most %d keys", maxMetadataKeys)
+	}
+	for k, val := range m {
+		if len(k) > maxMetadataKeyLen || len(val) > maxMetadataValueLen {
+			return fmt.Errorf("x-gw-metadata keys are limited to %d bytes and values to %d bytes", maxMetadataKeyLen, maxMetadataValueLen)
+		}
+	}
+	return nil
+}
+
+// clip truncates s to at most n bytes on a rune boundary.
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
+// fail handles an upstream error before the first response byte. The router
+// turns its own deadlines into an error that wraps context.DeadlineExceeded, so
+// the 504 follows from the error alone.
+func (c *call) fail(err error) {
+	if c.r.Context().Err() != nil {
+		c.ev.Outcome = telemetry.OutcomeClientClosed
+		return
+	}
+	timedOut := errors.Is(err, context.DeadlineExceeded)
+	ae := upstreamError(err, timedOut)
+	c.ev.ErrorKind = errorKind(err)
+	if timedOut {
+		c.ev.ErrorKind = ae.Code
+	}
+	writeErrorFor(c.w, c.ev.Surface, ae)
+}
+
+func (c *call) nonStream(l *router.Leaf, resp *canonical.ChatResponse, req *canonical.ChatRequest, promptBytes int) {
+	resp.Model = req.Model // the caller's slug, not the upstream id
+	if resp.Object == "" {
+		resp.Object = "chat.completion"
+	}
+	if resp.ID == "" {
+		resp.ID = "chatcmpl-" + c.ev.TraceID
+	}
+	if resp.Created == 0 {
+		resp.Created = c.start.Unix()
+	}
+	tally := usageTally{reported: resp.Usage, outBytes: responseOutBytes(resp)}
+	u, src := tally.resolve(promptBytes)
+	body, err := encodeChatResponse(resp, u)
+	if err != nil {
+		c.reject(apiError{Status: http.StatusBadGateway, Type: typeAPI, Code: "upstream_error", Message: "The upstream provider returned an unreadable response."})
+		return
+	}
+	// Usage is settled before the headers go out so x-gw-cost can carry the
+	// cost. Streams cannot do this: their headers precede the body.
+	c.setUsage(u, src)
+	h := c.w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set(headerProvider, l.Provider.Slug)
+	if c.ev.Priced {
+		h.Set(headerCost, pricing.FormatUSD(c.ev.CostNanoUSD))
+	}
+	c.w.WriteHeader(http.StatusOK)
+	if _, err := c.w.Write(body); err != nil {
+		c.ev.Outcome = telemetry.OutcomeClientClosed
+	} else {
+		c.ev.Outcome = telemetry.OutcomeOK
+	}
+}
+
+// setUsage records final usage and, when the model is priced, its cost. An
+// unpriced model records cost 0 with Priced false and warns once per model.
+func (c *call) setUsage(u canonical.Usage, src telemetry.UsageSource) {
+	c.ev.Usage, c.ev.UsageSource = u, src
+	if src == telemetry.UsageNone {
+		return
+	}
+	if c.priced {
+		c.ev.CostNanoUSD, c.ev.Priced = c.rates.Cost(u), true
+	} else {
+		c.h.noteUnpriced(c.providerType, c.upstreamID)
+	}
+	// Settle the admission reservation with what was actually used. Every exit
+	// that reaches here (success, stream end, client disconnect, stream error,
+	// encode error) passes the tokens counted so far (D3). It is idempotent.
+	tokens := u.TotalTokens
+	if tokens == 0 {
+		tokens = u.PromptTokens + u.CompletionTokens
+	}
+	c.ticket.Settle(tokens, c.ev.CostNanoUSD)
+}
+
+// noteUnpriced logs one warning per (provider type, upstream id) for the life
+// of the process. It logs ids only, never credentials or bodies.
+func (h *chatHandler) noteUnpriced(providerType, model string) {
+	if _, seen := h.unpriced.LoadOrStore(providerType+"\x00"+model, struct{}{}); seen {
+		return
+	}
+	h.log.Warn("model has no price; cost recorded as 0", "provider_type", providerType, "model", model)
+}
+
+// stream relays an open stream. The router has already done everything that may
+// be retried: the open phase (the adapter read the first frame) is over, so
+// from here there is no retry and no fallback. res.Ctx stays live until the
+// deferred res.Cancel.
+func (c *call) stream(res *router.Result, plan *router.Plan, st canonical.Stream, req *canonical.ChatRequest, promptBytes int) {
+	ctx := res.Ctx
+	defer res.Cancel()
+	defer func() { _ = st.Close() }()
+
+	// The idle watchdog cancels the stream when no event arrives for the plan's
+	// idle timeout. It is off unless the config sets stream_idle_timeout_ms.
+	var idleFired atomic.Bool
+	idleD := plan.IdleTimeout()
+	var idle *time.Timer
+	if idleD > 0 {
+		idle = time.AfterFunc(idleD, func() { idleFired.Store(true); res.Cancel() })
+		defer idle.Stop()
+	}
+
+	hdr := c.w.Header()
+	hdr.Set("Content-Type", "text/event-stream")
+	hdr.Set("Cache-Control", "no-cache")
+	hdr.Set("X-Accel-Buffering", "no")
+	hdr.Set(headerProvider, res.Leaf.Provider.Slug)
+	c.w.WriteHeader(http.StatusOK)
+
+	rc := http.NewResponseController(c.w)
+	enc := newChunkEncoder("chatcmpl-"+c.ev.TraceID, req.Model, c.start.Unix())
+	var tally usageTally
+	wantUsage := req.StreamOptions != nil && req.StreamOptions.IncludeUsage
+	wroteFirst := false
+
+	// send writes one SSE frame and flushes it. A write error means the
+	// client is gone.
+	send := func(payload []byte) bool {
+		if _, err := c.w.Write(append(append([]byte("data: "), payload...), '\n', '\n')); err != nil {
+			return false
+		}
+		if err := rc.Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return false
+		}
+		if !wroteFirst {
+			wroteFirst = true
+			c.ev.TTFB = c.h.now().Sub(c.start)
+		}
+		return true
+	}
+	settle := func() {
+		c.setUsage(tally.resolve(promptBytes))
+	}
+	closed := func() {
+		c.ev.Outcome = telemetry.OutcomeClientClosed
+		settle()
+	}
+
+	for {
+		if idle != nil {
+			idle.Reset(idleD)
+		}
+		ev, err := st.Next(ctx)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			if c.r.Context().Err() != nil {
+				closed()
+				return
+			}
+			// After the first byte there is no retry and no fallback: one
+			// SSE error frame, then the stream ends without [DONE].
+			ae := upstreamError(err, false)
+			c.ev.ErrorKind = errorKind(err)
+			if idleFired.Load() {
+				ae = upstreamError(context.DeadlineExceeded, true)
+				c.ev.ErrorKind = ae.Code
+			}
+			c.ev.Outcome = telemetry.OutcomeStreamError
+			settle()
+			send(ae.body())
+			return
+		}
+		tally.observe(ev)
+		payload, err := enc.Encode(ev)
+		if err != nil {
+			c.ev.Outcome = telemetry.OutcomeStreamError
+			c.ev.ErrorKind = "encode_error"
+			settle()
+			return
+		}
+		if payload != nil && !send(payload) {
+			closed()
+			return
+		}
+	}
+
+	settle()
+	if wantUsage {
+		// The usage chunk is always last, right before [DONE].
+		payload, err := enc.UsageChunk(c.ev.Usage)
+		if err == nil && !send(payload) {
+			closed()
+			return
+		}
+	}
+	if !send([]byte("[DONE]")) {
+		closed()
+		return
+	}
+	c.ev.Outcome = telemetry.OutcomeOK
+}

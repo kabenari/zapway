@@ -1,0 +1,62 @@
+{
+  "name": "chat_blocked_prompt",
+  "kind": "chat",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "A synthetic prompt the provider blocks."
+      }
+    ],
+    "max_tokens": 16
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "promptFeedback": {
+        "blockReason": "SAFETY"
+      },
+      "usageMetadata": {
+        "promptTokenCount": 7,
+        "totalTokenCount": 7
+      },
+      "modelVersion": "gemini-test-model",
+      "responseId": "resp-synthetic-1"
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1beta/models/gemini-test-model:generateContent",
+    "headers_present": [
+      "x-goog-api-key",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "response": {
+      "id": "resp-synthetic-1",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "gemini-test-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null
+          },
+          "finish_reason": "content_filter"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 7,
+        "completion_tokens": 0,
+        "total_tokens": 7
+      }
+    }
+  }
+}

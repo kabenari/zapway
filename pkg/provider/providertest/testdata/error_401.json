@@ -1,0 +1,33 @@
+{
+  "name": "error_401",
+  "kind": "error",
+  "request": {
+    "model": "fake-1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Say hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 401,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "invalid_credential",
+        "message": "The credential was rejected."
+      }
+    }
+  },
+  "expect": {
+    "error": {
+      "kind": "auth",
+      "status": 401,
+      "code": "invalid_credential",
+      "message_contains": "rejected"
+    }
+  }
+}

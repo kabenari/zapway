@@ -1,0 +1,41 @@
+{
+  "name": "error_500",
+  "kind": "error",
+  "request": {
+    "model": "Phi-4-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 500,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "internal_error",
+        "message": "Internal server error.",
+        "status": 500
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "Phi-4-synthetic"
+  },
+  "expect": {
+    "error": {
+      "kind": "retryable",
+      "status": 500,
+      "code": "internal_error"
+    }
+  }
+}

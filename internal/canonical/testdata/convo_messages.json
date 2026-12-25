@@ -1,0 +1,10 @@
+{
+  "model": "demo/model-a",
+  "max_tokens": 64,
+  "system": [{"type": "text", "text": "You are a terse assistant.", "cache_control": {"type": "ephemeral"}}],
+  "messages": [
+    {"role": "user", "content": "Name a prime number."},
+    {"role": "assistant", "content": [{"type": "text", "text": "Seven."}]},
+    {"role": "user", "content": [{"type": "text", "text": "Another one, please."}]}
+  ]
+}

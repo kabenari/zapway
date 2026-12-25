@@ -1,0 +1,37 @@
+{
+  "name": "stream_exception_first_frame",
+  "kind": "stream",
+  "request": {
+    "model": "anthropic.claude-test-v1:0",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Say hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/vnd.amazon.eventstream",
+      "x-amzn-requestid": "req-synthetic-11"
+    },
+    "body_base64": "AAAAswAAAGEI8PxjDTpjb250ZW50LXR5cGUHABBhcHBsaWNhdGlvbi9qc29uDTptZXNzYWdlLXR5cGUHAAlleGNlcHRpb24POmV4Y2VwdGlvbi10eXBlBwATdGhyb3R0bGluZ0V4Y2VwdGlvbnsibWVzc2FnZSI6ICJUb28gbWFueSByZXF1ZXN0cywgcGxlYXNlIHdhaXQgYmVmb3JlIHRyeWluZyBhZ2Fpbi4ifaZV1XI="
+  },
+  "check": {
+    "method": "POST",
+    "path": "/model/anthropic.claude-test-v1:0/converse-stream",
+    "headers_present": [
+      "Authorization",
+      "X-Amz-Date",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "error": {
+      "kind": "quota",
+      "code": "ThrottlingException"
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "name": "error_503",
+  "kind": "error",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 503,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": 503,
+        "message": "The model is overloaded. Please try again later.",
+        "status": "UNAVAILABLE"
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1beta/models/gemini-test-model:generateContent",
+    "headers_present": [
+      "x-goog-api-key",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "error": {
+      "kind": "retryable",
+      "status": 503,
+      "code": "UNAVAILABLE"
+    }
+  }
+}

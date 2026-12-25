@@ -1,0 +1,51 @@
+{
+  "conditions_metadata_match": {
+    "config": {"model": "a/m1", "conditions": [{"if": {"metadata.env": "dev"}, "then": {"model": "b/m2"}}]},
+    "alias": true, "request": {"model": "team-default", "metadata": {"env": "dev"}},
+    "expect": {"calls": ["b/m2"], "served": "b/m2"}
+  },
+  "conditions_metadata_any_of": {
+    "config": {"model": "a/m1", "conditions": [{"if": {"metadata.env": ["dev", "qa"]}, "then": {"model": "b/m2"}}]},
+    "alias": true, "request": {"model": "team-default", "metadata": {"env": "qa"}},
+    "expect": {"calls": ["b/m2"], "served": "b/m2"}
+  },
+  "conditions_no_match_uses_default_targets": {
+    "config": {"model": "a/m1", "conditions": [{"if": {"metadata.env": "dev"}, "then": {"model": "b/m2"}}]},
+    "alias": true, "request": {"model": "team-default", "metadata": {"env": "prod"}},
+    "expect": {"calls": ["a/m1"], "served": "a/m1"}
+  },
+  "conditions_first_match_wins": {
+    "config": {"model": "a/m1", "conditions": [
+      {"if": {"metadata.env": "dev"}, "then": {"model": "b/m2"}},
+      {"if": {"metadata.env": "dev"}, "then": {"model": "c/m3"}}]},
+    "alias": true, "request": {"model": "team-default", "metadata": {"env": "dev"}},
+    "expect": {"calls": ["b/m2"], "served": "b/m2"}
+  },
+  "conditions_model_glob": {
+    "config": {"model": "a/m1", "conditions": [{"if": {"model": "team-*"}, "then": {"model": "b/m2"}}]},
+    "alias": true, "request": {"model": "team-default"},
+    "expect": {"calls": ["b/m2"], "served": "b/m2"}
+  },
+  "conditions_stream_flag": {
+    "config": {"model": "a/m1", "conditions": [{"if": {"stream": true}, "then": {"model": "b/m2"}}]},
+    "alias": true, "request": {"model": "team-default", "stream": true},
+    "expect": {"calls": ["b/m2"], "served": "b/m2"}
+  },
+  "conditions_and_semantics": {
+    "config": {"model": "a/m1", "conditions": [{"if": {"metadata.env": "dev", "stream": false}, "then": {"model": "b/m2"}}]},
+    "alias": true, "request": {"model": "team-default", "metadata": {"env": "dev"}, "stream": true},
+    "expect": {"calls": ["a/m1"], "served": "a/m1"}
+  },
+  "conditions_then_group_inherits_retry": {
+    "config": {"model": "a/m1", "retry": {"attempts": 1, "backoff": "fixed", "delay_ms": 100}, "conditions": [
+      {"if": {"metadata.env": "dev"}, "then": {"strategy": {"mode": "fallback"}, "targets": [{"model": "b/m2"}, {"model": "c/m3"}]}}]},
+    "alias": true, "request": {"model": "team-default", "metadata": {"env": "dev"}},
+    "upstreams": {"b/m2": [{"status": 503}, {"status": 503}]},
+    "expect": {"calls": ["b/m2", "b/m2", "c/m3"], "served": "c/m3", "sleeps_ms": [75]}
+  },
+  "conditions_no_default_and_no_match_is_no_target": {
+    "config": {"conditions": [{"if": {"metadata.env": "dev"}, "then": {"model": "b/m2"}}]},
+    "alias": true, "request": {"model": "team-default", "metadata": {"env": "prod"}},
+    "expect": {"calls": null, "no_target": "no_match"}
+  }
+}

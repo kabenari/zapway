@@ -1,0 +1,510 @@
+#!/usr/bin/env bash
+# Gateway smoke test: end-to-end checks against a RUNNING zapway gateway.
+# Checks for surfaces that don't exist yet are skipped via SMOKE_ONLY.
+#
+# Usage: scripts/smoke/smoke.sh
+# Env (see .env.example):
+#   GW_URL            data plane   (default http://localhost:8080)
+#   GW_ADMIN_URL      admin plane  (default http://localhost:8081)
+#   GW_KEY            a virtual key (gw-...) allowed to call the models below
+#   SMOKE_MODELS            comma-separated slugs/aliases for /v1/chat/completions
+#   SMOKE_MESSAGES_MODELS   slugs for /v1/messages     (M2+)
+#   SMOKE_RESPONSES_MODELS  slugs for /v1/responses    (M2+)
+#   SMOKE_EMBED_MODELS      slugs for /v1/embeddings   (M1+)
+#   SMOKE_DENIED_MODEL      a slug the operator already denied for GW_KEY; the models group asserts it is not listed (WI-22)
+#   SMOKE_DB          path of the gateway's SQLite file; enables the usage rollup check (needs sqlite3)
+#   GW_ADMIN_EMAIL, GW_ADMIN_PASSWORD   the bootstrap admin; enables the admin group (SKIP when unset).
+#                     Also needs GW_MASTER_KEY set on the gateway. With OLLAMA_URL and OLLAMA_MODEL
+#                     set, the key's data-plane call must return 200; otherwise any non-401 passes.
+#   SMOKE_PRICED      set to 1 when the smoke models are priced: the chat group then expects x-gw-cost
+#                     and, with SMOKE_DB, the usage group expects cost_nanousd > 0 (WI-13)
+#   GW_METRICS_TOKEN  the gateway's scrape token, when it was started with one (WI-30)
+#   SMOKE_ONLY        comma list of groups: ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,usage
+set -uo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+load_env
+need curl && need jq || { echo "curl and jq required"; exit 2; }
+
+GW_URL="${GW_URL:-http://localhost:8080}"
+GW_ADMIN_URL="${GW_ADMIN_URL:-http://localhost:8081}"
+ONLY="${SMOKE_ONLY:-ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,usage}"
+on() { [[ ",$ONLY," == *",$1,"* ]]; }
+split() { tr ',' '\n' <<<"${1:-}" | sed '/^$/d'; }
+AUTH=("authorization: Bearer ${GW_KEY:-}")
+
+gw_headers() { # name
+  local t c p; t="$(header_value x-gw-trace-id)"; c="$(header_value x-gw-cost)"; p="$(header_value x-gw-provider)"
+  if [[ -n "$t" ]]; then pass "$1 gateway headers" "trace=$t provider=${p:-?} cost=${c:-?}"
+  else fail "$1 gateway headers" "x-gw-trace-id missing"; fi
+}
+
+if on ops; then
+  section "Ops"
+  for p in healthz readyz; do
+    http GET "$GW_URL/$p" ""
+    [[ "$HTTP_CODE" == 200 ]] && pass "/$p" "${HTTP_MS}ms" || fail "/$p" "HTTP $HTTP_CODE"
+  done
+  http GET "$GW_URL/metrics" ""
+  [[ "$HTTP_CODE" == 404 ]] && pass "data plane has no /metrics" || fail "data plane has no /metrics" "HTTP $HTTP_CODE"
+  http GET "$GW_ADMIN_URL/metrics" "" ${GW_METRICS_TOKEN:+"authorization: Bearer $GW_METRICS_TOKEN"}
+  [[ "$HTTP_CODE" == 200 && "$HTTP_BODY" == *go_goroutines* ]] && pass "admin /metrics" || fail "admin /metrics" "HTTP $HTTP_CODE"
+  http GET "$GW_ADMIN_URL/healthz" ""
+  [[ "$HTTP_CODE" == 200 ]] && pass "admin /healthz" || fail "admin /healthz" "HTTP $HTTP_CODE"
+  http GET "$GW_ADMIN_URL/readyz" ""
+  [[ "$HTTP_CODE" == 200 ]] && pass "admin /readyz" || fail "admin /readyz" "HTTP $HTTP_CODE"
+fi
+
+if on auth; then
+  section "Auth"
+  first_model="${SMOKE_MODELS:-smoke-no-model/none}" # SMOKE_MODELS may be unset when only ops,auth,admin run
+  B="$(chat_body "${first_model%%,*}" false)"
+  http POST "$GW_URL/v1/chat/completions" "$B"
+  [[ "$HTTP_CODE" == 401 ]] && pass "no key → 401" || fail "no key → 401" "got HTTP $HTTP_CODE"
+  [[ -n "$(header_value x-gw-trace-id)" ]] && pass "401 carries x-gw-trace-id" || fail "401 carries x-gw-trace-id" "header missing"
+  http POST "$GW_URL/v1/chat/completions" "$B" "authorization: Bearer gw-invalid-smoke-key"
+  [[ "$HTTP_CODE" == 401 ]] && pass "bad key → 401" || fail "bad key → 401" "got HTTP $HTTP_CODE"
+  http GET "$GW_ADMIN_URL/api/v1/keys" "" "${AUTH[@]}"
+  [[ "$HTTP_CODE" == 401 || "$HTTP_CODE" == 403 ]] && pass "virtual key rejected on admin plane" \
+    || fail "virtual key rejected on admin plane" "got HTTP $HTTP_CODE"
+fi
+
+# WI-27: a viewer may read and may not write, and identity headers change
+# nothing. Uses and removes a throwaway user; its password is never on a command
+# line. Reads AH and A from admin_smoke.
+admin_wi27() {
+  local uid="" vtok="" email="smoke-viewer-$$@example.invalid" pw
+  pw="smoke-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  uid="$(SMOKE_E="$email" SMOKE_P="$pw" jq -nc '{email: env.SMOKE_E, name: "smoke", role: "viewer", password: env.SMOKE_P}' \
+    | curl -sS --max-time "$SMOKE_TIMEOUT" -H @<(printf '%s\n' "$AH") -H 'content-type: application/json' --data-binary @- "$A/users" 2>/dev/null | jq -r '.id // empty')"
+  if [[ -z "$uid" ]]; then fail "admin create viewer" "no id"; return; fi
+  pass "admin create viewer"
+  vtok="$(SMOKE_E="$email" SMOKE_P="$pw" jq -nc '{email: env.SMOKE_E, password: env.SMOKE_P}' \
+    | curl -sS --max-time "$SMOKE_TIMEOUT" -H 'content-type: application/json' --data-binary @- "$A/auth/login" 2>/dev/null | jq -r '.token // empty')"
+  if [[ "$vtok" == zws_* ]]; then
+    local VH="authorization: Bearer $vtok"
+    http GET "$A/keys" "" "$VH"
+    [[ "$HTTP_CODE" == 200 ]] && pass "viewer reads keys" || fail "viewer reads keys" "HTTP $HTTP_CODE"
+    http POST "$A/keys" '{"name":"smoke-viewer"}' "$VH" "x-gw-role: admin" "x-forwarded-user: $GW_ADMIN_EMAIL"
+    [[ "$HTTP_CODE" == 403 ]] && pass "viewer write refused despite identity headers" || fail "viewer write refused" "HTTP $HTTP_CODE"
+  else fail "viewer login" "no session token"; fi
+  http DELETE "$A/users/$uid" "" "$AH"
+  [[ "$HTTP_CODE" == 204 ]] && pass "admin delete viewer" || fail "admin delete viewer" "HTTP $HTTP_CODE"
+}
+
+# WI-10: drives the admin API end to end. Everything it creates is deleted at the
+# end. The data plane picks up admin writes after the next snapshot publish, so
+# the data-plane calls retry for up to 5 seconds (20 x 250ms).
+admin_smoke() {
+  local A="$GW_ADMIN_URL/api/v1" slug="smoke-$$" tok key="" id_p="" id_k="" lf bf code i
+  local upstream="${OLLAMA_URL:-http://127.0.0.1:9}" upstream_model="${OLLAMA_MODEL:-smoke-model}"
+
+  # The password never goes on a command line: jq reads it from the environment
+  # and curl reads the body from a private temp file.
+  lf="$(mktemp)"; bf="$(mktemp)"
+  jq -nc '{email: env.GW_ADMIN_EMAIL, password: env.GW_ADMIN_PASSWORD}' >"$lf"
+  code=$(curl -sS --max-time "$SMOKE_TIMEOUT" -H 'content-type: application/json' -o "$bf" -w '%{http_code}' \
+    --data-binary @"$lf" "$A/auth/login" 2>/dev/null) || code=000
+  rm -f "$lf"
+  if [[ "$code" != 200 ]]; then fail "admin login" "HTTP $code"; rm -f "$bf"; return; fi
+  tok="$(jq -r '.token // empty' "$bf")"; rm -f "$bf"
+  [[ "$tok" == zws_* ]] && pass "admin login" "session token issued" || { fail "admin login" "no session token"; return; }
+  local AH="authorization: Bearer $tok"
+
+  http GET "$A/auth/me" "" "$AH"
+  [[ "$HTTP_CODE" == 200 ]] && pass "admin /auth/me" || fail "admin /auth/me" "HTTP $HTTP_CODE"
+
+  if admin_create_chain; then
+    admin_check_key
+  fi
+  [[ -n "$id_p" ]] && admin_wi24
+  [[ -n "$id_p" ]] && admin_wi25
+  [[ -n "$id_p" ]] && admin_wi29
+  admin_wi27
+
+  # WI-23: group sums must add up to the totals, whatever traffic the gateway has.
+  http GET "$A/analytics/usage?group_by=team,model&limit=1000" "" "$AH"
+  if [[ "$HTTP_CODE" == 200 ]] && jq -e '.truncated or (([.groups[].stats.requests] | add // 0) == .totals.requests)' <<<"$HTTP_BODY" >/dev/null; then
+    pass "analytics group sums match totals" "$(jq -r .totals.requests <<<"$HTTP_BODY") requests"
+  else fail "analytics group sums match totals" "HTTP $HTTP_CODE"; fi
+  http GET "$A/analytics/usage.csv?group_by=model" "" "$AH"
+  [[ "$HTTP_CODE" == 200 && "$(header_value content-type)" == text/csv* ]] \
+    && pass "analytics CSV export" || fail "analytics CSV export" "HTTP $HTTP_CODE"
+
+  # Cleanup always runs. Deleting the provider cascades to credentials and models.
+  [[ -n "$id_k" ]] && http DELETE "$A/keys/$id_k" "" "$AH"
+  [[ -n "$id_p" ]] && http DELETE "$A/providers/$id_p" "" "$AH"
+  http POST "$A/auth/logout" "" "$AH"
+}
+
+admin_create_chain() {
+  http POST "$A/providers" "$(jq -nc --arg s "$slug" --arg u "$upstream/v1" \
+    '{slug:$s, type:"openai-compatible", base_url:$u, settings:{auth_mode:"api_key"}}')" "$AH"
+  if [[ "$HTTP_CODE" != 201 ]]; then fail "admin create provider" "HTTP $HTTP_CODE: $(short_err)"; return 1; fi
+  id_p="$(jq -r .id <<<"$HTTP_BODY")"; pass "admin create provider" "$slug"
+
+  http POST "$A/providers/$id_p/credentials" '{"label":"smoke","secret":"smoke-not-a-real-key"}' "$AH"
+  if [[ "$HTTP_CODE" == 201 ]]; then
+    jq -e 'has("secret") | not' <<<"$HTTP_BODY" >/dev/null \
+      && pass "admin create credential" "secret not echoed" || fail "admin create credential" "response contains secret"
+  else fail "admin create credential" "HTTP $HTTP_CODE: $(short_err) (set GW_MASTER_KEY)"; return 1; fi
+
+  http POST "$A/models" "$(jq -nc --arg p "$id_p" --arg u "$upstream_model" '{provider_id:$p, name:"smoke-model", upstream_id:$u}')" "$AH"
+  if [[ "$HTTP_CODE" != 201 ]]; then fail "admin create model" "HTTP $HTTP_CODE: $(short_err)"; return 1; fi
+  pass "admin create model" "$(jq -r .slug <<<"$HTTP_BODY")"
+
+  http POST "$A/keys" '{"name":"smoke"}' "$AH"
+  if [[ "$HTTP_CODE" != 201 ]]; then fail "admin create key" "HTTP $HTTP_CODE: $(short_err)"; return 1; fi
+  id_k="$(jq -r .id <<<"$HTTP_BODY")"; key="$(jq -r .key <<<"$HTTP_BODY")"
+  pass "admin create key" "$(jq -r .prefix <<<"$HTTP_BODY")..."
+  http GET "$A/keys/$id_k" "" "$AH"
+  jq -e 'has("key") | not' <<<"$HTTP_BODY" >/dev/null \
+    && pass "admin GET key hides plaintext" || fail "admin GET key hides plaintext" "plaintext returned"
+}
+
+# WI-29: the request log. Without a log database only the shape is checked. With
+# one, a key with tracing on leaves a row with its bodies, and zero_retention on
+# the same key stops the next one.
+admin_wi29() {
+  local id3="" key3="" trace i
+  http GET "$A/logs" "" "$AH"
+  if [[ "$HTTP_CODE" != 200 ]] || ! jq -e '(.data | type == "array") and (.sink_configured | type == "boolean")' <<<"$HTTP_BODY" >/dev/null; then
+    fail "admin logs" "HTTP $HTTP_CODE: $(short_err)"; return
+  fi
+  jq -e 'all(.data[]; has("request") | not)' <<<"$HTTP_BODY" >/dev/null \
+    && pass "admin logs list has no bodies" || fail "admin logs list has no bodies"
+  jq -e .sink_configured <<<"$HTTP_BODY" >/dev/null || { skip "request logging" "no log database configured"; return; }
+
+  http POST "$A/keys" '{"name":"smoke-trace"}' "$AH"
+  if [[ "$HTTP_CODE" != 201 ]]; then fail "request logging key" "HTTP $HTTP_CODE"; return; fi
+  id3="$(jq -r .id <<<"$HTTP_BODY")"; key3="$(jq -r .key <<<"$HTTP_BODY")"
+  http PUT "$A/keys/$id3/policy" '{"tracing":true}' "$AH"
+  [[ "$HTTP_CODE" == 200 ]] && pass "admin turn tracing on" || fail "admin turn tracing on" "HTTP $HTTP_CODE: $(short_err)"
+  sleep 1 # snapshot publish
+  http POST "$GW_URL/v1/chat/completions" "$(chat_body "$slug/smoke-model" false)" "authorization: Bearer $key3"
+  trace="$(header_value x-gw-trace-id)"
+  for i in $(seq 1 20); do
+    http GET "$A/logs/$trace" "" "$AH"
+    [[ "$HTTP_CODE" == 200 ]] && break
+    sleep 0.25
+  done
+  if [[ "$HTTP_CODE" == 200 ]] && jq -e '(.request | contains("pong")) and (.response | length > 0)' <<<"$HTTP_BODY" >/dev/null \
+    && ! grep -qF "$key3" <<<"$HTTP_BODY"; then
+    pass "traced request is logged with bodies, without the key"
+  else fail "traced request is logged with bodies, without the key" "HTTP $HTTP_CODE"; fi
+
+  http PUT "$A/keys/$id3/policy" '{"tracing":true,"zero_retention":true}' "$AH"
+  sleep 1
+  http POST "$GW_URL/v1/chat/completions" "$(chat_body "$slug/smoke-model" false)" "authorization: Bearer $key3"
+  trace="$(header_value x-gw-trace-id)"
+  sleep 2 # longer than the pipeline's flush interval
+  http GET "$A/logs/$trace" "" "$AH"
+  [[ "$HTTP_CODE" == 404 ]] && pass "zero_retention request is not logged" || fail "zero_retention request is not logged" "HTTP $HTTP_CODE"
+  http DELETE "$A/keys/$id3" "" "$AH"
+}
+
+# chat_with_key retries while the data plane still answers 401 (snapshot not yet
+# published) or, after a delete, until it does.
+chat_with_key() { # want401(true|false)
+  local i
+  for i in $(seq 1 20); do
+    http POST "$GW_URL/v1/chat/completions" "$(chat_body "$slug/smoke-model" false)" "authorization: Bearer $key"
+    if [[ "$1" == true ]]; then [[ "$HTTP_CODE" == 401 ]] && return 0; else [[ "$HTTP_CODE" != 401 ]] && return 0; fi
+    sleep 0.25
+  done
+  return 1
+}
+
+admin_check_key() {
+  if chat_with_key false; then
+    pass "admin key accepted by the data plane" "HTTP $HTTP_CODE (200 with a live upstream, 502 without one)"
+  else fail "admin key accepted by the data plane" "still 401 after 5s"; fi
+  http DELETE "$A/keys/$id_k" "" "$AH"
+  if [[ "$HTTP_CODE" == 204 ]]; then id_k=""; pass "admin delete key"; else fail "admin delete key" "HTTP $HTTP_CODE"; return; fi
+  if chat_with_key true; then pass "admin key rejected after delete" "HTTP 401"
+  else fail "admin key rejected after delete" "HTTP $HTTP_CODE"; fi
+}
+
+# WI-24: connection test, discovery, a config and an alias routed on the data
+# plane, and key policy and budget. Uses the provider admin_create_chain made and
+# removes everything else it creates.
+admin_wi24() {
+  local alias="smoke-alias-$$" id_c="" id_a="" id_k2="" key2="" i
+  http POST "$A/providers/$id_p/test" '{}' "$AH"
+  if [[ "$HTTP_CODE" == 200 ]] && jq -e '.status | IN("ok","failed","unsupported")' <<<"$HTTP_BODY" >/dev/null \
+    && ! grep -q 'smoke-not-a-real-key' <<<"$HTTP_BODY"; then
+    pass "admin test connection" "$(jq -r .status <<<"$HTTP_BODY"), secret not echoed"
+  else fail "admin test connection" "HTTP $HTTP_CODE: $(short_err)"; fi
+  http GET "$A/providers/$id_p/upstream-models" "" "$AH"
+  [[ "$HTTP_CODE" == 200 || "$HTTP_CODE" == 502 ]] \
+    && pass "admin upstream models" "HTTP $HTTP_CODE (502 without a live upstream)" || fail "admin upstream models" "HTTP $HTTP_CODE"
+  http POST "$A/providers/$id_p/models/import" '{"models":[{"upstream_id":"smoke-import"}]}' "$AH"
+  [[ "$HTTP_CODE" == 200 && "$(jq -r '.created | length' <<<"$HTTP_BODY")" == 1 ]] \
+    && pass "admin import models" || fail "admin import models" "HTTP $HTTP_CODE: $(short_err)"
+
+  http POST "$A/configs" "$(jq -nc --arg n "smoke-$$" --arg m "$slug/smoke-model" \
+    '{name:$n, body:{strategy:{mode:"fallback"}, targets:[{model:$m}]}}')" "$AH"
+  if [[ "$HTTP_CODE" != 201 ]]; then fail "admin create config" "HTTP $HTTP_CODE: $(short_err)"; return; fi
+  id_c="$(jq -r .id <<<"$HTTP_BODY")"; pass "admin create config"
+  http POST "$A/configs" '{"name":"smoke-bad","body":{"targets":[]}}' "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "admin rejects an invalid config" || fail "admin rejects an invalid config" "HTTP $HTTP_CODE"
+  http POST "$A/aliases" "$(jq -nc --arg n "$alias" --arg c "$id_c" '{name:$n, config_id:$c}')" "$AH"
+  if [[ "$HTTP_CODE" == 201 ]]; then id_a="$(jq -r .id <<<"$HTTP_BODY")"; pass "admin create alias" "$alias"
+  else fail "admin create alias" "HTTP $HTTP_CODE: $(short_err)"; fi
+
+  http POST "$A/keys" '{"name":"smoke-wi24"}' "$AH"
+  id_k2="$(jq -r .id <<<"$HTTP_BODY")"; key2="$(jq -r .key <<<"$HTTP_BODY")"
+  # 401 until the snapshot has the key, 404 until it has the alias. Anything else
+  # means the alias resolved (200 with a live upstream, 502 without one).
+  for i in $(seq 1 20); do
+    http POST "$GW_URL/v1/chat/completions" "$(chat_body "$alias" false)" "authorization: Bearer $key2"
+    [[ "$HTTP_CODE" != 401 && "$HTTP_CODE" != 404 ]] && break
+    sleep 0.25
+  done
+  [[ "$HTTP_CODE" != 401 && "$HTTP_CODE" != 404 && "$HTTP_CODE" != 000 ]] \
+    && pass "alias routes on the data plane" "HTTP $HTTP_CODE" || fail "alias routes on the data plane" "HTTP $HTTP_CODE: $(short_err)"
+
+  http PUT "$A/keys/$id_k2/policy" '{"deny":["'"$alias"'"]}' "$AH"
+  [[ "$HTTP_CODE" == 200 ]] && pass "admin set key policy" || fail "admin set key policy" "HTTP $HTTP_CODE: $(short_err)"
+  for i in $(seq 1 20); do
+    http POST "$GW_URL/v1/chat/completions" "$(chat_body "$alias" false)" "authorization: Bearer $key2"
+    [[ "$HTTP_CODE" == 403 ]] && break
+    sleep 0.25
+  done
+  [[ "$HTTP_CODE" == 403 ]] && pass "key deny list blocks the alias" || fail "key deny list blocks the alias" "HTTP $HTTP_CODE"
+  http PUT "$A/keys/$id_k2/budgets/monthly" '{"limit_usd":5}' "$AH"
+  [[ "$HTTP_CODE" == 200 ]] && pass "admin set key budget" || fail "admin set key budget" "HTTP $HTTP_CODE: $(short_err)"
+
+  http DELETE "$A/configs/$id_c" "" "$AH"
+  [[ "$HTTP_CODE" == 409 ]] && pass "config in use is not deleted" || fail "config in use is not deleted" "HTTP $HTTP_CODE"
+  [[ -n "$id_a" ]] && http DELETE "$A/aliases/$id_a" "" "$AH"
+  [[ -n "$id_k2" ]] && http DELETE "$A/keys/$id_k2" "" "$AH"
+  http DELETE "$A/configs/$id_c" "" "$AH"
+  [[ "$HTTP_CODE" == 204 ]] && pass "admin delete config and alias" || fail "admin delete config and alias" "HTTP $HTTP_CODE"
+}
+
+# WI-25: the playground runs a request as a key and streams it, ending with a
+# trace frame. Uses the provider and model admin_create_chain made.
+admin_wi25() {
+  local id_k3="" body i
+  http GET "$A/playground/info" "" "$AH"
+  [[ "$HTTP_CODE" == 200 ]] && jq -e 'has("data_plane_url")' <<<"$HTTP_BODY" >/dev/null \
+    && pass "playground info" || fail "playground info" "HTTP $HTTP_CODE"
+  http POST "$A/keys" '{"name":"smoke-wi25"}' "$AH"
+  id_k3="$(jq -r .id <<<"$HTTP_BODY")"
+  body="$(jq -nc --arg m "$slug/smoke-model" '{request:{model:$m, messages:[{role:"user",content:"Say ok."}], max_tokens:16}}')"
+  http POST "$A/playground/run" "$body" "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "playground needs a key or a config" || fail "playground needs a key or a config" "HTTP $HTTP_CODE"
+  body="$(jq -c --arg k "$id_k3" '. + {key_id:$k}' <<<"$body")"
+  # 404 until the snapshot has the key.
+  for i in $(seq 1 20); do
+    http POST "$A/playground/run" "$body" "$AH"
+    [[ "$HTTP_CODE" != 404 ]] && break
+    sleep 0.25
+  done
+  if [[ "$HTTP_CODE" == 200 ]]; then
+    [[ "$(header_value content-type)" == text/event-stream* ]] && grep -q '^event: gw.trace' <<<"$HTTP_BODY" \
+      && grep -q '"latency_ms"' <<<"$HTTP_BODY" && pass "playground stream ends with a trace" \
+      || fail "playground stream ends with a trace" "no gw.trace frame"
+  elif [[ "$HTTP_CODE" == 502 ]]; then skip "playground stream" "no live upstream (set OLLAMA_URL and OLLAMA_MODEL)"
+  else fail "playground stream" "HTTP $HTTP_CODE: $(short_err)"; fi
+  [[ -n "$id_k3" ]] && http DELETE "$A/keys/$id_k3" "" "$AH"
+}
+
+if on admin; then
+  section "Admin API"
+  if [[ -z "${GW_ADMIN_EMAIL:-}" || -z "${GW_ADMIN_PASSWORD:-}" ]]; then
+    skip "admin API" "GW_ADMIN_EMAIL / GW_ADMIN_PASSWORD not set"
+  else
+    admin_smoke
+  fi
+fi
+
+# WI-11: the embedded admin UI. Needs only curl and grep. The cookie-session
+# round trip is the same flow the page uses: log in, then call the API with the
+# cookie and no Authorization header.
+ui_smoke() {
+  local base="$GW_ADMIN_URL" asset ct lf bf jar code
+  http GET "$base/" ""
+  if [[ "$HTTP_CODE" == 503 ]]; then fail "ui GET /" "UI not built into this binary: run make build-ui"; return
+  elif [[ "$HTTP_CODE" != 200 ]]; then fail "ui GET /" "HTTP $HTTP_CODE"; return; fi
+  if [[ "$(header_value content-type)" == text/html* ]] && grep -qF '<div id="root">' <<<"$HTTP_BODY"; then
+    pass "ui GET / is the app shell" "text/html with #root"
+  else fail "ui GET / is the app shell" "content-type '$(header_value content-type)' or no #root"; fi
+
+  asset="$(grep -oE '/assets/[^"]+\.js' <<<"$HTTP_BODY" | head -1)"
+  if [[ -z "$asset" ]]; then fail "ui script asset" "index.html references no /assets/*.js"
+  else
+    http GET "$base$asset" ""
+    ct="$(header_value content-type)"
+    if [[ "$HTTP_CODE" == 200 && "$ct" == *javascript* && "$(header_value cache-control)" == *immutable* ]]; then
+      pass "ui $asset" "javascript, immutable"
+    else fail "ui $asset" "HTTP $HTTP_CODE, content-type '$ct', cache-control '$(header_value cache-control)'"; fi
+  fi
+
+  http GET "$base/providers" ""
+  [[ "$HTTP_CODE" == 200 && "$(header_value content-type)" == text/html* ]] \
+    && pass "ui deep link /providers" "SPA fallback" || fail "ui deep link /providers" "HTTP $HTTP_CODE"
+  http GET "$base/assets/does-not-exist.js" ""
+  [[ "$HTTP_CODE" == 404 && "$(header_value content-type)" != text/html* ]] \
+    && pass "ui missing asset is 404, not HTML" || fail "ui missing asset is 404, not HTML" "HTTP $HTTP_CODE"
+
+  http GET "$GW_URL/" ""
+  [[ "$(header_value content-type)" != text/html* ]] \
+    && pass "ui is admin-only" "data plane / is not HTML (HTTP $HTTP_CODE)" || fail "ui is admin-only" "data plane served HTML"
+  http GET "$base/api/v1/keys" ""
+  [[ "$HTTP_CODE" == 401 && "$(header_value content-type)" == application/json* ]] \
+    && pass "ui api without a session" "401 JSON" || fail "ui api without a session" "HTTP $HTTP_CODE"
+
+  if [[ -z "${GW_ADMIN_EMAIL:-}" || -z "${GW_ADMIN_PASSWORD:-}" ]]; then
+    skip "ui cookie session" "GW_ADMIN_EMAIL / GW_ADMIN_PASSWORD not set"; return
+  fi
+  # The password is never on a command line; the body and cookie files are private (mktemp is 0600).
+  lf="$(mktemp)"; bf="$(mktemp)"; jar="$(mktemp)"
+  trap 'rm -f "$lf" "$bf" "$jar"' RETURN
+  jq -nc '{email: env.GW_ADMIN_EMAIL, password: env.GW_ADMIN_PASSWORD}' >"$lf"
+  code=$(curl -sS --max-time "$SMOKE_TIMEOUT" -c "$jar" -H 'content-type: application/json' -o "$bf" -w '%{http_code}' \
+    --data-binary @"$lf" "$base/api/v1/auth/login" 2>/dev/null) || code=000
+  if [[ "$code" != 200 ]]; then fail "ui cookie login" "HTTP $code"; return; fi
+  grep -q 'zw_session' "$jar" && pass "ui cookie login" "zw_session cookie set" || { fail "ui cookie login" "no cookie"; return; }
+  code=$(curl -sS --max-time "$SMOKE_TIMEOUT" -b "$jar" -o /dev/null -w '%{http_code}' "$base/api/v1/auth/me" 2>/dev/null) || code=000
+  [[ "$code" == 200 ]] && pass "ui cookie GET /auth/me" || fail "ui cookie GET /auth/me" "HTTP $code"
+  code=$(curl -sS --max-time "$SMOKE_TIMEOUT" -b "$jar" -X POST -o /dev/null -w '%{http_code}' "$base/api/v1/auth/logout" 2>/dev/null) || code=000
+  [[ "$code" == 204 ]] && pass "ui cookie logout" || fail "ui cookie logout" "HTTP $code"
+  code=$(curl -sS --max-time "$SMOKE_TIMEOUT" -b "$jar" -o /dev/null -w '%{http_code}' "$base/api/v1/auth/me" 2>/dev/null) || code=000
+  [[ "$code" == 401 ]] && pass "ui session revoked" "me is 401 again" || fail "ui session revoked" "HTTP $code"
+}
+
+if on ui; then
+  section "Admin UI"
+  ui_smoke
+fi
+
+[[ -n "${GW_KEY:-}" ]] || { section "Model calls"; skip "model calls" "GW_KEY not set"; summary; exit $?; }
+
+if on models; then
+  section "Models"
+  http GET "$GW_URL/v1/models" "" "${AUTH[@]}"
+  if [[ "$HTTP_CODE" == 200 ]]; then
+    pass "/v1/models" "$(jq -r '[.data[].id] | join(", ") | .[0:80]' <<<"$HTTP_BODY")"
+    jq -e '.object == "list" and (.data | type == "array") and all(.data[]; .object == "model")' <<<"$HTTP_BODY" >/dev/null 2>&1 \
+      && pass "/v1/models shape" "object=list, every entry object=model" \
+      || fail "/v1/models shape" "want object=list and data[] entries with object=model"
+    for m in $(split "${SMOKE_MODELS:-}"); do
+      jq -e --arg m "$m" 'any(.data[]; .id == $m)' <<<"$HTTP_BODY" >/dev/null 2>&1 \
+        && pass "/v1/models lists $m" || fail "/v1/models lists $m" "not in the list (is the key allowed to use it?)"
+    done
+    # Opt-in (WI-22): a model the operator already denied for this key.
+    if [[ -n "${SMOKE_DENIED_MODEL:-}" ]]; then
+      jq -e --arg m "$SMOKE_DENIED_MODEL" 'any(.data[]; .id == $m) | not' <<<"$HTTP_BODY" >/dev/null 2>&1 \
+        && pass "/v1/models omits denied $SMOKE_DENIED_MODEL" || fail "/v1/models omits denied $SMOKE_DENIED_MODEL" "it is listed"
+    fi
+  else fail "/v1/models" "HTTP $HTTP_CODE: $(short_err)"; fi
+fi
+
+if on chat && [[ -n "${SMOKE_MODELS:-}" ]]; then
+  section "Chat: unknown model"
+  http POST "$GW_URL/v1/chat/completions" "$(chat_body "smoke-no-such-provider/none" false)" "${AUTH[@]}"
+  if [[ "$HTTP_CODE" == 404 && "$(jq -r '.error.code // empty' <<<"$HTTP_BODY" 2>/dev/null)" == model_not_found ]]; then
+    pass "unknown model → 404 model_not_found"
+  else fail "unknown model → 404 model_not_found" "got HTTP $HTTP_CODE: $(short_err)"; fi
+fi
+
+for m in $(split "${SMOKE_MODELS:-}"); do
+  section "Chat: $m"
+  if on chat; then
+    http POST "$GW_URL/v1/chat/completions" "$(chat_body "$m" false)" "${AUTH[@]}"
+    check_openai_chat "chat $m"
+    if [[ "$HTTP_CODE" == 200 ]]; then
+      gw_headers "chat $m"
+      [[ "$(jq -r '.usage.total_tokens // 0' <<<"$HTTP_BODY" 2>/dev/null)" -gt 0 ]] \
+        && pass "chat $m usage.total_tokens > 0" || fail "chat $m usage.total_tokens > 0" "usage missing or zero"
+      want="${m%%/*}"; got="$(header_value x-gw-provider)"
+      [[ "$got" == "$want" ]] && pass "chat $m x-gw-provider = $want" || fail "chat $m x-gw-provider = $want" "got '${got:-}'"
+      # Opt-in (WI-13): only a priced model carries x-gw-cost, so this needs a price
+      # from the catalogue, the override file or a per-model pricing_override.
+      if [[ "${SMOKE_PRICED:-}" == 1 ]]; then
+        got="$(header_value x-gw-cost)"
+        [[ "$got" =~ ^[0-9]+\.[0-9]{9}$ ]] && pass "chat $m x-gw-cost present" "$got" \
+          || fail "chat $m x-gw-cost present" "got '${got:-}' (is the model priced?)"
+      fi
+    fi
+  fi
+  if on stream; then
+    http POST "$GW_URL/v1/chat/completions" "$(chat_body "$m" true)" "${AUTH[@]}"
+    check_sse "stream $m" openai
+    if [[ "$HTTP_CODE" == 200 ]]; then
+      grep -q '^data: \[DONE\]' <<<"$HTTP_BODY" \
+        && pass "stream $m ends with [DONE]" || fail "stream $m ends with [DONE]" "no data: [DONE] frame"
+      grep '^data: {' <<<"$HTTP_BODY" | sed 's/^data: //' | jq -se 'map(.usage // empty) | length > 0' >/dev/null \
+        && pass "stream $m usage chunk" || fail "stream $m usage chunk" "no usage in stream"
+    fi
+  fi
+done
+
+if on messages; then
+  for m in $(split "${SMOKE_MESSAGES_MODELS:-}"); do
+    section "Anthropic Messages: $m"
+    B="$(jq -nc --arg m "$m" --arg p "$PROMPT_TEXT" '{model:$m,max_tokens:32,messages:[{role:"user",content:$p}]}')"
+    http POST "$GW_URL/v1/messages" "$B" "x-api-key: $GW_KEY" "anthropic-version: 2023-06-01"
+    [[ "$HTTP_CODE" == 200 ]] && pass "messages $m" "${HTTP_MS}ms → $(jq -r '.content[0].text' <<<"$HTTP_BODY" | head -c 40)" \
+      || fail "messages $m" "HTTP $HTTP_CODE: $(short_err)"
+    http POST "$GW_URL/v1/messages" "$(jq -c '.stream=true' <<<"$B")" "x-api-key: $GW_KEY" "anthropic-version: 2023-06-01"
+    check_sse "messages stream $m" anthropic
+  done
+fi
+
+if on responses; then
+  for m in $(split "${SMOKE_RESPONSES_MODELS:-}"); do
+    section "OpenAI Responses: $m"
+    B="$(jq -nc --arg m "$m" --arg p "$PROMPT_TEXT" '{model:$m,input:$p,max_output_tokens:32,store:false}')"
+    http POST "$GW_URL/v1/responses" "$B" "${AUTH[@]}"
+    [[ "$HTTP_CODE" == 200 ]] && pass "responses $m" "${HTTP_MS}ms" || fail "responses $m" "HTTP $HTTP_CODE: $(short_err)"
+    http POST "$GW_URL/v1/responses" "$(jq -c '.stream=true' <<<"$B")" "${AUTH[@]}"
+    check_sse "responses stream $m" responses
+  done
+fi
+
+if on embeddings; then
+  for m in $(split "${SMOKE_EMBED_MODELS:-}"); do
+    section "Embeddings: $m"
+    http POST "$GW_URL/v1/embeddings" "$(jq -nc --arg m "$m" '{model:$m,input:"smoke test"}')" "${AUTH[@]}"
+    if [[ "$HTTP_CODE" == 200 ]]; then
+      pass "embeddings $m" "dims=$(jq '.data[0].embedding | length' <<<"$HTTP_BODY")"
+      jq -e '(.data | length > 0) and (.usage.prompt_tokens | type == "number")' <<<"$HTTP_BODY" >/dev/null 2>&1 \
+        && pass "embeddings $m shape" "data non-empty, usage.prompt_tokens is a number" \
+        || fail "embeddings $m shape" "want non-empty data[] and numeric usage.prompt_tokens"
+    else fail "embeddings $m" "HTTP $HTTP_CODE: $(short_err)"; fi
+    http POST "$GW_URL/v1/embeddings" "$(jq -nc --arg m "$m" '{model:$m,input:["smoke one","smoke two"]}')" "${AUTH[@]}"
+    if [[ "$HTTP_CODE" == 200 ]]; then
+      jq -e '.data | length == 2' <<<"$HTTP_BODY" >/dev/null 2>&1 \
+        && pass "embeddings $m array input" "2 vectors" || fail "embeddings $m array input" "want 2 vectors"
+    else fail "embeddings $m array input" "HTTP $HTTP_CODE: $(short_err)"; fi
+  done
+fi
+
+# Opt-in (WI-9): the usage pipeline flushes rollups every 1s, so after the chat
+# checks one flush interval is enough. This is the only fixed delay in the suite;
+# it is acceptable here because the target is a separate running process.
+if on usage; then
+  section "Usage rollups"
+  if [[ -z "${SMOKE_DB:-}" ]]; then
+    skip "usage rollups" "SMOKE_DB not set"
+  elif ! need sqlite3; then
+    skip "usage rollups" "sqlite3 not installed"
+  elif [[ ! -f "$SMOKE_DB" ]]; then
+    fail "usage rollups" "SMOKE_DB file not found: $SMOKE_DB"
+  else
+    sleep 2
+    total="$(sqlite3 "$SMOKE_DB" "select coalesce(sum(requests),0) from usage_rollups where granularity='minute' and tag=''" 2>&1)"
+    if [[ "$total" =~ ^[0-9]+$ && "$total" -gt 0 ]]; then pass "usage_rollups has requests" "sum=$total"
+    else fail "usage_rollups has requests" "sum(requests) = '${total:-}'"; fi
+    # Opt-in (WI-13): cost needs a priced model, so only check it with SMOKE_PRICED=1.
+    if [[ "${SMOKE_PRICED:-}" == 1 ]]; then
+      cost="$(sqlite3 "$SMOKE_DB" "select coalesce(sum(cost_nanousd),0) from usage_rollups where granularity='minute' and tag=''" 2>&1)"
+      if [[ "$cost" =~ ^[0-9]+$ && "$cost" -gt 0 ]]; then pass "usage_rollups has cost" "sum=$cost nano-USD"
+      else fail "usage_rollups has cost" "sum(cost_nanousd) = '${cost:-}' (is the model priced?)"; fi
+    fi
+  fi
+fi
+
+summary

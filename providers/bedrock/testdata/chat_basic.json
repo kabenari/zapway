@@ -1,0 +1,74 @@
+{
+  "name": "chat_basic",
+  "kind": "chat",
+  "request": {
+    "model": "anthropic.claude-test-v1:0",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "x-amzn-requestid": "req-synthetic-1"
+    },
+    "body": {
+      "output": {
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "text": "Hi there."
+            }
+          ]
+        }
+      },
+      "stopReason": "end_turn",
+      "usage": {
+        "inputTokens": 9,
+        "outputTokens": 3,
+        "totalTokens": 12
+      },
+      "metrics": {
+        "latencyMs": 123
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/model/anthropic.claude-test-v1:0/converse",
+    "headers_present": [
+      "Authorization",
+      "X-Amz-Date",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "response": {
+      "id": "req-synthetic-1",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "anthropic.claude-test-v1:0",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Hi there."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 9,
+        "completion_tokens": 3,
+        "total_tokens": 12
+      }
+    }
+  }
+}

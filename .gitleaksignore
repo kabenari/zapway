@@ -1,0 +1,9 @@
+# Test values and example text, reviewed and approved by the maintainer. No real secrets.
+Makefile:generic-api-key:56
+deploy/scripts_test.go:generic-api-key:253
+internal/admin/resources_test.go:generic-api-key:270
+internal/credpool/pool_test.go:generic-api-key:406
+internal/secrets/keys_test.go:generic-api-key:66
+pkg/provider/conformance/additions_test.go:aws-access-token:63
+pkg/provider/conformance/conformance_test.go:aws-access-token:107
+scripts/smoke/README.md:generic-api-key:154

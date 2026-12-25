@@ -1,0 +1,108 @@
+package policy
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+	"sync/atomic"
+
+	"github.com/zapway/zapway/internal/snapshot"
+	"github.com/zapway/zapway/internal/store"
+)
+
+// ErrInvalidPolicy marks a stored policy body that cannot be parsed. Resolve
+// fails closed with it instead of ignoring the bad scope.
+var ErrInvalidPolicy = errors.New("policy: invalid policy body")
+
+// Engine resolves the effective policy for keys. It caches one Effective per
+// key per snapshot, so a request does one atomic load and one map lookup.
+type Engine struct{ cur atomic.Pointer[cache] }
+
+// NewEngine returns an empty Engine.
+func NewEngine() *Engine { return &Engine{} }
+
+type entry struct {
+	eff *Effective
+	err error
+}
+
+// cache holds the resolved policies of one snapshot.
+type cache struct {
+	snap *snapshot.Snapshot
+	m    sync.Map // *snapshot.Key -> entry
+	// parses counts Parse calls, for tests.
+	parses atomic.Int64
+}
+
+// Resolve returns the effective policy for key in snap: org policy, then team
+// policy (when key.TeamID != ""), then key policy. Scopes with no row are
+// skipped. A body that fails Parse makes Resolve return an error wrapping
+// ErrInvalidPolicy that names the scope type and ID (never the body); the
+// failure is cached too, so a broken row costs one parse per snapshot. It reads
+// only snap and never the store.
+func (e *Engine) Resolve(snap *snapshot.Snapshot, key *snapshot.Key) (*Effective, error) {
+	c := e.cacheFor(snap)
+	if v, ok := c.m.Load(key); ok {
+		ent := v.(entry)
+		return ent.eff, ent.err
+	}
+	eff, err := resolve(c, snap, key)
+	v, _ := c.m.LoadOrStore(key, entry{eff, err})
+	ent := v.(entry)
+	return ent.eff, ent.err
+}
+
+// ResolveUncached is Resolve for a key that is not part of the snapshot, such
+// as a playground identity built per request. Nothing is kept, so the cache
+// cannot grow with the number of requests.
+func (e *Engine) ResolveUncached(snap *snapshot.Snapshot, key *snapshot.Key) (*Effective, error) {
+	return resolve(&cache{snap: snap}, snap, key)
+}
+
+// cacheFor returns the cache for snap. A newer snapshot replaces the current
+// cache; an older one (a request that began before a publish) gets a
+// throwaway cache and never moves the shared one backwards.
+func (e *Engine) cacheFor(snap *snapshot.Snapshot) *cache {
+	for {
+		cur := e.cur.Load()
+		if cur != nil && cur.snap == snap {
+			return cur
+		}
+		if cur != nil && snap.Version() < cur.snap.Version() {
+			return &cache{snap: snap}
+		}
+		next := &cache{snap: snap}
+		if e.cur.CompareAndSwap(cur, next) {
+			return next
+		}
+	}
+}
+
+type scopeRef struct {
+	scope store.ScopeType
+	id    string
+}
+
+func resolve(c *cache, snap *snapshot.Snapshot, key *snapshot.Key) (*Effective, error) {
+	scopes := make([]scopeRef, 0, 3)
+	scopes = append(scopes, scopeRef{store.ScopeOrg, key.OrgID})
+	if key.TeamID != "" {
+		scopes = append(scopes, scopeRef{store.ScopeTeam, key.TeamID})
+	}
+	scopes = append(scopes, scopeRef{store.ScopeKey, key.ID})
+
+	bodies := make([]ScopedBody, 0, len(scopes))
+	for _, s := range scopes {
+		p, ok := snap.Policy(s.scope, s.id)
+		if !ok {
+			continue
+		}
+		c.parses.Add(1)
+		b, err := Parse(p.Body)
+		if err != nil {
+			return nil, fmt.Errorf("resolve %s policy %s: %w: %w", s.scope, s.id, ErrInvalidPolicy, err)
+		}
+		bodies = append(bodies, ScopedBody{Scope: s.scope, ID: s.id, Body: b})
+	}
+	return Merge(bodies...), nil
+}

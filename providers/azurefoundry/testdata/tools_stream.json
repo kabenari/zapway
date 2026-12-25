@@ -1,0 +1,114 @@
+{
+  "name": "tools_stream",
+  "kind": "tools",
+  "call": "stream",
+  "request": {
+    "model": "Phi-4-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is the weather in Paris?"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "get_weather",
+          "description": "Get the weather for a city",
+          "parameters": {
+            "properties": {
+              "city": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "city"
+            ],
+            "type": "object"
+          }
+        }
+      }
+    ],
+    "tool_choice": "auto"
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"Phi-4-synthetic\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"index\":0,\"id\":\"call_synthetic_1\",\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"Phi-4-synthetic\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"ci\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"Phi-4-synthetic\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"ty\\\":\\\"Pa\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"Phi-4-synthetic\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"ris\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"Phi-4-synthetic\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"Phi-4-synthetic\",\"choices\":[],\"usage\":{\"prompt_tokens\":60,\"completion_tokens\":18,\"total_tokens\":78}}\n\ndata: [DONE]\n\n"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "Phi-4-synthetic"
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "chatcmpl-synthetic-1",
+        "model": "Phi-4-synthetic"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "tool_call": {
+            "index": 0,
+            "id": "call_synthetic_1",
+            "name": "get_weather"
+          }
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "tool_call": {
+            "index": 0,
+            "arguments": "{\"ci"
+          }
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "tool_call": {
+            "index": 0,
+            "arguments": "ty\":\"Pa"
+          }
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "tool_call": {
+            "index": 0,
+            "arguments": "ris\"}"
+          }
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "tool_calls"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 60,
+          "completion_tokens": 18,
+          "total_tokens": 78
+        }
+      }
+    ]
+  }
+}

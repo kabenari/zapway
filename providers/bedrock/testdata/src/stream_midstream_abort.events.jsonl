@@ -1,0 +1,3 @@
+# The connection is dropped after these frames, with no messageStop: a retryable truncation from Next.
+{"event": "messageStart", "payload": {"role": "assistant"}}
+{"event": "contentBlockDelta", "payload": {"contentBlockIndex": 0, "delta": {"text": "One, "}}}

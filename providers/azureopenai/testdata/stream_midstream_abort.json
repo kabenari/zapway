@@ -1,0 +1,55 @@
+{
+  "name": "stream_midstream_abort",
+  "kind": "stream",
+  "request": {
+    "model": "gpt4o-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Count from one to three."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"gpt4o-synthetic\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"One\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"gpt4o-synthetic\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\", two\"},\"finish_reason\":null}]}\n\n",
+    "abort_after_body": true
+  },
+  "check": {
+    "method": "POST",
+    "path": "/openai/deployments/gpt4o-synthetic/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "gpt4o-synthetic"
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "chatcmpl-synthetic-1",
+        "model": "gpt4o-synthetic"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant",
+          "text": "One"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": ", two"
+        }
+      }
+    ],
+    "error": {
+      "kind": "retryable",
+      "phase": "mid_stream"
+    }
+  }
+}

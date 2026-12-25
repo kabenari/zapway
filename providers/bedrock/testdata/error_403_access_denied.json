@@ -1,0 +1,40 @@
+{
+  "name": "error_403_access_denied",
+  "kind": "error",
+  "request": {
+    "model": "anthropic.claude-test-v1:0",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 403,
+    "headers": {
+      "Content-Type": "application/json",
+      "x-amzn-errortype": "AccessDeniedException"
+    },
+    "body": {
+      "message": "You don't have access to the model with the specified model ID."
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/model/anthropic.claude-test-v1:0/converse",
+    "headers_present": [
+      "Authorization",
+      "X-Amz-Date",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "error": {
+      "kind": "auth",
+      "status": 403,
+      "code": "AccessDeniedException"
+    }
+  }
+}

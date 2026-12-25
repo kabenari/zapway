@@ -1,0 +1,12 @@
+id: gemini
+name: Google Gemini (AI Studio)
+docs_url: https://ai.google.dev/api/generate-content
+default_base_url: https://generativelanguage.googleapis.com
+base_url_required: false
+capabilities: [chat, stream, tools, vision, json_schema, reasoning]
+auth_modes:
+  - id: api_key
+    name: API key
+    fields:
+      - {name: api_key, label: API key, type: string, required: true, secret: true, help: "Sent as the x-goog-api-key header."}
+      - {name: api_version, label: API version, type: select, options: [v1beta, v1], default: v1beta}

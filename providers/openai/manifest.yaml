@@ -1,0 +1,24 @@
+id: openai
+name: OpenAI
+docs_url: https://platform.openai.com/docs/api-reference/chat
+default_base_url: https://api.openai.com/v1
+base_url_required: false
+capabilities: [chat, stream, tools, vision, json_schema, reasoning, embeddings, responses]
+auth_modes:
+  - id: api_key
+    name: API key
+    fields:
+      - name: api_key
+        label: API key
+        type: string
+        required: true
+        secret: true
+        help: Sent as a Bearer token.
+      - name: organization
+        label: Organization ID
+        type: string
+        help: Optional. Sent as the OpenAI-Organization header.
+      - name: project
+        label: Project ID
+        type: string
+        help: Optional. Sent as the OpenAI-Project header.

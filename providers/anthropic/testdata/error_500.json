@@ -1,0 +1,45 @@
+{
+  "name": "error_500",
+  "kind": "error",
+  "request": {
+    "model": "claude-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 500,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "type": "error",
+      "error": {
+        "type": "api_error",
+        "message": "Internal server error"
+      },
+      "request_id": "req_synthetic_1"
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/messages",
+    "headers_present": [
+      "x-api-key",
+      "anthropic-version",
+      "Content-Type"
+    ],
+    "body_model": "claude-test-model"
+  },
+  "expect": {
+    "error": {
+      "kind": "retryable",
+      "status": 500,
+      "code": "api_error"
+    }
+  }
+}

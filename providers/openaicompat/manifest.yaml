@@ -1,0 +1,38 @@
+id: openai-compatible
+name: OpenAI-compatible
+docs_url: https://platform.openai.com/docs/api-reference/chat
+base_url_required: true
+capabilities: [chat, stream, tools, embeddings]
+auth_modes:
+  - id: api_key
+    name: API key
+    fields:
+      - name: api_key
+        label: API key
+        type: string
+        required: true
+        secret: true
+        help: Sent as a Bearer token.
+      - name: max_tokens_param
+        label: Output limit field
+        type: select
+        options: [max_tokens, max_completion_tokens]
+        default: max_tokens
+      - name: stream_usage
+        label: Request usage on streams
+        type: bool
+        default: "true"
+        help: Turn off for servers that reject stream_options.
+  - id: none
+    name: No authentication
+    fields:
+      - name: max_tokens_param
+        label: Output limit field
+        type: select
+        options: [max_tokens, max_completion_tokens]
+        default: max_tokens
+      - name: stream_usage
+        label: Request usage on streams
+        type: bool
+        default: "true"
+        help: Turn off for servers that reject stream_options.

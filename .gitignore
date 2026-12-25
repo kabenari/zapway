@@ -1,0 +1,43 @@
+# Build
+/bin/
+/dist/
+/internal/admin/dist/*
+!/internal/admin/dist/.gitkeep
+*.test
+*.out
+coverage.*
+
+# Local state
+*.db
+*.db-wal
+*.db-shm
+/data/
+
+# Secrets
+.env
+.env.*
+!.env.example
+scripts/smoke/.env
+
+# Agent run logs
+/.agent-runs/
+
+# UI
+/ui/node_modules/
+/ui/dist/
+/ui/coverage/
+*.tsbuildinfo
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Internal planning docs: spec, work items, plans (kept local, not committed).
+# docs/guidelines/ and the plan template stay public for contributors.
+/docs/*
+!/docs/guidelines/
+!/docs/plans/
+/docs/plans/*
+!/docs/plans/README.md
+!/docs/plans/TEMPLATE.md

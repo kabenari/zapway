@@ -1,0 +1,95 @@
+{
+  "name": "chat_multi_candidate",
+  "kind": "chat",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Name a colour."
+      }
+    ],
+    "max_tokens": 16,
+    "n": 2
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "candidates": [
+        {
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Red."
+              }
+            ]
+          },
+          "finishReason": "STOP",
+          "index": 0
+        },
+        {
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Blue."
+              }
+            ]
+          },
+          "finishReason": "MAX_TOKENS",
+          "index": 1
+        }
+      ],
+      "usageMetadata": {
+        "promptTokenCount": 5,
+        "candidatesTokenCount": 4,
+        "totalTokenCount": 9
+      },
+      "modelVersion": "gemini-test-model",
+      "responseId": "resp-synthetic-1"
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1beta/models/gemini-test-model:generateContent",
+    "headers_present": [
+      "x-goog-api-key",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "response": {
+      "id": "resp-synthetic-1",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "gemini-test-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Red."
+          },
+          "finish_reason": "stop"
+        },
+        {
+          "index": 1,
+          "message": {
+            "role": "assistant",
+            "content": "Blue."
+          },
+          "finish_reason": "length"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 5,
+        "completion_tokens": 4,
+        "total_tokens": 9
+      }
+    }
+  }
+}

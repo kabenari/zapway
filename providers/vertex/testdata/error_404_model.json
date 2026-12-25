@@ -1,0 +1,42 @@
+{
+  "name": "error_404_model",
+  "kind": "error",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 404,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": 404,
+        "message": "Publisher Model was not found or your project does not have access to it.",
+        "status": "NOT_FOUND"
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/projects/zw-test-project/locations/us-central1/publishers/google/models/gemini-test-model:generateContent",
+    "headers_present": [
+      "Authorization",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "error": {
+      "kind": "bad_request",
+      "status": 404,
+      "code": "NOT_FOUND"
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "name": "error_400",
+  "kind": "error",
+  "request": {
+    "model": "Phi-4-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 400,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "invalid_request_error",
+        "message": "The request body is not valid JSON for this model.",
+        "status": 400
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "Phi-4-synthetic"
+  },
+  "expect": {
+    "error": {
+      "kind": "bad_request",
+      "status": 400,
+      "code": "invalid_request_error"
+    }
+  }
+}

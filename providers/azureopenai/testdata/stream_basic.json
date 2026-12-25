@@ -1,0 +1,74 @@
+{
+  "name": "stream_basic",
+  "kind": "stream",
+  "request": {
+    "model": "gpt4o-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Count from one to three."
+      }
+    ],
+    "max_tokens": 32
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"gpt4o-synthetic\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"gpt4o-synthetic\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"One\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"gpt4o-synthetic\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\", two\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"gpt4o-synthetic\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\", three.\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"gpt4o-synthetic\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"gpt4o-synthetic\",\"choices\":[],\"usage\":{\"prompt_tokens\":15,\"completion_tokens\":7,\"total_tokens\":22}}\n\ndata: [DONE]\n\n"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/openai/deployments/gpt4o-synthetic/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "gpt4o-synthetic"
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "chatcmpl-synthetic-1",
+        "model": "gpt4o-synthetic"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "One"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": ", two"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": ", three."
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "stop"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 15,
+          "completion_tokens": 7,
+          "total_tokens": 22
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "name": "stream_error_frame_first",
+  "kind": "stream",
+  "request": {
+    "model": "claude-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"},\"request_id\":\"req_synthetic_1\"}\n\n"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/messages",
+    "headers_present": [
+      "x-api-key",
+      "anthropic-version",
+      "Content-Type"
+    ],
+    "body_model": "claude-test-model"
+  },
+  "expect": {
+    "error": {
+      "kind": "retryable",
+      "code": "overloaded_error"
+    }
+  }
+}

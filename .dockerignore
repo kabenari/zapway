@@ -1,0 +1,25 @@
+# Allowlist build context: nothing enters an image layer unless it is listed
+# here. A stray .env, a local database, .git or the internal docs/ can never
+# be copied in. The last matching rule wins.
+*
+!Makefile
+!LICENSE
+!THIRD_PARTY_NOTICES
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!pkg/
+!providers/
+!configs/
+!ee/
+!ui/
+# A host-built UI is never used: the image always embeds a fresh build.
+internal/admin/dist/*
+!internal/admin/dist/.gitkeep
+ui/node_modules
+ui/dist
+**/*.db
+**/*.db-*
+**/.env
+**/.env.*

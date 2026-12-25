@@ -1,0 +1,11 @@
+version: "2"
+sql:
+  - engine: sqlite
+    schema: internal/store/migrations # goose files; sqlc ignores the Down section
+    queries: internal/store/sqlstore/queries
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/store/sqlstore/sqlcgen
+        emit_interface: false
+        emit_json_tags: false

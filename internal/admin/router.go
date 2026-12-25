@@ -1,0 +1,181 @@
+package admin
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/zapway/zapway/internal/store"
+)
+
+// access says who may call a route: nobody's credentials (accPublic), any live
+// session (accSession), or the built-in roles whose bits are set. A route never
+// opens to a role by default: every entry in the table names its access.
+type access uint8
+
+const (
+	accPublic access = 0
+
+	roleAdmin  access = 1 << 0
+	roleMember access = 1 << 1
+	roleViewer access = 1 << 2
+	accSession access = 1 << 3 // any live session, whatever its role
+
+	accAdmin = roleAdmin                           // writes and anything that touches provider keys
+	accRead  = roleAdmin | roleViewer              // org-wide reads
+	accUse   = roleAdmin | roleMember              // spending: the playground
+	accAll   = roleAdmin | roleMember | roleViewer // the catalogue, and reads a member sees scoped
+)
+
+// allows reports whether a logged-in user with role may call a route. An
+// unknown role gets accSession routes only.
+func (a access) allows(role store.Role) bool {
+	switch {
+	case a&accSession != 0:
+		return true
+	case role == store.RoleAdmin:
+		return a&roleAdmin != 0
+	case role == store.RoleMember:
+		return a&roleMember != 0
+	case role == store.RoleViewer:
+		return a&roleViewer != 0
+	}
+	return false
+}
+
+const apiPrefix = "/api/v1"
+
+// route is one API operation. The route table is the single source for mux
+// registration and for the OpenAPI parity test.
+type route struct {
+	Method      string
+	Path        string // relative to apiPrefix, Go mux syntax
+	OperationID string
+	Access      access
+	handle      handlerFunc
+}
+
+// routes lists every operation. Handlers are method values, so it can be
+// called on a zero api to inspect the table.
+func (a *api) routes() []route {
+	return []route{
+		{http.MethodGet, "/openapi.yaml", "getOpenAPI", accPublic, a.getOpenAPI},
+		{http.MethodPost, "/auth/login", "login", accPublic, a.login},
+		{http.MethodPost, "/auth/logout", "logout", accSession, a.logout},
+		{http.MethodGet, "/auth/me", "getMe", accSession, a.me},
+		{http.MethodGet, "/users", "listUsers", accRead, a.listUsers},
+		{http.MethodPost, "/users", "createUser", accAdmin, a.createUser},
+		{http.MethodGet, "/users/{id}", "getUser", accRead, a.getUser},
+		{http.MethodPatch, "/users/{id}", "updateUser", accAdmin, a.updateUser},
+		{http.MethodDelete, "/users/{id}", "deleteUser", accAdmin, a.deleteUser},
+		{http.MethodGet, "/teams", "listTeams", accAll, a.listTeams},
+		{http.MethodPost, "/teams", "createTeam", accAdmin, a.createTeam},
+		{http.MethodGet, "/teams/{id}", "getTeam", accAll, a.getTeam},
+		{http.MethodPatch, "/teams/{id}", "updateTeam", accAdmin, a.updateTeam},
+		{http.MethodDelete, "/teams/{id}", "deleteTeam", accAdmin, a.deleteTeam},
+		{http.MethodGet, "/teams/{id}/members", "listTeamMembers", accAll, a.listTeamMembers},
+		{http.MethodPost, "/teams/{id}/members", "addTeamMember", accAdmin, a.addTeamMember},
+		{http.MethodDelete, "/teams/{id}/members/{user_id}", "removeTeamMember", accAdmin, a.removeTeamMember},
+		{http.MethodGet, "/org/policy", "getOrgPolicy", accRead, a.getOrgPolicy},
+		{http.MethodPut, "/org/policy", "putOrgPolicy", accAdmin, a.putOrgPolicy},
+		{http.MethodGet, "/teams/{id}/policy", "getTeamPolicy", accAll, a.getTeamPolicy},
+		{http.MethodPut, "/teams/{id}/policy", "putTeamPolicy", accAdmin, a.putTeamPolicy},
+		{http.MethodGet, "/provider-types", "listProviderTypes", accRead, a.listProviderTypes},
+		{http.MethodGet, "/providers", "listProviders", accRead, a.listProviders},
+		{http.MethodPost, "/providers", "createProvider", accAdmin, a.createProvider},
+		{http.MethodGet, "/providers/{id}", "getProvider", accRead, a.getProvider},
+		{http.MethodPatch, "/providers/{id}", "updateProvider", accAdmin, a.updateProvider},
+		{http.MethodDelete, "/providers/{id}", "deleteProvider", accAdmin, a.deleteProvider},
+		{http.MethodGet, "/providers/{id}/credentials", "listCredentials", accAdmin, a.listCredentials},
+		{http.MethodPost, "/providers/{id}/credentials", "createCredential", accAdmin, a.createCredential},
+		{http.MethodPatch, "/providers/{id}/credentials/{cred_id}", "updateCredential", accAdmin, a.updateCredential},
+		{http.MethodDelete, "/providers/{id}/credentials/{cred_id}", "deleteCredential", accAdmin, a.deleteCredential},
+		{http.MethodGet, "/models", "listModels", accAll, a.listModels},
+		{http.MethodPost, "/models", "createModel", accAdmin, a.createModel},
+		{http.MethodGet, "/models/{id}", "getModel", accAll, a.getModel},
+		{http.MethodPatch, "/models/{id}", "updateModel", accAdmin, a.updateModel},
+		{http.MethodDelete, "/models/{id}", "deleteModel", accAdmin, a.deleteModel},
+		{http.MethodGet, "/keys", "listKeys", accAll, a.listKeys},
+		{http.MethodPost, "/keys", "createKey", accAdmin, a.createKey},
+		{http.MethodGet, "/keys/{id}", "getKey", accAll, a.getKey},
+		{http.MethodPatch, "/keys/{id}", "updateKey", accAdmin, a.updateKey},
+		{http.MethodDelete, "/keys/{id}", "deleteKey", accAdmin, a.deleteKey},
+		{http.MethodPost, "/providers/{id}/test", "testConnection", accAdmin, a.testConnection},
+		{http.MethodGet, "/providers/{id}/upstream-models", "listUpstreamModels", accAdmin, a.listUpstreamModels},
+		{http.MethodPost, "/providers/{id}/models/import", "importModels", accAdmin, a.importModels},
+		{http.MethodGet, "/keys/{id}/policy", "getKeyPolicy", accAll, a.getKeyPolicy},
+		{http.MethodPut, "/keys/{id}/policy", "putKeyPolicy", accAdmin, a.putKeyPolicy},
+		{http.MethodGet, "/keys/{id}/budgets", "listKeyBudgets", accAll, a.listKeyBudgets},
+		{http.MethodPut, "/keys/{id}/budgets/{period}", "putKeyBudget", accAdmin, a.putKeyBudget},
+		{http.MethodDelete, "/keys/{id}/budgets/{period}", "deleteKeyBudget", accAdmin, a.deleteKeyBudget},
+		{http.MethodGet, "/configs", "listConfigs", accRead, a.listConfigs},
+		{http.MethodPost, "/configs", "createConfig", accAdmin, a.createConfig},
+		{http.MethodGet, "/configs/{id}", "getConfig", accRead, a.getConfig},
+		{http.MethodPatch, "/configs/{id}", "updateConfig", accAdmin, a.updateConfig},
+		{http.MethodDelete, "/configs/{id}", "deleteConfig", accAdmin, a.deleteConfig},
+		{http.MethodGet, "/aliases", "listAliases", accAll, a.listAliases},
+		{http.MethodPost, "/aliases", "createAlias", accAdmin, a.createAlias},
+		{http.MethodPatch, "/aliases/{id}", "updateAlias", accAdmin, a.updateAlias},
+		{http.MethodDelete, "/aliases/{id}", "deleteAlias", accAdmin, a.deleteAlias},
+		{http.MethodGet, "/analytics/usage", "getUsageAnalytics", accRead, a.getUsageAnalytics},
+		{http.MethodGet, "/analytics/usage.csv", "exportUsageCSV", accRead, a.exportUsageCSV},
+		{http.MethodGet, "/analytics/budgets", "listBudgetStatus", accRead, a.listBudgetStatus},
+		// Logged bodies are what users typed, and a team key's rows mix several
+		// people's prompts: admins only.
+		{http.MethodGet, "/logs", "listLogs", accAdmin, a.listLogs},
+		{http.MethodGet, "/logs/{trace_id}", "getLog", accAdmin, a.getLog},
+		{http.MethodGet, "/playground/info", "getPlaygroundInfo", accAll, a.getPlaygroundInfo},
+		{http.MethodPost, "/playground/run", "runPlayground", accUse, a.runPlayground},
+	}
+}
+
+// apiMux registers every route, plus a catch-all under /api/ that answers a
+// known path with the wrong method as 405 and anything else as 404, both as
+// JSON.
+func (a *api) apiMux() http.Handler {
+	mux := http.NewServeMux()
+	rs := a.routes()
+	for _, rt := range rs {
+		h := a.serve(rt.handle)
+		if rt.Access != accPublic {
+			h = a.authenticate(rt.Access, h)
+		}
+		mux.Handle(rt.Method+" "+apiPrefix+rt.Path, h)
+	}
+	mux.Handle("/api/", a.serve(func(w http.ResponseWriter, r *http.Request) error {
+		var allow []string
+		for _, rt := range rs {
+			if pathMatches(apiPrefix+rt.Path, r.URL.Path) && !slices.Contains(allow, rt.Method) {
+				allow = append(allow, rt.Method)
+			}
+		}
+		if len(allow) == 0 {
+			return notFound()
+		}
+		slices.Sort(allow)
+		w.Header().Set("Allow", strings.Join(allow, ", "))
+		return apiError{Status: http.StatusMethodNotAllowed, Code: codeMethodNotAllowed, Message: "method not allowed for this path"}
+	}))
+	return mux
+}
+
+// pathMatches reports whether path fits a mux pattern whose {name} segments
+// match any single non-empty segment.
+func pathMatches(pattern, path string) bool {
+	ps, xs := strings.Split(pattern, "/"), strings.Split(path, "/")
+	if len(ps) != len(xs) {
+		return false
+	}
+	for i := range ps {
+		if strings.HasPrefix(ps[i], "{") && strings.HasSuffix(ps[i], "}") {
+			if xs[i] == "" {
+				return false
+			}
+			continue
+		}
+		if ps[i] != xs[i] {
+			return false
+		}
+	}
+	return true
+}

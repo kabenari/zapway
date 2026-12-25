@@ -1,0 +1,85 @@
+{
+  "name": "stream_thinking",
+  "kind": "stream",
+  "request": {
+    "model": "anthropic.claude-test-v1:0",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Think, then answer: 2+2?"
+      }
+    ],
+    "max_tokens": 4096,
+    "reasoning": {
+      "budget_tokens": 1024
+    }
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/vnd.amazon.eventstream",
+      "x-amzn-requestid": "req-synthetic-8"
+    },
+    "body_base64": "AAAAdwAAAFKrtdNuDTpjb250ZW50LXR5cGUHABBhcHBsaWNhdGlvbi9qc29uDTptZXNzYWdlLXR5cGUHAAVldmVudAs6ZXZlbnQtdHlwZQcADG1lc3NhZ2VTdGFydHsicm9sZSI6ICJhc3Npc3RhbnQifTApxQEAAAC0AAAAV3VqteoNOmNvbnRlbnQtdHlwZQcAEGFwcGxpY2F0aW9uL2pzb24NOm1lc3NhZ2UtdHlwZQcABWV2ZW50CzpldmVudC10eXBlBwARY29udGVudEJsb2NrRGVsdGF7ImNvbnRlbnRCbG9ja0luZGV4IjogMCwgImRlbHRhIjogeyJyZWFzb25pbmdDb250ZW50IjogeyJ0ZXh0IjogIkFkZCB0d28gIn19fVzgzf0AAAC0AAAAV3VqteoNOmNvbnRlbnQtdHlwZQcAEGFwcGxpY2F0aW9uL2pzb24NOm1lc3NhZ2UtdHlwZQcABWV2ZW50CzpldmVudC10eXBlBwARY29udGVudEJsb2NrRGVsdGF7ImNvbnRlbnRCbG9ja0luZGV4IjogMCwgImRlbHRhIjogeyJyZWFzb25pbmdDb250ZW50IjogeyJ0ZXh0IjogImFuZCB0d28uIn19fRlO8OAAAADFAAAAV7HYfJUNOmNvbnRlbnQtdHlwZQcAEGFwcGxpY2F0aW9uL2pzb24NOm1lc3NhZ2UtdHlwZQcABWV2ZW50CzpldmVudC10eXBlBwARY29udGVudEJsb2NrRGVsdGF7ImNvbnRlbnRCbG9ja0luZGV4IjogMCwgImRlbHRhIjogeyJyZWFzb25pbmdDb250ZW50IjogeyJzaWduYXR1cmUiOiAiYzJsbkxYTjViblJvWlhScFl5MHgifX19GMEyGwAAAH4AAABWoch1Bg06Y29udGVudC10eXBlBwAQYXBwbGljYXRpb24vanNvbg06bWVzc2FnZS10eXBlBwAFZXZlbnQLOmV2ZW50LXR5cGUHABBjb250ZW50QmxvY2tTdG9weyJjb250ZW50QmxvY2tJbmRleCI6IDB9dMvDLQAAAJsAAABXNvsNPw06Y29udGVudC10eXBlBwAQYXBwbGljYXRpb24vanNvbg06bWVzc2FnZS10eXBlBwAFZXZlbnQLOmV2ZW50LXR5cGUHABFjb250ZW50QmxvY2tEZWx0YXsiY29udGVudEJsb2NrSW5kZXgiOiAxLCAiZGVsdGEiOiB7InRleHQiOiAiRm91ci4ifX2NZ0sVAAAAfgAAAFahyHUGDTpjb250ZW50LXR5cGUHABBhcHBsaWNhdGlvbi9qc29uDTptZXNzYWdlLXR5cGUHAAVldmVudAs6ZXZlbnQtdHlwZQcAEGNvbnRlbnRCbG9ja1N0b3B7ImNvbnRlbnRCbG9ja0luZGV4IjogMX1t0PJsAAAAewAAAFH3TG/VDTpjb250ZW50LXR5cGUHABBhcHBsaWNhdGlvbi9qc29uDTptZXNzYWdlLXR5cGUHAAVldmVudAs6ZXZlbnQtdHlwZQcAC21lc3NhZ2VTdG9weyJzdG9wUmVhc29uIjogImVuZF90dXJuIn2eyAAoAAAAwgAAAE5nkwhFDTpjb250ZW50LXR5cGUHABBhcHBsaWNhdGlvbi9qc29uDTptZXNzYWdlLXR5cGUHAAVldmVudAs6ZXZlbnQtdHlwZQcACG1ldGFkYXRheyJ1c2FnZSI6IHsiaW5wdXRUb2tlbnMiOiAxNCwgIm91dHB1dFRva2VucyI6IDQwLCAidG90YWxUb2tlbnMiOiA1NH0sICJtZXRyaWNzIjogeyJsYXRlbmN5TXMiOiA2NDB9fbdTQtQ="
+  },
+  "check": {
+    "method": "POST",
+    "path": "/model/anthropic.claude-test-v1:0/converse-stream",
+    "headers_present": [
+      "Authorization",
+      "X-Amz-Date",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "req-synthetic-8",
+        "model": "anthropic.claude-test-v1:0"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "reasoning": "Add two "
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "reasoning": "and two."
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "reasoning_signature": "c2lnLXN5bnRoZXRpYy0x"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "Four."
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "stop"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 14,
+          "completion_tokens": 40,
+          "total_tokens": 54
+        }
+      }
+    ]
+  }
+}

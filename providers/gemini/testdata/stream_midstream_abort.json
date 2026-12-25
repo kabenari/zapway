@@ -1,0 +1,57 @@
+{
+  "name": "stream_midstream_abort",
+  "kind": "stream",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Count to three."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"One, \"}]},\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":15,\"candidatesTokenCount\":2,\"totalTokenCount\":17},\"modelVersion\":\"gemini-test-model\",\"responseId\":\"resp-synthetic-1\"}\n\n",
+    "abort_after_body": true
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1beta/models/gemini-test-model:streamGenerateContent",
+    "headers_present": [
+      "x-goog-api-key",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "resp-synthetic-1",
+        "model": "gemini-test-model"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "One, "
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 15,
+          "completion_tokens": 2,
+          "total_tokens": 17
+        }
+      }
+    ],
+    "error": {
+      "kind": "retryable",
+      "phase": "mid_stream"
+    }
+  }
+}

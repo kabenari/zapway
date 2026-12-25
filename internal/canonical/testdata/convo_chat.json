@@ -1,0 +1,9 @@
+{
+  "model": "demo/model-a",
+  "messages": [
+    {"role": "system", "content": "You are a terse assistant."},
+    {"role": "user", "content": "Name a prime number."},
+    {"role": "assistant", "content": "Seven."},
+    {"role": "user", "content": [{"type": "text", "text": "Another one, please."}]}
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "name": "stream_reasoning",
+  "kind": "stream",
+  "request": {
+    "model": "test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is 2+2?"
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"id\":\"chatcmpl-synthetic-1\",\"model\":\"test-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning\":\"Two plus\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"model\":\"test-model\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\" two is four.\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"model\":\"test-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"4\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"model\":\"test-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"model\":\"test-model\",\"choices\":[],\"usage\":{\"prompt_tokens\":8,\"completion_tokens\":12,\"total_tokens\":20}}\n\ndata: [DONE]\n\n"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "test-model"
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "chatcmpl-synthetic-1",
+        "model": "test-model"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant",
+          "reasoning": "Two plus"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "reasoning": " two is four."
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "4"
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "stop"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 8,
+          "completion_tokens": 12,
+          "total_tokens": 20
+        }
+      }
+    ]
+  }
+}

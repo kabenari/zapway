@@ -1,0 +1,11 @@
+{
+  "model": "demo/model-a",
+  "instructions": "You are a terse assistant.",
+  "store": false,
+  "previous_response_id": "resp_synthetic_0",
+  "input": [
+    {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Name a prime number."}]},
+    {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Seven."}]},
+    {"role": "user", "content": "Another one, please."}
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "name": "error_string_shape",
+  "kind": "error",
+  "request": {
+    "model": "test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 400,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": "invalid request body"
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "test-model"
+  },
+  "expect": {
+    "error": {
+      "kind": "bad_request",
+      "status": 400,
+      "message_contains": "invalid request body"
+    }
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "name": "chat_system_and_turns",
+  "kind": "chat",
+  "request": {
+    "model": "anthropic.claude-test-v1:0",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Be brief."
+      },
+      {
+        "role": "user",
+        "content": "Name a colour."
+      },
+      {
+        "role": "assistant",
+        "content": "Red."
+      },
+      {
+        "role": "user",
+        "content": "Another."
+      }
+    ],
+    "max_tokens": 64,
+    "temperature": 0.2,
+    "stop": [
+      "END"
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "x-amzn-requestid": "req-synthetic-2"
+    },
+    "body": {
+      "output": {
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "text": "Blue."
+            }
+          ]
+        }
+      },
+      "stopReason": "stop_sequence",
+      "usage": {
+        "inputTokens": 21,
+        "outputTokens": 2,
+        "totalTokens": 23
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/model/anthropic.claude-test-v1:0/converse",
+    "headers_present": [
+      "Authorization",
+      "X-Amz-Date",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "response": {
+      "id": "req-synthetic-2",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "anthropic.claude-test-v1:0",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Blue."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 21,
+        "completion_tokens": 2,
+        "total_tokens": 23
+      }
+    }
+  }
+}

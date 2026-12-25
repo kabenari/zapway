@@ -1,0 +1,83 @@
+{
+  "name": "tools_stream",
+  "kind": "tools",
+  "call": "stream",
+  "request": {
+    "model": "fake-1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What is the weather in Paris?"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "get_weather",
+          "description": "Get the weather",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "city": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "city"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"type\":\"start\",\"id\":\"s-4\",\"model\":\"fake-1\"}\n\ndata: {\"type\":\"delta\",\"delta\":{\"role\":\"assistant\",\"tool_call\":{\"index\":0,\"id\":\"call_synthetic_2\",\"name\":\"get_weather\",\"arguments\":\"{\\\"ci\"}}}\n\ndata: {\"type\":\"delta\",\"delta\":{\"tool_call\":{\"index\":0,\"arguments\":\"ty\\\":\\\"Paris\\\"}\"}}}\n\ndata: {\"type\":\"finish\",\"finish_reason\":\"tool_calls\"}\n\ndata: {\"type\":\"usage\",\"usage\":{\"prompt_tokens\":30,\"completion_tokens\":12,\"total_tokens\":42}}\n\ndata: [DONE]\n\n"
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "s-4",
+        "model": "fake-1"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant",
+          "tool_call": {
+            "index": 0,
+            "id": "call_synthetic_2",
+            "name": "get_weather",
+            "arguments": "{\"ci"
+          }
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "tool_call": {
+            "index": 0,
+            "arguments": "ty\":\"Paris\"}"
+          }
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "tool_calls"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 30,
+          "completion_tokens": 12,
+          "total_tokens": 42
+        }
+      }
+    ]
+  }
+}

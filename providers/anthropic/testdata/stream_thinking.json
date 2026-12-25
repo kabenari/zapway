@@ -1,0 +1,81 @@
+{
+  "name": "stream_thinking",
+  "kind": "stream",
+  "request": {
+    "model": "claude-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Think, then answer: 3+3?"
+      }
+    ],
+    "max_tokens": 4096,
+    "reasoning": {
+      "effort": "low"
+    }
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_synthetic_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-test-model\",\"content\":[],\"stop_reason\":null,\"usage\":{\"input_tokens\":18,\"output_tokens\":1}}}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"Three plus three.\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"c2lnLXN0cmVhbS0x\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"Six.\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":30}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/messages",
+    "headers_present": [
+      "x-api-key",
+      "anthropic-version",
+      "Content-Type"
+    ],
+    "body_model": "claude-test-model"
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "msg_synthetic_1",
+        "model": "claude-test-model"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 18,
+          "completion_tokens": 1,
+          "total_tokens": 19
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "reasoning": "Three plus three."
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "reasoning_signature": "c2lnLXN0cmVhbS0x"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "Six."
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "stop"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 18,
+          "completion_tokens": 30,
+          "total_tokens": 48
+        }
+      }
+    ]
+  }
+}

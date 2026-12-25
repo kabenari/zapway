@@ -1,0 +1,60 @@
+id: bedrock
+name: AWS Bedrock
+docs_url: https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html
+base_url_required: false
+capabilities: [chat, stream, tools, vision, reasoning, messages]
+# The runtime host depends on the region, so there is no default_base_url. The
+# first mode is the default; ambient identity (iam_role) is the recommended
+# production choice but is never picked implicitly.
+auth_modes:
+  - id: access_key
+    name: Access key
+    fields:
+      - name: region
+        label: AWS region
+        type: string
+        required: true
+        help: For example us-east-1.
+      - name: access_key_id
+        label: Access key ID
+        type: string
+        required: true
+        secret: true
+        help: Stored encrypted with the secret access key as one JSON credential value.
+      - name: secret_access_key
+        label: Secret access key
+        type: string
+        required: true
+        secret: true
+      - name: session_token
+        label: Session token
+        type: string
+        secret: true
+        help: Optional, for temporary credentials.
+  - id: iam_role
+    name: IAM role (default credential chain)
+    fields:
+      - name: region
+        label: AWS region
+        type: string
+        required: true
+        help: Credentials come from the environment, shared config, web identity (IRSA), the ECS task role, Pod Identity or the EC2 instance profile.
+  - id: assume_role
+    name: Assume role
+    fields:
+      - name: region
+        label: AWS region
+        type: string
+        required: true
+      - name: role_arn
+        label: Role ARN
+        type: string
+        required: true
+        help: The role to assume, using the default credential chain as the source identity.
+      - name: external_id
+        label: External ID
+        type: string
+      - name: session_name
+        label: Session name
+        type: string
+        default: zapway

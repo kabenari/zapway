@@ -1,0 +1,40 @@
+{
+  "name": "error_401",
+  "kind": "error",
+  "request": {
+    "model": "gpt4o-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 401,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "401",
+        "message": "Access denied due to invalid subscription key or wrong API endpoint."
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/openai/deployments/gpt4o-synthetic/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "gpt4o-synthetic"
+  },
+  "expect": {
+    "error": {
+      "kind": "auth",
+      "status": 401,
+      "code": "401"
+    }
+  }
+}

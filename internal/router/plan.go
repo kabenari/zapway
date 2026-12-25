@@ -1,0 +1,245 @@
+package router
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/zapway/zapway/internal/snapshot"
+)
+
+// Via says how a request found its route.
+type Via string
+
+// Via values.
+const (
+	ViaSlug  Via = "slug"
+	ViaAlias Via = "alias"
+	ViaKey   Via = "key"
+)
+
+// Reason is why a leaf cannot serve a request.
+type Reason string
+
+// Reason values.
+const (
+	ReasonNone          Reason = ""
+	ReasonDenied        Reason = "denied"                 // policy deny (D5)
+	ReasonNotFound      Reason = "not_found"              // unknown, disabled or other-org model or provider
+	ReasonUnsupported   Reason = "unsupported_capability" // provider lacks chat, or stream for a stream request
+	ReasonMisconfigured Reason = "misconfigured"          // provider build or Init failed
+	// ReasonIncompatibleSurface: the target would need translation and the
+	// request cannot be translated (D1).
+	ReasonIncompatibleSurface Reason = "incompatible_surface"
+	ReasonCircuitOpen         Reason = "circuit_open" // Health.Allow said no (execute time)
+	ReasonNoMatch             Reason = "no_match"     // no condition matched and the config has no default targets
+	ReasonUnavailable         Reason = "unavailable"  // several different reasons
+)
+
+// Denier is satisfied by *policy.Effective.
+type Denier interface{ TargetDenied(slug string) bool }
+
+// Input is the per-request data Resolve needs. It holds no body text.
+type Input struct {
+	Tags   map[string]string // parsed x-gw-metadata
+	Stream bool
+	Deny   Denier // nil: nothing is denied
+	// Check reports a static reason a leaf cannot serve this request, or
+	// ReasonNone. The data plane supplies it (provider build and capabilities),
+	// so the router does not import pkg/provider. nil: every leaf passes.
+	Check func(*Leaf) Reason
+}
+
+// Leaf is one concrete target bound to the snapshot. Model and Provider are nil
+// when the slug does not resolve. Treat it as read-only.
+type Leaf struct {
+	Slug     string
+	Model    *snapshot.Model
+	Provider *snapshot.Provider
+}
+
+// rnode is a plan node: a usable leaf, or a group of usable children.
+type rnode struct {
+	n    *node
+	leaf *Leaf
+	kids []*rnode
+}
+
+// Plan is the resolved route for one request: a tree of usable leaves. It is
+// built per request from the cached, compiled config.
+type Plan struct {
+	via      Via
+	configID string
+	matched  int
+	idle     time.Duration
+	total    time.Duration
+	root     *rnode
+	leaves   []*Leaf
+}
+
+// Via reports how the route was found.
+func (p *Plan) Via() Via { return p.via }
+
+// ConfigID is the routing config's ID, or "" for ViaSlug.
+func (p *Plan) ConfigID() string { return p.configID }
+
+// Matched is the index of the matching condition, or -1 for none.
+func (p *Plan) Matched() int { return p.matched }
+
+// Leaves returns the usable leaves in tree order, one per slug. Read-only.
+func (p *Plan) Leaves() []*Leaf { return p.leaves }
+
+// IdleTimeout is the maximum gap between stream events, or 0 for none.
+func (p *Plan) IdleTimeout() time.Duration { return p.idle }
+
+// NoTargetError means no target can serve the request. Primary is the single
+// reason when every skipped leaf shares one, else ReasonUnavailable.
+type NoTargetError struct {
+	Via     Via
+	Primary Reason
+	Counts  map[Reason]int
+}
+
+// ErrNoTarget is matched by errors.Is for a *NoTargetError.
+var ErrNoTarget = errors.New("router: no target")
+
+// Error names counts only, never slugs or tags.
+func (e *NoTargetError) Error() string {
+	return fmt.Sprintf("router: no target (%s, %d skipped)", e.Primary, total(e.Counts))
+}
+
+// Is reports target == ErrNoTarget.
+func (e *NoTargetError) Is(target error) bool { return target == ErrNoTarget }
+
+func total(m map[Reason]int) int {
+	n := 0
+	for _, v := range m {
+		n += v
+	}
+	return n
+}
+
+func newNoTarget(via Via, counts map[Reason]int) *NoTargetError {
+	e := &NoTargetError{Via: via, Primary: ReasonUnavailable, Counts: counts}
+	if len(counts) == 1 {
+		for r := range counts {
+			e.Primary = r
+		}
+	}
+	return e
+}
+
+// planBuilder prunes a bound config tree down to the usable leaves of one
+// request.
+type planBuilder struct {
+	in     Input
+	counts map[Reason]int
+	seen   map[string]struct{}
+	leaves []*Leaf
+}
+
+func (b *planBuilder) skip(r Reason) {
+	if b.counts == nil {
+		b.counts = map[Reason]int{}
+	}
+	b.counts[r]++
+}
+
+func (b *planBuilder) build(n *bnode) *rnode {
+	if n.leaf != nil {
+		l := n.leaf
+		reason := ReasonNone
+		switch {
+		case l.Model == nil || l.Provider == nil:
+			reason = ReasonNotFound
+		case b.in.Deny != nil && b.in.Deny.TargetDenied(l.Slug):
+			reason = ReasonDenied
+		case b.in.Check != nil:
+			reason = b.in.Check(l)
+		}
+		if reason != ReasonNone {
+			b.skip(reason)
+			return nil
+		}
+		if _, dup := b.seen[l.Slug]; !dup {
+			if b.seen == nil {
+				b.seen = map[string]struct{}{}
+			}
+			b.seen[l.Slug] = struct{}{}
+			b.leaves = append(b.leaves, l)
+		}
+		return &rnode{n: n.n, leaf: l}
+	}
+	out := &rnode{n: n.n}
+	for _, k := range n.kids {
+		if r := b.build(k); r != nil {
+			out.kids = append(out.kids, r)
+		}
+	}
+	if len(out.kids) == 0 {
+		return nil
+	}
+	return out
+}
+
+// singleNode is the shared policy of a synthetic single-leaf plan.
+var singleNode = &node{mode: strategySingle, weight: 1, retry: retryPolicy{backoff: backoffNone}}
+
+// Resolve turns a request into a Plan. The first hit wins: the key's own
+// config, then an alias named by requested, then requested as a provider/model
+// slug. It reads only snap. A *NoTargetError means no target can serve; an
+// error wrapping ErrInvalidConfig means a stored config is unusable.
+func (r *Router) Resolve(snap *snapshot.Snapshot, key *snapshot.Key, requested string, in Input) (*Plan, error) {
+	if key.ConfigID != "" {
+		row, ok := snap.Config(key.ConfigID)
+		if !ok || row.OrgID != key.OrgID {
+			return nil, fmt.Errorf("key config %s: %w", key.ConfigID, &ConfigError{Reason: "config not found for this org"})
+		}
+		return r.fromConfig(snap, row, ViaKey, requested, in)
+	}
+	if a, ok := snap.Alias(key.OrgID, requested); ok {
+		row, ok := snap.Config(a.ConfigID)
+		if !ok || row.OrgID != key.OrgID {
+			return nil, fmt.Errorf("alias config %s: %w", a.ConfigID, &ConfigError{Reason: "config not found for this org"})
+		}
+		return r.fromConfig(snap, row, ViaAlias, requested, in)
+	}
+	m, p, ok := snap.Model(key.OrgID, requested)
+	if !ok {
+		return nil, newNoTarget(ViaSlug, map[Reason]int{ReasonNotFound: 1})
+	}
+	b := planBuilder{in: in}
+	l := &Leaf{Slug: requested, Model: m, Provider: p}
+	root := b.build(&bnode{n: singleNode, leaf: l})
+	if root == nil {
+		return nil, newNoTarget(ViaSlug, b.counts)
+	}
+	return &Plan{via: ViaSlug, matched: -1, root: root, leaves: b.leaves}, nil
+}
+
+func (r *Router) fromConfig(snap *snapshot.Snapshot, row *snapshot.Config, via Via, requested string, in Input) (*Plan, error) {
+	c, err := r.cacheFor(snap).get(r, snap, row)
+	if err != nil {
+		return nil, fmt.Errorf("config %s: %w", row.ID, err)
+	}
+	root, matched := c.root, -1
+	view := reqView{tags: in.Tags, model: requested, stream: in.Stream}
+	for i := range c.cfg.conds {
+		if c.cfg.conds[i].match(view) {
+			root, matched = c.conds[i], i
+			break
+		}
+	}
+	if root == nil {
+		return nil, newNoTarget(via, map[Reason]int{ReasonNoMatch: 1})
+	}
+	b := planBuilder{in: in}
+	rt := b.build(root)
+	if rt == nil {
+		return nil, newNoTarget(via, b.counts)
+	}
+	return &Plan{
+		via: via, configID: row.ID, matched: matched,
+		idle: c.cfg.idle, total: c.cfg.total, root: rt, leaves: b.leaves,
+	}, nil
+}

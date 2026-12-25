@@ -1,0 +1,86 @@
+{
+  "name": "chat_system_instruction",
+  "kind": "chat",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Answer in one word."
+      },
+      {
+        "role": "user",
+        "content": "Capital of France?"
+      },
+      {
+        "role": "assistant",
+        "content": "Paris."
+      },
+      {
+        "role": "user",
+        "content": "And of Spain?"
+      }
+    ],
+    "max_tokens": 16
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "candidates": [
+        {
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Madrid."
+              }
+            ]
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "usageMetadata": {
+        "promptTokenCount": 18,
+        "candidatesTokenCount": 3,
+        "totalTokenCount": 21
+      },
+      "modelVersion": "gemini-test-model",
+      "responseId": "resp-synthetic-1"
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1beta/models/gemini-test-model:generateContent",
+    "headers_present": [
+      "x-goog-api-key",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "response": {
+      "id": "resp-synthetic-1",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "gemini-test-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Madrid."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 18,
+        "completion_tokens": 3,
+        "total_tokens": 21
+      }
+    }
+  }
+}

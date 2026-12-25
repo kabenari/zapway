@@ -1,0 +1,77 @@
+{
+  "name": "usage_cache_reasoning",
+  "kind": "usage",
+  "request": {
+    "model": "fake-1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Summarise the attached notes."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "id": "resp-4",
+      "object": "chat.completion",
+      "created": 1700000003,
+      "model": "fake-1",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Done."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40,
+        "total_tokens": 140,
+        "cached_tokens": 64,
+        "cache_creation_tokens": 8,
+        "reasoning_tokens": 16
+      }
+    }
+  },
+  "expect": {
+    "response": {
+      "id": "resp-4",
+      "object": "chat.completion",
+      "created": 1700000003,
+      "model": "fake-1",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Done."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40,
+        "total_tokens": 140,
+        "cached_tokens": 64,
+        "cache_creation_tokens": 8,
+        "reasoning_tokens": 16
+      }
+    },
+    "usage": {
+      "prompt_tokens": 100,
+      "completion_tokens": 40,
+      "total_tokens": 140,
+      "cached_tokens": 64,
+      "cache_creation_tokens": 8,
+      "reasoning_tokens": 16
+    }
+  }
+}

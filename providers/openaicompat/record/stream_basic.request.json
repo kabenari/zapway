@@ -1,0 +1,1 @@
+{"model":"llama3.2","messages":[{"role":"user","content":"Count from one to three."}],"max_tokens":32,"temperature":0}

@@ -1,0 +1,44 @@
+{
+  "name": "error_429_resource_exhausted",
+  "kind": "error",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 429,
+    "headers": {
+      "Content-Type": "application/json",
+      "Retry-After": "7"
+    },
+    "body": {
+      "error": {
+        "code": 429,
+        "message": "Resource has been exhausted (e.g. check quota).",
+        "status": "RESOURCE_EXHAUSTED"
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/projects/zw-test-project/locations/us-central1/publishers/google/models/gemini-test-model:generateContent",
+    "headers_present": [
+      "Authorization",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "error": {
+      "kind": "quota",
+      "status": 429,
+      "code": "RESOURCE_EXHAUSTED",
+      "retry_after_ms": 7000
+    }
+  }
+}

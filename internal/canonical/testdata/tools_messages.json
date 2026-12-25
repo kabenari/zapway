@@ -1,0 +1,14 @@
+{
+  "model": "demo/model-a",
+  "max_tokens": 64,
+  "messages": [
+    {"role": "user", "content": "Weather in Paris?"},
+    {"role": "assistant", "content": [
+      {"type": "tool_use", "id": "toolu_1", "name": "get_weather", "input": {"city": "Paris"}}
+    ]},
+    {"role": "user", "content": [
+      {"type": "tool_result", "tool_use_id": "toolu_1", "content": [{"type": "text", "text": "Sunny, 21C."}]}
+    ]},
+    {"role": "assistant", "content": [{"type": "text", "text": "It is sunny."}]}
+  ]
+}

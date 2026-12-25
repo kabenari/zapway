@@ -1,0 +1,340 @@
+import type { Alias, Budget, Config, KeyPolicy } from "@/api/wi24Queries";
+import type { Credential, Key, Model, Provider, ProviderManifest, User } from "@/api/queries";
+
+/** Call is one request the fake saw. */
+export interface Call {
+  method: string;
+  path: string;
+  query: URLSearchParams;
+  body: unknown;
+}
+
+interface Override {
+  method: string;
+  path: RegExp;
+  status: number;
+  body?: unknown;
+  headers?: Record<string, string>;
+}
+
+const NOW = "2026-06-01T12:00:00Z";
+export const adminUser: User = { id: "usr_admin", org_id: "org_1", email: "admin@example.com", name: "Admin", role: "admin" };
+export const ADMIN_PASSWORD = "correct horse battery staple";
+/** The token the fake returns in the login body. Tests assert it is never stored. */
+export const SESSION_TOKEN = "zws_fake_session_token_value";
+
+export const openaiCompat: ProviderManifest = {
+  id: "openai-compatible",
+  name: "OpenAI-compatible",
+  base_url_required: true,
+  default_base_url: "http://localhost:11434/v1",
+  capabilities: ["chat"],
+  auth_modes: [
+    {
+      id: "api_key",
+      name: "API key",
+      fields: [{ name: "api_key", label: "API key", type: "password", required: false, secret: true }],
+    },
+  ],
+};
+
+export function provider(over: Partial<Provider> = {}): Provider {
+  return {
+    id: "prov_1",
+    slug: "ollama",
+    type: "openai-compatible",
+    name: "Ollama",
+    base_url: "http://localhost:11434/v1",
+    settings: { auth_mode: "api_key" },
+    enabled: true,
+    created_at: NOW,
+    updated_at: NOW,
+    ...over,
+  };
+}
+
+export function key(over: Partial<Key> = {}): Key {
+  return {
+    id: "key_1",
+    name: "ci",
+    prefix: "gw-abcd",
+    user_id: adminUser.id,
+    team_id: null,
+    config_id: null,
+    metadata: {},
+    disabled: false,
+    expires_at: null,
+    created_at: NOW,
+    updated_at: NOW,
+    ...over,
+  };
+}
+
+export interface FakeState {
+  session: boolean;
+  user: User;
+  types: ProviderManifest[];
+  providers: Provider[];
+  credentials: Credential[];
+  models: Model[];
+  keys: Key[];
+  configs: Config[];
+  aliases: Alias[];
+  /** upstream is what the fake provider reports it serves. */
+  upstream: string[];
+  policy: KeyPolicy;
+  budgets: Budget[];
+  /** dataPlaneUrl is GW_PUBLIC_URL; "" when unset. */
+  dataPlaneUrl: string;
+  /** pageSize limits list pages so tests can exercise "Load more". */
+  pageSize: number;
+}
+
+/** FakeApi is an in-memory admin API behind a fetch function. */
+export interface FakeApi {
+  fetch: typeof fetch;
+  state: FakeState;
+  calls: Call[];
+  /** fail makes the next matching request answer with status and an Error body (one shot). */
+  fail(method: string, path: RegExp, status: number, code: string, message: string, headers?: Record<string, string>): void;
+  callsTo(method: string, path: RegExp): Call[];
+}
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+const errBody = (code: string, message: string) => ({ error: { code, message } });
+
+function page<T extends { id: string }>(items: T[], q: URLSearchParams, size: number) {
+  const after = q.get("after");
+  const start = after ? items.findIndex((i) => i.id === after) + 1 : 0;
+  const slice = items.slice(start, start + size);
+  const more = start + size < items.length;
+  return { data: slice, next_after: more ? (slice[slice.length - 1]?.id ?? null) : null };
+}
+
+/** sse answers with an event stream holding the given chunks. */
+export function sse(chunks: string[]): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      chunks.forEach((x) => c.enqueue(encoder.encode(x)));
+      c.close();
+    },
+  });
+  return new Response(stream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+}
+
+export const textFrame = (content: string) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content } }] })}\n\n`;
+
+export function traceFrame(model: string, over: Record<string, unknown> = {}): string {
+  const [provider = "", name = model] = model.split("/");
+  const trace = {
+    trace_id: "tr_1", provider, model: name, outcome: "ok", error_kind: "", status: 200, ttfb_ms: 210, latency_ms: 1430,
+    usage: { prompt_tokens: 12, completion_tokens: 80 }, usage_source: "provider", cost_usd: "0.000412", priced: true,
+    attempts: 1, fallbacks: 0, ...over,
+  };
+  return `event: gw.trace\ndata: ${JSON.stringify(trace)}\n\n`;
+}
+
+const playgroundFrames = (model: string) => [textFrame("echo from "), textFrame(model), "data: [DONE]\n\n", traceFrame(model)];
+
+/** createFakeApi starts logged out with one provider type and nothing else. */
+export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
+  const state: FakeState = {
+    session: false,
+    user: adminUser,
+    types: [openaiCompat],
+    providers: [],
+    credentials: [],
+    models: [],
+    keys: [],
+    configs: [],
+    aliases: [],
+    upstream: [],
+    policy: {},
+    budgets: [],
+    dataPlaneUrl: "https://gw.example.test",
+    pageSize: 100,
+    ...init,
+  };
+  const calls: Call[] = [];
+  const overrides: Override[] = [];
+  let seq = 0;
+  const id = (p: string) => `${p}_n${++seq}`;
+
+  const handle = async (req: Request): Promise<Response> => {
+    const url = new URL(req.url, "http://gw.test");
+    const path = url.pathname.replace(/^\/api\/v1/, "");
+    const text = await req.clone().text();
+    const body: unknown = text ? JSON.parse(text) : undefined;
+    calls.push({ method: req.method, path, query: url.searchParams, body });
+
+    const oi = overrides.findIndex((o) => o.method === req.method && o.path.test(path));
+    if (oi >= 0) {
+      const [o] = overrides.splice(oi, 1);
+      if (o) return json(o.status, o.body, o.headers);
+    }
+
+    if (req.method === "POST" && path === "/auth/login") {
+      const b = body as { email: string; password: string };
+      if (b.email !== state.user.email || b.password !== ADMIN_PASSWORD) {
+        return json(401, errBody("invalid_credentials", "Invalid email or password."));
+      }
+      state.session = true;
+      return json(200, { token: SESSION_TOKEN, expires_at: "2026-06-02T12:00:00Z", user: state.user });
+    }
+    if (!state.session) return json(401, errBody("unauthorized", "Log in first."));
+    if (req.method === "POST" && path === "/auth/logout") {
+      state.session = false;
+      return new Response(null, { status: 204 });
+    }
+    if (req.method === "GET" && path === "/auth/me") return json(200, state.user);
+    if (req.method === "GET" && path === "/provider-types") return json(200, { data: state.types });
+
+    let m: RegExpMatchArray | null;
+    // providers
+    if (path === "/providers") {
+      if (req.method === "GET") return json(200, page(state.providers, url.searchParams, state.pageSize));
+      if (req.method === "POST") {
+        const b = body as Partial<Provider>;
+        if (state.providers.some((p) => p.slug === b.slug)) return json(409, errBody("conflict", "A provider with this slug already exists."));
+        const p = provider({ id: id("prov"), slug: b.slug ?? "", type: b.type ?? "", name: b.name ?? b.slug ?? "", base_url: b.base_url ?? "", settings: b.settings ?? {} });
+        state.providers.push(p);
+        return json(201, p);
+      }
+    }
+    if ((m = path.match(/^\/providers\/([^/]+)$/))) {
+      const p = state.providers.find((x) => x.id === m?.[1]);
+      if (!p) return json(404, errBody("not_found", "Provider not found."));
+      if (req.method === "GET") return json(200, p);
+      if (req.method === "PATCH") return json(200, Object.assign(p, body));
+      if (req.method === "DELETE") {
+        state.providers = state.providers.filter((x) => x !== p);
+        return new Response(null, { status: 204 });
+      }
+    }
+    // credentials
+    if ((m = path.match(/^\/providers\/([^/]+)\/credentials$/))) {
+      const pid = m[1] ?? "";
+      if (req.method === "GET") return json(200, page(state.credentials.filter((c) => c.provider_id === pid), url.searchParams, state.pageSize));
+      if (req.method === "POST") {
+        const b = body as { label?: string; weight?: number };
+        const c: Credential = { id: id("cred"), provider_id: pid, label: b.label ?? "", weight: b.weight ?? 1, enabled: true, key_version: 1, created_at: NOW, updated_at: NOW };
+        state.credentials.push(c);
+        return json(201, c);
+      }
+    }
+    if ((m = path.match(/^\/providers\/([^/]+)\/credentials\/([^/]+)$/))) {
+      const c = state.credentials.find((x) => x.id === m?.[2]);
+      if (!c) return json(404, errBody("not_found", "Credential not found."));
+      if (req.method === "PATCH") {
+        const rest = { ...(body as Record<string, unknown>) };
+        delete rest.secret; // a rotated secret is never stored in the fake or echoed back
+        return json(200, Object.assign(c, rest));
+      }
+      if (req.method === "DELETE") {
+        state.credentials = state.credentials.filter((x) => x !== c);
+        return new Response(null, { status: 204 });
+      }
+    }
+    // models
+    if (path === "/models") {
+      if (req.method === "GET") {
+        const pid = url.searchParams.get("provider_id");
+        return json(200, page(state.models.filter((x) => !pid || x.provider_id === pid), url.searchParams, state.pageSize));
+      }
+      if (req.method === "POST") {
+        const b = body as { provider_id: string; name: string; upstream_id?: string };
+        const prov = state.providers.find((p) => p.id === b.provider_id);
+        const mod: Model = { id: id("mod"), provider_id: b.provider_id, name: b.name, slug: `${prov?.slug ?? "?"}/${b.name}`, upstream_id: b.upstream_id ?? b.name, pricing_override: {}, capabilities: [], enabled: true, created_at: NOW, updated_at: NOW };
+        state.models.push(mod);
+        return json(201, mod);
+      }
+    }
+    if ((m = path.match(/^\/models\/([^/]+)$/)) && req.method === "DELETE") {
+      state.models = state.models.filter((x) => x.id !== m?.[1]);
+      return new Response(null, { status: 204 });
+    }
+    // WI-24: connection test, discovery, configs, aliases, key policy and budgets
+    if (/^\/providers\/[^/]+\/test$/.test(path)) {
+      return json(200, { status: "ok", method: "list_models", identity: "", details: { models: "2" }, message: "Connection succeeded.", latency_ms: 4 });
+    }
+    if ((m = path.match(/^\/providers\/([^/]+)\/upstream-models$/))) {
+      const have = state.models.filter((x) => x.provider_id === m?.[1]).map((x) => x.upstream_id);
+      const data = state.upstream.map((u) => ({ id: u, display_name: u, context_window: 0, max_output_tokens: 0, capabilities: [], imported: have.includes(u) }));
+      return json(200, { supported: true, data });
+    }
+    if ((m = path.match(/^\/providers\/([^/]+)\/models\/import$/))) {
+      const pid = m[1] ?? "";
+      const slug = state.providers.find((p) => p.id === pid)?.slug ?? "?";
+      const created = (body as { models: { upstream_id: string }[] }).models.map((u) => {
+        const mod: Model = { id: id("mod"), provider_id: pid, name: u.upstream_id, slug: `${slug}/${u.upstream_id}`, upstream_id: u.upstream_id, pricing_override: {}, capabilities: [], enabled: true, created_at: NOW, updated_at: NOW };
+        state.models.push(mod);
+        return mod;
+      });
+      return json(200, { created, skipped: [] });
+    }
+    if (path === "/configs") {
+      if (req.method === "GET") return json(200, page(state.configs, url.searchParams, state.pageSize));
+      const c: Config = { id: id("cfg"), version: 1, created_at: NOW, updated_at: NOW, ...(body as { name: string; body: Record<string, never> }) };
+      state.configs.push(c);
+      return json(201, c);
+    }
+    if ((m = path.match(/^\/configs\/([^/]+)$/))) {
+      const c = state.configs.find((x) => x.id === m?.[1]);
+      if (c && req.method === "PATCH") return json(200, Object.assign(c, body));
+    }
+    if (path === "/aliases") {
+      if (req.method === "GET") return json(200, page(state.aliases, url.searchParams, state.pageSize));
+      const a: Alias = { id: id("als"), created_at: NOW, updated_at: NOW, ...(body as { name: string; config_id: string }) };
+      state.aliases.push(a);
+      return json(201, a);
+    }
+    if (/^\/keys\/[^/]+\/policy$/.test(path)) {
+      if (req.method === "PUT") state.policy = body as KeyPolicy;
+      return json(200, state.policy);
+    }
+    if (/^\/keys\/[^/]+\/budgets$/.test(path)) return json(200, { data: state.budgets });
+    if ((m = path.match(/^\/keys\/[^/]+\/budgets\/([^/]+)$/))) {
+      if (req.method === "DELETE") return new Response(null, { status: 204 });
+      return json(200, { period: m[1], limit_usd: (body as { limit_usd: number }).limit_usd, spent_usd: 0, reset_at: null });
+    }
+    // WI-25: playground
+    if (path === "/playground/info") return json(200, { data_plane_url: state.dataPlaneUrl });
+    if (path === "/playground/run") {
+      const model = (body as { request: { model: string } }).request.model;
+      return sse(playgroundFrames(model));
+    }
+    // keys
+    if (path === "/keys") {
+      if (req.method === "GET") return json(200, page(state.keys, url.searchParams, state.pageSize));
+      if (req.method === "POST") {
+        const b = body as { name: string; expires_at?: string };
+        const k = key({ id: id("key"), name: b.name, expires_at: b.expires_at ?? null, prefix: "gw-newk" });
+        state.keys.push(k);
+        return json(201, { ...k, key: "gw-PLAINTEXT-ONLY-ONCE" });
+      }
+    }
+    if ((m = path.match(/^\/keys\/([^/]+)$/))) {
+      const k = state.keys.find((x) => x.id === m?.[1]);
+      if (!k) return json(404, errBody("not_found", "Key not found."));
+      if (req.method === "PATCH") return json(200, Object.assign(k, body));
+      if (req.method === "DELETE") {
+        state.keys = state.keys.filter((x) => x !== k);
+        return new Response(null, { status: 204 });
+      }
+    }
+    return json(404, errBody("not_found", `No fake route for ${req.method} ${path}`));
+  };
+
+  return {
+    state,
+    calls,
+    fetch: ((input: Request | string | URL, init?: RequestInit) =>
+      handle(input instanceof Request ? input : new Request(new URL(String(input), "http://gw.test"), init))) as typeof fetch,
+    fail(method, path, status, code, message, headers) {
+      overrides.push({ method, path, status, body: errBody(code, message), ...(headers ? { headers } : {}) });
+    },
+    callsTo: (method, path) => calls.filter((c) => c.method === method && path.test(c.path)),
+  };
+}

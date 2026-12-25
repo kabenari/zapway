@@ -1,0 +1,32 @@
+{
+  "name": "error_500",
+  "kind": "error",
+  "request": {
+    "model": "fake-1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Say hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 500,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "server_error",
+        "message": "The server had an error."
+      }
+    }
+  },
+  "expect": {
+    "error": {
+      "kind": "retryable",
+      "status": 500,
+      "code": "server_error"
+    }
+  }
+}

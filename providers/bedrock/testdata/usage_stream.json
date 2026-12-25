@@ -1,0 +1,66 @@
+{
+  "name": "usage_stream",
+  "kind": "stream",
+  "request": {
+    "model": "anthropic.claude-test-v1:0",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Summarise the cached document."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/vnd.amazon.eventstream",
+      "x-amzn-requestid": "req-synthetic-10"
+    },
+    "body_base64": "AAAAdwAAAFKrtdNuDTpjb250ZW50LXR5cGUHABBhcHBsaWNhdGlvbi9qc29uDTptZXNzYWdlLXR5cGUHAAVldmVudAs6ZXZlbnQtdHlwZQcADG1lc3NhZ2VTdGFydHsicm9sZSI6ICJhc3Npc3RhbnQifTApxQEAAACeAAAAV/4bgk8NOmNvbnRlbnQtdHlwZQcAEGFwcGxpY2F0aW9uL2pzb24NOm1lc3NhZ2UtdHlwZQcABWV2ZW50CzpldmVudC10eXBlBwARY29udGVudEJsb2NrRGVsdGF7ImNvbnRlbnRCbG9ja0luZGV4IjogMCwgImRlbHRhIjogeyJ0ZXh0IjogIlN1bW1hcnkuIn19x884lgAAAH4AAABWoch1Bg06Y29udGVudC10eXBlBwAQYXBwbGljYXRpb24vanNvbg06bWVzc2FnZS10eXBlBwAFZXZlbnQLOmV2ZW50LXR5cGUHABBjb250ZW50QmxvY2tTdG9weyJjb250ZW50QmxvY2tJbmRleCI6IDB9dMvDLQAAAHsAAABR90xv1Q06Y29udGVudC10eXBlBwAQYXBwbGljYXRpb24vanNvbg06bWVzc2FnZS10eXBlBwAFZXZlbnQLOmV2ZW50LXR5cGUHAAttZXNzYWdlU3RvcHsic3RvcFJlYXNvbiI6ICJlbmRfdHVybiJ9nsgAKAAAAPsAAABOy6LSsg06Y29udGVudC10eXBlBwAQYXBwbGljYXRpb24vanNvbg06bWVzc2FnZS10eXBlBwAFZXZlbnQLOmV2ZW50LXR5cGUHAAhtZXRhZGF0YXsidXNhZ2UiOiB7ImlucHV0VG9rZW5zIjogMTAsICJvdXRwdXRUb2tlbnMiOiA0LCAidG90YWxUb2tlbnMiOiAxNCwgImNhY2hlUmVhZElucHV0VG9rZW5zIjogMTAwLCAiY2FjaGVXcml0ZUlucHV0VG9rZW5zIjogMjB9LCAibWV0cmljcyI6IHsibGF0ZW5jeU1zIjogMTgwfX2Zc4a1"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/model/anthropic.claude-test-v1:0/converse-stream",
+    "headers_present": [
+      "Authorization",
+      "X-Amz-Date",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "req-synthetic-10",
+        "model": "anthropic.claude-test-v1:0"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "Summary."
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "stop"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 130,
+          "completion_tokens": 4,
+          "total_tokens": 134,
+          "cached_tokens": 100,
+          "cache_creation_tokens": 20
+        }
+      }
+    ]
+  }
+}

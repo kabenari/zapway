@@ -1,0 +1,40 @@
+{
+  "name": "error_404_deployment_not_found",
+  "kind": "error",
+  "request": {
+    "model": "gpt4o-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 404,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "DeploymentNotFound",
+        "message": "The API deployment for this resource does not exist."
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/openai/deployments/gpt4o-synthetic/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "gpt4o-synthetic"
+  },
+  "expect": {
+    "error": {
+      "kind": "bad_request",
+      "status": 404,
+      "code": "DeploymentNotFound"
+    }
+  }
+}

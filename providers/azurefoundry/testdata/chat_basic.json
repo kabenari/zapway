@@ -1,0 +1,72 @@
+{
+  "name": "chat_basic",
+  "kind": "chat",
+  "request": {
+    "model": "Phi-4-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Reply with the single word: ready."
+      }
+    ],
+    "max_tokens": 16
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "choices": [
+        {
+          "finish_reason": "stop",
+          "index": 0,
+          "message": {
+            "content": "ready",
+            "role": "assistant"
+          }
+        }
+      ],
+      "created": 1700000000,
+      "id": "chatcmpl-synthetic-1",
+      "model": "Phi-4-synthetic",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 2,
+        "prompt_tokens": 14,
+        "total_tokens": 16
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "Phi-4-synthetic"
+  },
+  "expect": {
+    "response": {
+      "id": "chatcmpl-synthetic-1",
+      "object": "chat.completion",
+      "created": 1700000000,
+      "model": "Phi-4-synthetic",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "ready"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 14,
+        "completion_tokens": 2,
+        "total_tokens": 16
+      }
+    }
+  }
+}

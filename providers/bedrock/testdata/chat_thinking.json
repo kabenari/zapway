@@ -1,0 +1,98 @@
+{
+  "name": "chat_thinking",
+  "kind": "chat",
+  "request": {
+    "model": "anthropic.claude-test-v1:0",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Think, then answer: 2+2?"
+      }
+    ],
+    "max_tokens": 4096,
+    "reasoning": {
+      "budget_tokens": 1024
+    }
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "x-amzn-requestid": "req-synthetic-3"
+    },
+    "body": {
+      "output": {
+        "message": {
+          "role": "assistant",
+          "content": [
+            {
+              "reasoningContent": {
+                "reasoningText": {
+                  "text": "Add two and two.",
+                  "signature": "c2lnLXN5bnRoZXRpYy0x"
+                }
+              }
+            },
+            {
+              "reasoningContent": {
+                "redactedContent": "cmVkYWN0ZWQtc3ludGhldGlj"
+              }
+            },
+            {
+              "text": "Four."
+            }
+          ]
+        }
+      },
+      "stopReason": "end_turn",
+      "usage": {
+        "inputTokens": 14,
+        "outputTokens": 40,
+        "totalTokens": 54
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/model/anthropic.claude-test-v1:0/converse",
+    "headers_present": [
+      "Authorization",
+      "X-Amz-Date",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "response": {
+      "id": "req-synthetic-3",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "anthropic.claude-test-v1:0",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Four.",
+            "reasoning_blocks": [
+              {
+                "type": "thinking",
+                "text": "Add two and two.",
+                "signature": "c2lnLXN5bnRoZXRpYy0x"
+              },
+              {
+                "type": "redacted_thinking",
+                "data": "cmVkYWN0ZWQtc3ludGhldGlj"
+              }
+            ]
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 14,
+        "completion_tokens": 40,
+        "total_tokens": 54
+      }
+    }
+  }
+}

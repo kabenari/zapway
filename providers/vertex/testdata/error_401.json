@@ -1,0 +1,42 @@
+{
+  "name": "error_401",
+  "kind": "error",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 401,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": 401,
+        "message": "Request had invalid authentication credentials.",
+        "status": "UNAUTHENTICATED"
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/projects/zw-test-project/locations/us-central1/publishers/google/models/gemini-test-model:generateContent",
+    "headers_present": [
+      "Authorization",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "error": {
+      "kind": "auth",
+      "status": 401,
+      "code": "UNAUTHENTICATED"
+    }
+  }
+}

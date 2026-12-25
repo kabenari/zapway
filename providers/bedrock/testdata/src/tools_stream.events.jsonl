@@ -1,0 +1,10 @@
+# The tool block is contentBlockIndex 1 (index 0 is text); the adapter must report tool index 0.
+{"event": "messageStart", "payload": {"role": "assistant"}}
+{"event": "contentBlockDelta", "payload": {"contentBlockIndex": 0, "delta": {"text": "Checking."}}}
+{"event": "contentBlockStop", "payload": {"contentBlockIndex": 0}}
+{"event": "contentBlockStart", "payload": {"contentBlockIndex": 1, "start": {"toolUse": {"toolUseId": "tooluse_synthetic_1", "name": "get_weather"}}}}
+{"event": "contentBlockDelta", "payload": {"contentBlockIndex": 1, "delta": {"toolUse": {"input": "{\"city\":"}}}}
+{"event": "contentBlockDelta", "payload": {"contentBlockIndex": 1, "delta": {"toolUse": {"input": "\"Paris\"}"}}}}
+{"event": "contentBlockStop", "payload": {"contentBlockIndex": 1}}
+{"event": "messageStop", "payload": {"stopReason": "tool_use"}}
+{"event": "metadata", "payload": {"usage": {"inputTokens": 50, "outputTokens": 18, "totalTokens": 68}, "metrics": {"latencyMs": 300}}}

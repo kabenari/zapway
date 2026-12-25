@@ -1,0 +1,14 @@
+# zapway model catalogue: prices per 1M tokens in USD, keyed by provider TYPE
+# and upstream model id. See configs/README.md for the schema and the merge
+# rules, and for how to add a model.
+#
+# This file ships EMPTY on purpose. Every price here must be copied from the
+# vendor's published price page (put the URL in a comment next to the rows) and
+# `updated` set to the day it was checked. The seed run for WI-013 could not
+# reach https://platform.openai.com/docs/pricing, and prices are never written
+# from memory, so no rows are shipped yet. Until a catalogue PR adds them,
+# operators price models with the override file or a per-model pricing_override.
+version: 1
+currency: USD
+updated: 2026-12-06
+models: []

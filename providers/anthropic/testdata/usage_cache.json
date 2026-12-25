@@ -1,0 +1,82 @@
+{
+  "name": "usage_cache",
+  "kind": "usage",
+  "request": {
+    "model": "claude-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Summarise the cached document."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "id": "msg_synthetic_1",
+      "type": "message",
+      "role": "assistant",
+      "model": "claude-test-model",
+      "content": [
+        {
+          "type": "text",
+          "text": "Summary."
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 200,
+        "cache_read_input_tokens": 1000,
+        "output_tokens": 5
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/messages",
+    "headers_present": [
+      "x-api-key",
+      "anthropic-version",
+      "Content-Type"
+    ],
+    "body_model": "claude-test-model"
+  },
+  "expect": {
+    "response": {
+      "id": "msg_synthetic_1",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "claude-test-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Summary."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1210,
+        "completion_tokens": 5,
+        "total_tokens": 1215,
+        "cached_tokens": 1000,
+        "cache_creation_tokens": 200
+      }
+    },
+    "usage": {
+      "prompt_tokens": 1210,
+      "completion_tokens": 5,
+      "total_tokens": 1215,
+      "cached_tokens": 1000,
+      "cache_creation_tokens": 200
+    }
+  }
+}

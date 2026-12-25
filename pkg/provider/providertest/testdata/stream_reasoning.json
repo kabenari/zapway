@@ -1,0 +1,65 @@
+{
+  "name": "stream_reasoning",
+  "kind": "stream",
+  "request": {
+    "model": "fake-1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Is 7 prime?"
+      }
+    ],
+    "reasoning": {
+      "effort": "low"
+    }
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"type\":\"start\",\"id\":\"s-2\",\"model\":\"fake-1\"}\n\ndata: {\"type\":\"delta\",\"delta\":{\"role\":\"assistant\",\"reasoning\":\"7 has no divisors\"}}\n\ndata: {\"type\":\"delta\",\"delta\":{\"reasoning\":\" besides 1 and 7.\",\"reasoning_signature\":\"sig-synthetic-1\"}}\n\ndata: {\"type\":\"delta\",\"delta\":{\"text\":\"Yes.\"}}\n\ndata: {\"type\":\"finish\",\"finish_reason\":\"stop\"}\n\ndata: {\"type\":\"usage\",\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":12,\"total_tokens\":21,\"reasoning_tokens\":10}}\n\ndata: [DONE]\n\n"
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "s-2",
+        "model": "fake-1"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant",
+          "reasoning": "7 has no divisors"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "reasoning": " besides 1 and 7.",
+          "reasoning_signature": "sig-synthetic-1"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "Yes."
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "stop"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 9,
+          "completion_tokens": 12,
+          "total_tokens": 21,
+          "reasoning_tokens": 10
+        }
+      }
+    ]
+  }
+}

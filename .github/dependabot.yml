@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Keeps the commit SHAs in release.yml and the action tags in ci.yml current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  # The base images in deploy/Dockerfile are ARG defaults; confirm that this
+  # raises updates for them, and update the digests by hand if it does not.
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: weekly

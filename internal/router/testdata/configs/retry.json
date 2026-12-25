@@ -1,0 +1,52 @@
+{
+  "retry_then_success": {
+    "config": {"model": "a/m1", "retry": {"attempts": 2}}, "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 503}, {"status": 503}, {"status": 200}]},
+    "expect": {"calls": ["a/m1", "a/m1", "a/m1"], "served": "a/m1", "sleeps_ms": [150, 300]}
+  },
+  "retry_exhausted_then_fallback": {
+    "config": {"strategy": {"mode": "fallback"}, "retry": {"attempts": 1, "backoff": "fixed", "delay_ms": 100}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 503}, {"status": 503}]},
+    "expect": {"calls": ["a/m1", "a/m1", "b/m2"], "served": "b/m2", "sleeps_ms": [75]}
+  },
+  "retry_not_applied_to_quota_by_default": {
+    "config": {"model": "a/m1", "retry": {"attempts": 2}}, "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 429}, {"status": 200}]},
+    "expect": {"calls": ["a/m1"], "error_kind": "quota", "sleeps_ms": []}
+  },
+  "retry_on_status_codes_429_with_retry_after": {
+    "config": {"model": "a/m1", "retry": {"attempts": 1, "on_status_codes": [429], "backoff": "fixed", "delay_ms": 100, "max_delay_ms": 5000}},
+    "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 429, "retry_after_s": 7}, {"status": 200}]},
+    "expect": {"calls": ["a/m1", "a/m1"], "served": "a/m1", "sleeps_ms": [5000]}
+  },
+  "retry_none_backoff_zero_sleep": {
+    "config": {"model": "a/m1", "retry": {"attempts": 2, "backoff": "none"}}, "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 503}, {"status": 503}, {"status": 200}]},
+    "expect": {"calls": ["a/m1", "a/m1", "a/m1"], "served": "a/m1", "sleeps_ms": [0, 0]}
+  },
+  "retry_fixed_backoff": {
+    "config": {"model": "a/m1", "retry": {"attempts": 2, "backoff": "fixed", "delay_ms": 100}}, "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 503}, {"status": 503}, {"status": 200}]},
+    "expect": {"calls": ["a/m1", "a/m1", "a/m1"], "served": "a/m1", "sleeps_ms": [75, 75]}
+  },
+  "retry_attempts_node_override": {
+    "config": {"strategy": {"mode": "fallback"}, "retry": {"attempts": 3}, "targets": [{"model": "a/m1", "retry": {"attempts": 0}}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 503}, {"status": 200}], "b/m2": [{"status": 503}, {"status": 200}]},
+    "expect": {"calls": ["a/m1", "b/m2", "b/m2"], "served": "b/m2", "sleeps_ms": [150]}
+  },
+  "timeout_per_attempt_falls_back": {
+    "config": {"strategy": {"mode": "fallback"}, "request_timeout_ms": 20, "targets": [{"model": "a/m1"}, {"model": "b/m2", "request_timeout_ms": 5000}]},
+    "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"timeout": true}]},
+    "expect": {"calls": ["a/m1", "b/m2"], "served": "b/m2", "timeout_in_trail": true}
+  },
+  "total_timeout_stops_further_attempts": {
+    "config": {"model": "a/m1", "retry": {"attempts": 3}, "request_timeout_ms": 20, "total_timeout_ms": 30},
+    "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"timeout": true}, {"status": 200}]},
+    "expect": {"calls": ["a/m1"], "error_kind": "retryable", "sleeps_ms": [], "timeout_in_trail": true}
+  }
+}

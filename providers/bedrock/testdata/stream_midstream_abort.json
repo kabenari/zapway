@@ -1,0 +1,58 @@
+{
+  "name": "stream_midstream_abort",
+  "kind": "stream",
+  "request": {
+    "model": "anthropic.claude-test-v1:0",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Count to three."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/vnd.amazon.eventstream",
+      "x-amzn-requestid": "req-synthetic-13"
+    },
+    "body_base64": "AAAAdwAAAFKrtdNuDTpjb250ZW50LXR5cGUHABBhcHBsaWNhdGlvbi9qc29uDTptZXNzYWdlLXR5cGUHAAVldmVudAs6ZXZlbnQtdHlwZQcADG1lc3NhZ2VTdGFydHsicm9sZSI6ICJhc3Npc3RhbnQifTApxQEAAACbAAAAVzb7DT8NOmNvbnRlbnQtdHlwZQcAEGFwcGxpY2F0aW9uL2pzb24NOm1lc3NhZ2UtdHlwZQcABWV2ZW50CzpldmVudC10eXBlBwARY29udGVudEJsb2NrRGVsdGF7ImNvbnRlbnRCbG9ja0luZGV4IjogMCwgImRlbHRhIjogeyJ0ZXh0IjogIk9uZSwgIn19bBW8gA==",
+    "abort_after_body": true
+  },
+  "check": {
+    "method": "POST",
+    "path": "/model/anthropic.claude-test-v1:0/converse-stream",
+    "headers_present": [
+      "Authorization",
+      "X-Amz-Date",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "req-synthetic-13",
+        "model": "anthropic.claude-test-v1:0"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "One, "
+        }
+      }
+    ],
+    "error": {
+      "kind": "retryable",
+      "code": "stream_truncated",
+      "phase": "mid_stream"
+    }
+  }
+}

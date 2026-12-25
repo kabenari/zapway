@@ -1,0 +1,42 @@
+{
+  "name": "error_503_retry_after",
+  "kind": "error",
+  "request": {
+    "model": "gpt4o-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 503,
+    "headers": {
+      "Content-Type": "application/json",
+      "Retry-After": "2"
+    },
+    "body": {
+      "error": {
+        "code": "ServiceUnavailable",
+        "message": "The service is temporarily unavailable."
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/openai/deployments/gpt4o-synthetic/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "gpt4o-synthetic"
+  },
+  "expect": {
+    "error": {
+      "kind": "retryable",
+      "status": 503,
+      "code": "ServiceUnavailable",
+      "retry_after_ms": 2000
+    }
+  }
+}

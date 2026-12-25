@@ -1,0 +1,2 @@
+# Status 200 with an exception as the very first frame: ChatStream itself must return it (before any byte reaches the client).
+{"exception": "throttlingException", "payload": {"message": "Too many requests, please wait before trying again."}}

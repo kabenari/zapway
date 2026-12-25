@@ -1,0 +1,40 @@
+{
+  "name": "error_500",
+  "kind": "error",
+  "request": {
+    "model": "gpt4o-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 500,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "InternalServerError",
+        "message": "The server had an error while processing your request."
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/openai/deployments/gpt4o-synthetic/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "gpt4o-synthetic"
+  },
+  "expect": {
+    "error": {
+      "kind": "retryable",
+      "status": 500,
+      "code": "InternalServerError"
+    }
+  }
+}

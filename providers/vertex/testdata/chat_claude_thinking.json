@@ -1,0 +1,92 @@
+{
+  "name": "chat_claude_thinking",
+  "kind": "chat",
+  "request": {
+    "model": "claude-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Think, then answer: 2+2?"
+      }
+    ],
+    "max_tokens": 4096,
+    "reasoning": {
+      "budget_tokens": 1024
+    }
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "content": [
+        {
+          "signature": "c2lnLXN5bnRoZXRpYy0x",
+          "thinking": "Add two and two.",
+          "type": "thinking"
+        },
+        {
+          "data": "cmVkYWN0ZWQtc3ludGhldGlj",
+          "type": "redacted_thinking"
+        },
+        {
+          "text": "Four.",
+          "type": "text"
+        }
+      ],
+      "id": "msg_synthetic_1",
+      "model": "claude-test-model",
+      "role": "assistant",
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "type": "message",
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 40
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/projects/zw-test-project/locations/us-central1/publishers/anthropic/models/claude-test-model:rawPredict",
+    "headers_present": [
+      "Authorization",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "response": {
+      "id": "msg_synthetic_1",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "claude-test-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Four.",
+            "reasoning_blocks": [
+              {
+                "type": "thinking",
+                "text": "Add two and two.",
+                "signature": "c2lnLXN5bnRoZXRpYy0x"
+              },
+              {
+                "type": "redacted_thinking",
+                "data": "cmVkYWN0ZWQtc3ludGhldGlj"
+              }
+            ]
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 20,
+        "completion_tokens": 40,
+        "total_tokens": 60
+      }
+    }
+  }
+}

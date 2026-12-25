@@ -1,0 +1,13 @@
+{
+  "model": "demo/model-a",
+  "max_tokens": 64,
+  "messages": [
+    {"role": "user", "content": "Is 91 prime?"},
+    {"role": "assistant", "content": [
+      {"type": "thinking", "thinking": "SECRET-PROMPT-free synthetic reasoning", "signature": "c2lnbmF0dXJlLXN5bnRoZXRpYw=="},
+      {"type": "redacted_thinking", "data": "ZW5jcnlwdGVkLXN5bnRoZXRpYw=="},
+      {"type": "text", "text": "No, 91 = 7 x 13."}
+    ]},
+    {"role": "user", "content": "Thanks."}
+  ]
+}

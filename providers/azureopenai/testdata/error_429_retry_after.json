@@ -1,0 +1,42 @@
+{
+  "name": "error_429_retry_after",
+  "kind": "error",
+  "request": {
+    "model": "gpt4o-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 429,
+    "headers": {
+      "Content-Type": "application/json",
+      "Retry-After": "7"
+    },
+    "body": {
+      "error": {
+        "code": "429",
+        "message": "Requests to the ChatCompletions_Create Operation have exceeded call rate limit of your current pricing tier."
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/openai/deployments/gpt4o-synthetic/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "gpt4o-synthetic"
+  },
+  "expect": {
+    "error": {
+      "kind": "quota",
+      "status": 429,
+      "code": "429",
+      "retry_after_ms": 7000
+    }
+  }
+}

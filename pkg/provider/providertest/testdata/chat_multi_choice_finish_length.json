@@ -1,0 +1,81 @@
+{
+  "name": "chat_multi_choice_finish_length",
+  "kind": "chat",
+  "request": {
+    "model": "fake-1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Count upwards."
+      }
+    ],
+    "max_tokens": 4,
+    "n": 2
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "id": "resp-2",
+      "object": "chat.completion",
+      "created": 1700000001,
+      "model": "fake-1",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "One two"
+          },
+          "finish_reason": "length"
+        },
+        {
+          "index": 1,
+          "message": {
+            "role": "assistant",
+            "content": "1 2 3."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 6,
+        "completion_tokens": 8,
+        "total_tokens": 14
+      }
+    }
+  },
+  "expect": {
+    "response": {
+      "id": "resp-2",
+      "object": "chat.completion",
+      "created": 1700000001,
+      "model": "fake-1",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "One two"
+          },
+          "finish_reason": "length"
+        },
+        {
+          "index": 1,
+          "message": {
+            "role": "assistant",
+            "content": "1 2 3."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 6,
+        "completion_tokens": 8,
+        "total_tokens": 14
+      }
+    }
+  }
+}

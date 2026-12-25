@@ -1,0 +1,58 @@
+{
+  "single_leaf": {
+    "config": {"model": "a/m1"}, "alias": true, "request": {"model": "team-default"},
+    "expect": {"calls": ["a/m1"], "served": "a/m1"}
+  },
+  "single_leaf_unknown_model_404": {
+    "request": {"model": "a/missing"}, "models": ["a/m1"],
+    "expect": {"calls": null, "no_target": "not_found"}
+  },
+  "fallback_basic": {
+    "config": {"strategy": {"mode": "fallback"}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 503}]},
+    "expect": {"calls": ["a/m1", "b/m2"], "served": "b/m2"}
+  },
+  "fallback_all_fail_returns_last_error": {
+    "config": {"strategy": {"mode": "fallback"}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 503}], "b/m2": [{"status": 429}]},
+    "expect": {"calls": ["a/m1", "b/m2"], "error_kind": "quota"}
+  },
+  "fallback_bad_request_is_final": {
+    "config": {"strategy": {"mode": "fallback"}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 400}]},
+    "expect": {"calls": ["a/m1"], "error_kind": "bad_request"}
+  },
+  "fallback_on_status_codes_transport_error_falls_back": {
+    "config": {"strategy": {"mode": "fallback", "on_status_codes": [429]}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 0}]},
+    "expect": {"calls": ["a/m1", "b/m2"], "served": "b/m2"}
+  },
+  "fallback_on_status_codes_unlisted_status_is_final": {
+    "config": {"strategy": {"mode": "fallback", "on_status_codes": [429]}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 500}]},
+    "expect": {"calls": ["a/m1"], "error_kind": "retryable"}
+  },
+  "fallback_on_status_codes_lists_400": {
+    "config": {"strategy": {"mode": "fallback", "on_status_codes": [400]}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 400}]},
+    "expect": {"calls": ["a/m1", "b/m2"], "served": "b/m2"}
+  },
+  "fallback_auth_error_falls_back": {
+    "config": {"strategy": {"mode": "fallback"}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 401}]},
+    "expect": {"calls": ["a/m1", "b/m2"], "served": "b/m2"}
+  },
+  "unknown_leaf_in_group_is_skipped": {
+    "config": {"strategy": {"mode": "fallback"}, "targets": [{"model": "a/m1"}, {"model": "ghost/x"}, {"model": "b/m2"}]},
+    "models": ["a/m1", "b/m2"], "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 503}]},
+    "expect": {"calls": ["a/m1", "b/m2"], "served": "b/m2"}
+  }
+}

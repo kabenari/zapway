@@ -1,0 +1,62 @@
+{
+  "name": "stream_basic",
+  "kind": "stream",
+  "request": {
+    "model": "fake-1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Say hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"type\":\"start\",\"id\":\"s-1\",\"model\":\"fake-1\"}\n\ndata: {\"type\":\"delta\",\"delta\":{\"role\":\"assistant\",\"text\":\"Hel\"}}\n\ndata: {\"type\":\"delta\",\"delta\":{\"text\":\"lo\"}}\n\ndata: {\"type\":\"finish\",\"finish_reason\":\"stop\"}\n\ndata: {\"type\":\"usage\",\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2,\"total_tokens\":7}}\n\ndata: [DONE]\n\n"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "fake-1"
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "s-1",
+        "model": "fake-1"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant",
+          "text": "Hel"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "lo"
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "stop"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 5,
+          "completion_tokens": 2,
+          "total_tokens": 7
+        }
+      }
+    ]
+  }
+}

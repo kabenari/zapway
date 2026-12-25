@@ -1,0 +1,27 @@
+{
+  "name": "error_400",
+  "kind": "error",
+  "request": {
+    "model": "fake-1",
+    "messages": []
+  },
+  "upstream": {
+    "status": 400,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "invalid_request",
+        "message": "messages must not be empty."
+      }
+    }
+  },
+  "expect": {
+    "error": {
+      "kind": "bad_request",
+      "status": 400,
+      "code": "invalid_request"
+    }
+  }
+}

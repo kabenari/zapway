@@ -1,0 +1,81 @@
+{
+  "name": "usage_stream",
+  "kind": "usage",
+  "call": "stream",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Hi\"}]},\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":10,\"cachedContentTokenCount\":4,\"candidatesTokenCount\":1,\"totalTokenCount\":11},\"modelVersion\":\"gemini-test-model\",\"responseId\":\"resp-synthetic-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\".\"}]},\"finishReason\":\"STOP\",\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":10,\"cachedContentTokenCount\":4,\"candidatesTokenCount\":2,\"thoughtsTokenCount\":6,\"totalTokenCount\":18},\"modelVersion\":\"gemini-test-model\",\"responseId\":\"resp-synthetic-1\"}\n\n"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1beta/models/gemini-test-model:streamGenerateContent",
+    "headers_present": [
+      "x-goog-api-key",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "resp-synthetic-1",
+        "model": "gemini-test-model"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "Hi"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 1,
+          "total_tokens": 11,
+          "cached_tokens": 4
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "."
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "stop"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 8,
+          "total_tokens": 18,
+          "cached_tokens": 4,
+          "reasoning_tokens": 6
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 10,
+      "completion_tokens": 8,
+      "total_tokens": 18,
+      "cached_tokens": 4,
+      "reasoning_tokens": 6
+    }
+  }
+}

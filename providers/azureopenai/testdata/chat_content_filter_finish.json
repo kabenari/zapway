@@ -1,0 +1,77 @@
+{
+  "name": "chat_content_filter_finish",
+  "kind": "chat",
+  "request": {
+    "model": "gpt4o-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Tell me a story."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "choices": [
+        {
+          "content_filter_results": {
+            "violence": {
+              "filtered": true,
+              "severity": "medium"
+            }
+          },
+          "finish_reason": "content_filter",
+          "index": 0,
+          "message": {
+            "content": "Once upon",
+            "role": "assistant"
+          }
+        }
+      ],
+      "created": 1700000000,
+      "id": "chatcmpl-synthetic-3",
+      "model": "gpt4o-synthetic",
+      "object": "chat.completion",
+      "usage": {
+        "completion_tokens": 3,
+        "prompt_tokens": 9,
+        "total_tokens": 12
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/openai/deployments/gpt4o-synthetic/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "gpt4o-synthetic"
+  },
+  "expect": {
+    "response": {
+      "id": "chatcmpl-synthetic-3",
+      "object": "chat.completion",
+      "created": 1700000000,
+      "model": "gpt4o-synthetic",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Once upon"
+          },
+          "finish_reason": "content_filter"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 9,
+        "completion_tokens": 3,
+        "total_tokens": 12
+      }
+    }
+  }
+}

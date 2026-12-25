@@ -1,0 +1,40 @@
+{
+  "name": "error_500_internal",
+  "kind": "error",
+  "request": {
+    "model": "anthropic.claude-test-v1:0",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 500,
+    "headers": {
+      "Content-Type": "application/json",
+      "x-amzn-errortype": "InternalServerException"
+    },
+    "body": {
+      "message": "The system encountered an unexpected error during processing."
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/model/anthropic.claude-test-v1:0/converse",
+    "headers_present": [
+      "Authorization",
+      "X-Amz-Date",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "error": {
+      "kind": "retryable",
+      "status": 500,
+      "code": "InternalServerException"
+    }
+  }
+}

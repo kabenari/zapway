@@ -1,0 +1,35 @@
+{
+  "name": "error_429_retry_after",
+  "kind": "error",
+  "request": {
+    "model": "fake-1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Say hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 429,
+    "headers": {
+      "Content-Type": "application/json",
+      "Retry-After": "7"
+    },
+    "body": {
+      "error": {
+        "code": "rate_limit_exceeded",
+        "message": "Too many requests."
+      }
+    }
+  },
+  "expect": {
+    "error": {
+      "kind": "quota",
+      "status": 429,
+      "code": "rate_limit_exceeded",
+      "retry_after_ms": 7000,
+      "message_contains": "Too many"
+    }
+  }
+}

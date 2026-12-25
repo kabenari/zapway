@@ -1,0 +1,29 @@
+id: vertex
+name: Google Vertex AI
+docs_url: https://cloud.google.com/vertex-ai/generative-ai/docs/model-reference/inference
+base_url_required: false
+capabilities: [chat, stream, tools, vision, json_schema, reasoning, messages]
+# The host depends on the region, so there is no default_base_url. The first
+# mode is the default; ambient identity (adc) is the recommended production
+# choice but is never picked implicitly.
+auth_modes:
+  - id: service_account_key
+    name: Service account key
+    fields:
+      - {name: project_id, label: Project ID, type: string, required: true, help: The Google Cloud project that serves the models.}
+      - {name: region, label: Region, type: string, required: true, help: "For example us-central1, or global."}
+      - {name: api_version, label: API version, type: select, options: [v1, v1beta1], default: v1, help: Applies to Gemini models only; Claude always uses v1.}
+      - {name: service_account_json, label: Service account JSON key, type: text, required: true, secret: true, help: The contents of the service account key file. Stored encrypted and never shown again.}
+  - id: adc
+    name: Application Default Credentials
+    fields:
+      - {name: project_id, label: Project ID, type: string, required: true}
+      - {name: region, label: Region, type: string, required: true, help: "For example us-central1, or global. Credentials come from the environment: GOOGLE_APPLICATION_CREDENTIALS, gcloud, GKE Workload Identity or the GCE and Cloud Run metadata server."}
+      - {name: api_version, label: API version, type: select, options: [v1, v1beta1], default: v1}
+  - id: impersonation
+    name: Service account impersonation
+    fields:
+      - {name: project_id, label: Project ID, type: string, required: true}
+      - {name: region, label: Region, type: string, required: true}
+      - {name: target_service_account, label: Target service account, type: string, required: true, help: The service account email to impersonate. The gateway identity (ADC) needs roles/iam.serviceAccountTokenCreator on it.}
+      - {name: api_version, label: API version, type: select, options: [v1, v1beta1], default: v1}

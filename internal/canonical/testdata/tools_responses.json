@@ -1,0 +1,9 @@
+{
+  "model": "demo/model-a",
+  "input": [
+    {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Weather in Paris?"}]},
+    {"type": "function_call", "call_id": "call_1", "name": "get_weather", "arguments": "{\"city\":\"Paris\"}"},
+    {"type": "function_call_output", "call_id": "call_1", "output": "Sunny, 21C."},
+    {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "It is sunny."}]}
+  ]
+}

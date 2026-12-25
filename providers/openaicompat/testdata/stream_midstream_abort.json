@@ -1,0 +1,55 @@
+{
+  "name": "stream_midstream_abort",
+  "kind": "stream",
+  "request": {
+    "model": "test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Count from one to three."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"id\":\"chatcmpl-synthetic-1\",\"model\":\"test-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"One\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-synthetic-1\",\"model\":\"test-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\", two\"},\"finish_reason\":null}]}\n\n",
+    "abort_after_body": true
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "test-model"
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "chatcmpl-synthetic-1",
+        "model": "test-model"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant",
+          "text": "One"
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": ", two"
+        }
+      }
+    ],
+    "error": {
+      "kind": "retryable",
+      "phase": "mid_stream"
+    }
+  }
+}

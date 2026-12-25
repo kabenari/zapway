@@ -1,0 +1,46 @@
+{
+  "name": "error_400_content_filter",
+  "kind": "error",
+  "request": {
+    "model": "gpt4o-synthetic",
+    "messages": [
+      {
+        "role": "user",
+        "content": "(synthetic prompt that trips the filter)"
+      }
+    ]
+  },
+  "upstream": {
+    "status": 400,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": "content_filter",
+        "innererror": {
+          "code": "ResponsibleAIPolicyViolation"
+        },
+        "message": "The response was filtered due to the prompt triggering Azure OpenAI's content management policy.",
+        "param": "prompt",
+        "status": 400,
+        "type": null
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/openai/deployments/gpt4o-synthetic/chat/completions",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "gpt4o-synthetic"
+  },
+  "expect": {
+    "error": {
+      "kind": "bad_request",
+      "status": 400,
+      "code": "content_filter"
+    }
+  }
+}

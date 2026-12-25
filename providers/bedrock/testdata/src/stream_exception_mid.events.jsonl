@@ -1,0 +1,4 @@
+# An exception after content has been delivered: it surfaces from Next and is never retried.
+{"event": "messageStart", "payload": {"role": "assistant"}}
+{"event": "contentBlockDelta", "payload": {"contentBlockIndex": 0, "delta": {"text": "Hel"}}}
+{"exception": "modelStreamErrorException", "payload": {"message": "The model stream failed."}}

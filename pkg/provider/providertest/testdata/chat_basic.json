@@ -1,0 +1,71 @@
+{
+  "name": "chat_basic",
+  "kind": "chat",
+  "request": {
+    "model": "fake-1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Say hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "id": "resp-1",
+      "object": "chat.completion",
+      "created": 1700000000,
+      "model": "fake-1",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Hello there."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 5,
+        "completion_tokens": 3,
+        "total_tokens": 8
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/chat",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "fake-1"
+  },
+  "expect": {
+    "response": {
+      "id": "resp-1",
+      "object": "chat.completion",
+      "created": 1700000000,
+      "model": "fake-1",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Hello there."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 5,
+        "completion_tokens": 3,
+        "total_tokens": 8
+      }
+    }
+  }
+}

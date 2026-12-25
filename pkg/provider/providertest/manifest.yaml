@@ -1,0 +1,17 @@
+id: fake
+name: Fake provider
+docs_url: https://example.com/fake
+base_url_required: true
+capabilities: [chat, stream, tools, reasoning]
+auth_modes:
+  - id: api_key
+    name: API key
+    fields:
+      - name: api_key
+        label: API key
+        type: string
+        required: true
+        secret: true
+        help: Sent as a Bearer token.
+  - id: none
+    name: No authentication

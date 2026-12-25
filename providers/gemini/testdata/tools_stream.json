@@ -1,0 +1,107 @@
+{
+  "name": "tools_stream",
+  "kind": "tools",
+  "call": "stream",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Weather in Paris and Rome?"
+      }
+    ],
+    "max_tokens": 64,
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "get_weather",
+          "description": "Get the weather for a city.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "city": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "city"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Checking.\"},{\"functionCall\":{\"name\":\"get_weather\",\"args\":{\"city\":\"Paris\"}}}]},\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":50,\"candidatesTokenCount\":10,\"totalTokenCount\":60},\"modelVersion\":\"gemini-test-model\",\"responseId\":\"resp-synthetic-1\"}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":\"get_weather\",\"args\":{\"city\":\"Rome\"}}}]},\"finishReason\":\"STOP\",\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":50,\"candidatesTokenCount\":18,\"totalTokenCount\":68},\"modelVersion\":\"gemini-test-model\",\"responseId\":\"resp-synthetic-1\"}\n\n"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1beta/models/gemini-test-model:streamGenerateContent",
+    "headers_present": [
+      "x-goog-api-key",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "resp-synthetic-1",
+        "model": "gemini-test-model"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "text": "Checking."
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "tool_call": {
+            "index": 0,
+            "id": "call_0",
+            "name": "get_weather",
+            "arguments": "{\"city\":\"Paris\"}"
+          }
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 50,
+          "completion_tokens": 10,
+          "total_tokens": 60
+        }
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "tool_call": {
+            "index": 1,
+            "id": "call_1",
+            "name": "get_weather",
+            "arguments": "{\"city\":\"Rome\"}"
+          }
+        }
+      },
+      {
+        "type": "finish",
+        "finish_reason": "tool_calls"
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 50,
+          "completion_tokens": 18,
+          "total_tokens": 68
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,95 @@
+id: azure-foundry
+name: Azure AI Foundry
+docs_url: https://learn.microsoft.com/azure/ai-foundry/model-inference/reference/reference-model-inference-api
+base_url_required: true
+capabilities: [chat, stream, tools, embeddings]
+auth_modes:
+  - id: api_key
+    name: API key
+    fields:
+      - name: api_key
+        label: API key
+        type: string
+        required: true
+        secret: true
+        help: Sent as the api-key header, or as a Bearer token when Key header is bearer.
+      - name: key_header
+        label: Key header
+        type: select
+        options: [api-key, bearer]
+        default: api-key
+        help: Serverless endpoints may require bearer.
+      - name: api_version
+        label: API version
+        type: string
+        default: "2024-05-01-preview"
+        help: The api-version query parameter. Empty omits it.
+      - name: max_tokens_param
+        label: Output limit field
+        type: select
+        options: [max_tokens, max_completion_tokens]
+        default: max_tokens
+      - name: stream_usage
+        label: Request usage on streams
+        type: bool
+        default: "true"
+  - id: entra_client_secret
+    name: Entra ID (client secret)
+    fields:
+      - name: client_secret
+        label: Client secret
+        type: string
+        required: true
+        secret: true
+        help: The app registration's client secret. Used only to fetch tokens from Entra ID.
+      - name: tenant_id
+        label: Tenant ID
+        type: string
+        required: true
+      - name: client_id
+        label: Client ID
+        type: string
+        required: true
+      - name: cloud
+        label: Azure cloud
+        type: select
+        options: [public, usgov, china]
+        default: public
+      - name: api_version
+        label: API version
+        type: string
+        default: "2024-05-01-preview"
+      - name: max_tokens_param
+        label: Output limit field
+        type: select
+        options: [max_tokens, max_completion_tokens]
+        default: max_tokens
+      - name: stream_usage
+        label: Request usage on streams
+        type: bool
+        default: "true"
+  - id: entra_managed_identity
+    name: Entra ID (managed identity)
+    fields:
+      - name: client_id
+        label: Client ID
+        type: string
+        help: User-assigned identity. Empty means the system-assigned identity.
+      - name: cloud
+        label: Azure cloud
+        type: select
+        options: [public, usgov, china]
+        default: public
+      - name: api_version
+        label: API version
+        type: string
+        default: "2024-05-01-preview"
+      - name: max_tokens_param
+        label: Output limit field
+        type: select
+        options: [max_tokens, max_completion_tokens]
+        default: max_tokens
+      - name: stream_usage
+        label: Request usage on streams
+        type: bool
+        default: "true"

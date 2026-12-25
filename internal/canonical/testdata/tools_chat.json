@@ -1,0 +1,11 @@
+{
+  "model": "demo/model-a",
+  "messages": [
+    {"role": "user", "content": "Weather in Paris?"},
+    {"role": "assistant", "content": null, "tool_calls": [
+      {"id": "call_1", "type": "function", "function": {"name": "get_weather", "arguments": "{\"city\":\"Paris\"}"}}
+    ]},
+    {"role": "tool", "tool_call_id": "call_1", "content": "Sunny, 21C."},
+    {"role": "assistant", "content": "It is sunny."}
+  ]
+}

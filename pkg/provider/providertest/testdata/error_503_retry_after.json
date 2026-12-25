@@ -1,0 +1,35 @@
+{
+  "name": "error_503_retry_after",
+  "kind": "error",
+  "call": "stream",
+  "request": {
+    "model": "fake-1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Say hello."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 503,
+    "headers": {
+      "Content-Type": "application/json",
+      "Retry-After": "2"
+    },
+    "body": {
+      "error": {
+        "code": "overloaded",
+        "message": "The service is overloaded."
+      }
+    }
+  },
+  "expect": {
+    "error": {
+      "kind": "retryable",
+      "status": 503,
+      "code": "overloaded",
+      "retry_after_ms": 2000
+    }
+  }
+}

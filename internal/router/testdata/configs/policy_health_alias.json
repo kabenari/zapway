@@ -1,0 +1,37 @@
+{
+  "deny_one_target_skipped": {
+    "config": {"strategy": {"mode": "fallback"}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"}, "deny": ["a/*"],
+    "expect": {"calls": ["b/m2"], "served": "b/m2"}
+  },
+  "deny_all_targets_is_denied": {
+    "config": {"strategy": {"mode": "fallback"}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"}, "deny": ["*"],
+    "expect": {"calls": null, "no_target": "denied"}
+  },
+  "circuit_open_skipped": {
+    "config": {"strategy": {"mode": "fallback"}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"}, "unhealthy": ["a/m1"],
+    "expect": {"calls": ["b/m2"], "served": "b/m2"}
+  },
+  "circuit_all_open_is_no_target": {
+    "config": {"strategy": {"mode": "fallback"}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"}, "unhealthy": ["a/m1", "b/m2"],
+    "expect": {"calls": null, "no_target": "circuit_open"}
+  },
+  "alias_to_config": {
+    "config": {"strategy": {"mode": "fallback"}, "targets": [{"model": "a/m1"}, {"model": "b/m2"}]},
+    "alias": true, "request": {"model": "team-default"},
+    "upstreams": {"a/m1": [{"status": 503}]},
+    "expect": {"calls": ["a/m1", "b/m2"], "served": "b/m2"}
+  },
+  "key_config_applies_to_any_model_name": {
+    "config": {"model": "a/m1"}, "key_config": true, "request": {"model": "whatever-the-caller-typed"},
+    "expect": {"calls": ["a/m1"], "served": "a/m1"}
+  },
+  "key_config_wins_over_alias": {
+    "config": {"model": "a/m1"}, "key_config": true,
+    "alias_config": {"model": "b/m2"}, "models": ["a/m1", "b/m2"], "request": {"model": "team-default"},
+    "expect": {"calls": ["a/m1"], "served": "a/m1"}
+  }
+}

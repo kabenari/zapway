@@ -1,0 +1,30 @@
+id: anthropic
+name: Anthropic
+docs_url: https://docs.anthropic.com/en/api/messages
+default_base_url: https://api.anthropic.com
+base_url_required: false
+capabilities: [chat, stream, tools, vision, reasoning, messages]
+auth_modes:
+  - id: api_key
+    name: API key
+    fields:
+      - name: api_key
+        label: API key
+        type: string
+        required: true
+        secret: true
+        help: Sent as the x-api-key header.
+      - name: anthropic_version
+        label: API version
+        type: string
+        default: "2023-06-01"
+        help: Sent as the anthropic-version header.
+      - name: anthropic_beta
+        label: Beta features
+        type: string
+        help: Optional comma-separated anthropic-beta header value.
+      - name: default_max_tokens
+        label: Default max tokens
+        type: int
+        default: "4096"
+        help: Anthropic requires max_tokens; used when the request sets none.

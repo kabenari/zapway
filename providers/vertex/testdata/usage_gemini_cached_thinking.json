@@ -1,0 +1,86 @@
+{
+  "name": "usage_gemini_cached_thinking",
+  "kind": "usage",
+  "request": {
+    "model": "gemini-test-model",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "candidates": [
+        {
+          "content": {
+            "parts": [
+              {
+                "text": "Hi."
+              }
+            ],
+            "role": "model"
+          },
+          "finishReason": "STOP",
+          "index": 0
+        }
+      ],
+      "modelVersion": "gemini-test-model",
+      "responseId": "resp-synthetic-1",
+      "usageMetadata": {
+        "cachedContentTokenCount": 60,
+        "candidatesTokenCount": 3,
+        "promptTokenCount": 100,
+        "thoughtsTokenCount": 20,
+        "toolUsePromptTokenCount": 5,
+        "totalTokenCount": 128
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/projects/zw-test-project/locations/us-central1/publishers/google/models/gemini-test-model:generateContent",
+    "headers_present": [
+      "Authorization",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "response": {
+      "id": "resp-synthetic-1",
+      "object": "chat.completion",
+      "created": 0,
+      "model": "gemini-test-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Hi."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 105,
+        "completion_tokens": 23,
+        "total_tokens": 128,
+        "cached_tokens": 60,
+        "reasoning_tokens": 20
+      }
+    },
+    "usage": {
+      "prompt_tokens": 105,
+      "completion_tokens": 23,
+      "total_tokens": 128,
+      "cached_tokens": 60,
+      "reasoning_tokens": 20
+    }
+  }
+}

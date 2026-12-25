@@ -1,0 +1,49 @@
+{
+  "name": "stream_midstream_abort",
+  "kind": "stream",
+  "request": {
+    "model": "fake-1",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Tell a long story."
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "text/event-stream"
+    },
+    "body_text": "data: {\"type\":\"start\",\"id\":\"s-3\",\"model\":\"fake-1\"}\n\ndata: {\"type\":\"delta\",\"delta\":{\"role\":\"assistant\",\"text\":\"Once upon\"}}\n\ndata: {\"type\":\"usage\",\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":2,\"total_tokens\":9}}\n\n",
+    "abort_after_body": true
+  },
+  "expect": {
+    "events": [
+      {
+        "type": "start",
+        "id": "s-3",
+        "model": "fake-1"
+      },
+      {
+        "type": "delta",
+        "delta": {
+          "role": "assistant",
+          "text": "Once upon"
+        }
+      },
+      {
+        "type": "usage",
+        "usage": {
+          "prompt_tokens": 7,
+          "completion_tokens": 2,
+          "total_tokens": 9
+        }
+      }
+    ],
+    "error": {
+      "kind": "retryable",
+      "phase": "mid_stream"
+    }
+  }
+}

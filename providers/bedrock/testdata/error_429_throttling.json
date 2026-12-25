@@ -1,0 +1,42 @@
+{
+  "name": "error_429_throttling",
+  "kind": "error",
+  "request": {
+    "model": "anthropic.claude-test-v1:0",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Hello."
+      }
+    ],
+    "max_tokens": 64
+  },
+  "upstream": {
+    "status": 429,
+    "headers": {
+      "Content-Type": "application/json",
+      "Retry-After": "7",
+      "x-amzn-errortype": "ThrottlingException"
+    },
+    "body": {
+      "message": "Too many requests, please wait before trying again."
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/model/anthropic.claude-test-v1:0/converse",
+    "headers_present": [
+      "Authorization",
+      "X-Amz-Date",
+      "Content-Type"
+    ]
+  },
+  "expect": {
+    "error": {
+      "kind": "quota",
+      "status": 429,
+      "code": "ThrottlingException",
+      "retry_after_ms": 7000
+    }
+  }
+}

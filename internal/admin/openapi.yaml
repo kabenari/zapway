@@ -1,0 +1,2097 @@
+openapi: 3.1.0
+info:
+  title: zapway admin API
+  version: 0.1.0
+  description: |
+    Admin-plane REST API of the zapway AI gateway. Served on the admin
+    listener under /api/v1. JSON uses snake_case; timestamps are RFC 3339 UTC.
+
+    Authentication is a session: log in with POST /auth/login, then send the
+    returned token as `Authorization: Bearer zws_...`, or rely on the
+    `zw_session` cookie in a browser. A data-plane virtual key (`gw-...`) is
+    never accepted here.
+
+    Every response carries `Cache-Control: no-store` and `x-gw-trace-id`.
+    Every user has one of three fixed roles: admin, member or viewer. Each
+    operation lists the roles that may call it in `x-roles`; another role gets
+    403. A member also sees only their own keys and teams (anything else is
+    404) and may run the playground with their own keys only. The user and role
+    come from the session, never from a request header.
+
+    A known path with the wrong method answers 405 with an `Allow` header, and
+    an unknown path under /api/ answers 404, both as the JSON Error below.
+
+    Writes reach the data plane after the next config snapshot publish
+    (typically milliseconds): a key created here may need a moment before the
+    data plane accepts it.
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+  - cookieAuth: []
+tags:
+  - name: auth
+  - name: users
+  - name: teams
+  - name: providers
+  - name: credentials
+  - name: models
+  - name: keys
+  - name: configs
+  - name: aliases
+  - name: analytics
+  - name: logs
+paths:
+  /openapi.yaml:
+    get:
+      operationId: getOpenAPI
+      summary: This document
+      security: []
+      responses:
+        "200":
+          description: The OpenAPI document.
+          content:
+            application/yaml:
+              schema: {type: string}
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Log in with a local email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/LoginRequest"}
+      responses:
+        "200":
+          description: Logged in. Also sets the zw_session cookie.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LoginResponse"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "429":
+          description: Too many failed logins.
+          headers:
+            Retry-After:
+              schema: {type: integer}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /auth/logout:
+    post:
+      operationId: logout
+      x-roles: [admin, member, viewer]
+      tags: [auth]
+      summary: Revoke the current session
+      responses:
+        "204": {description: Logged out.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /auth/me:
+    get:
+      operationId: getMe
+      x-roles: [admin, member, viewer]
+      tags: [auth]
+      summary: The logged-in user
+      responses:
+        "200":
+          description: The user.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/User"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /provider-types:
+    get:
+      operationId: listProviderTypes
+      x-roles: [admin, viewer]
+      tags: [providers]
+      summary: Registered provider types and their setup manifests
+      responses:
+        "200":
+          description: The manifests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: "#/components/schemas/ProviderManifest"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /providers:
+    get:
+      operationId: listProviders
+      x-roles: [admin, viewer]
+      tags: [providers]
+      summary: List providers
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: A page of providers.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProviderList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createProvider
+      x-roles: [admin]
+      tags: [providers]
+      summary: Create a provider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProviderCreate"}
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Provider"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /providers/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getProvider
+      x-roles: [admin, viewer]
+      tags: [providers]
+      summary: Get a provider
+      responses:
+        "200":
+          description: The provider.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Provider"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    patch:
+      operationId: updateProvider
+      x-roles: [admin]
+      tags: [providers]
+      summary: Update a provider (slug and type are immutable)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProviderPatch"}
+      responses:
+        "200":
+          description: The updated provider.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Provider"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteProvider
+      x-roles: [admin]
+      tags: [providers]
+      summary: Delete a provider, with its credentials and models
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /providers/{id}/credentials:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: listCredentials
+      x-roles: [admin]
+      tags: [credentials]
+      summary: List a provider's credentials (no secret material)
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: A page of credentials.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CredentialList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createCredential
+      x-roles: [admin]
+      tags: [credentials]
+      summary: Store an encrypted credential
+      description: Needs GW_MASTER_KEY; without it the answer is 409 master_key_not_configured.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CredentialCreate"}
+      responses:
+        "201":
+          description: Created. The secret is never returned.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Credential"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /providers/{id}/credentials/{cred_id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - name: cred_id
+        in: path
+        required: true
+        schema: {type: string}
+    patch:
+      operationId: updateCredential
+      x-roles: [admin]
+      tags: [credentials]
+      summary: Update a credential, optionally rotating its secret
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CredentialPatch"}
+      responses:
+        "200":
+          description: The updated credential.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Credential"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteCredential
+      x-roles: [admin]
+      tags: [credentials]
+      summary: Delete a credential
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /models:
+    get:
+      operationId: listModels
+      x-roles: [admin, member, viewer]
+      tags: [models]
+      summary: List models
+      parameters:
+        - name: provider_id
+          in: query
+          schema: {type: string}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: A page of models.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createModel
+      x-roles: [admin]
+      tags: [models]
+      summary: Create a model
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ModelCreate"}
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Model"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /models/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getModel
+      x-roles: [admin, member, viewer]
+      tags: [models]
+      summary: Get a model
+      responses:
+        "200":
+          description: The model.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Model"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    patch:
+      operationId: updateModel
+      x-roles: [admin]
+      tags: [models]
+      summary: Update a model (provider_id is immutable)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ModelPatch"}
+      responses:
+        "200":
+          description: The updated model.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Model"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteModel
+      x-roles: [admin]
+      tags: [models]
+      summary: Delete a model
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys:
+    get:
+      operationId: listKeys
+      x-roles: [admin, member, viewer]
+      tags: [keys]
+      summary: List virtual keys
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: A page of keys.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createKey
+      x-roles: [admin]
+      tags: [keys]
+      summary: Create a virtual key
+      description: The response is the only place the plaintext key is ever returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/KeyCreate"}
+      responses:
+        "201":
+          description: Created, with the plaintext key.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyCreated"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getKey
+      x-roles: [admin, member, viewer]
+      tags: [keys]
+      summary: Get a virtual key
+      responses:
+        "200":
+          description: The key (never its plaintext).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Key"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    patch:
+      operationId: updateKey
+      x-roles: [admin]
+      tags: [keys]
+      summary: Update a virtual key (hash and prefix are immutable)
+      description: |
+        Send `null` for team_id, user_id, config_id or expires_at to clear it;
+        omit a field to leave it unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/KeyPatch"}
+      responses:
+        "200":
+          description: The updated key.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Key"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteKey
+      x-roles: [admin]
+      tags: [keys]
+      summary: Delete a virtual key
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /analytics/usage:
+    get:
+      operationId: getUsageAnalytics
+      x-roles: [admin, viewer]
+      tags: [analytics]
+      summary: Usage totals, groups and series from the rollups
+      parameters:
+        - {name: from, in: query, description: Start, default 7 days before to. Truncated to the minute., schema: {type: string, format: date-time}}
+        - {name: to, in: query, description: End (exclusive), default now. The range is at most 400 days., schema: {type: string, format: date-time}}
+        - {name: group_by, in: query, description: "Comma list of user, key, team, model, provider, status, tag.", schema: {type: string}}
+        - {name: tag_key, in: query, description: Required when grouping by tag., schema: {type: string}}
+        - name: filter
+          in: query
+          description: "dimension:value, repeatable; tag:key=value for a tag (at most one). Model values are provider/model."
+          schema: {type: array, items: {type: string}}
+        - {name: interval, in: query, description: Adds a zero-filled series. hour allows at most 31 days., schema: {type: string, enum: [hour, day]}}
+        - {name: limit, in: query, description: Most groups to return, schema: {type: integer, minimum: 1, maximum: 1000, default: 100}}
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UsageReport"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /analytics/usage.csv:
+    get:
+      operationId: exportUsageCSV
+      x-roles: [admin, viewer]
+      tags: [analytics]
+      summary: The same groups as CSV, never truncated
+      parameters:
+        - {name: from, in: query, description: Start, default 7 days before to. Truncated to the minute., schema: {type: string, format: date-time}}
+        - {name: to, in: query, description: End (exclusive), default now. The range is at most 400 days., schema: {type: string, format: date-time}}
+        - {name: group_by, in: query, description: "Comma list of user, key, team, model, provider, status, tag.", schema: {type: string}}
+        - {name: tag_key, in: query, description: Required when grouping by tag., schema: {type: string}}
+        - name: filter
+          in: query
+          description: "dimension:value, repeatable; tag:key=value for a tag (at most one). Model values are provider/model."
+          schema: {type: array, items: {type: string}}
+      responses:
+        "200":
+          description: One row per group, or one totals row without group_by.
+          content:
+            text/csv:
+              schema: {type: string}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /analytics/budgets:
+    get:
+      operationId: listBudgetStatus
+      x-roles: [admin, viewer]
+      tags: [analytics]
+      summary: Budgets and how much of each is spent
+      responses:
+        "200":
+          description: The budgets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: "#/components/schemas/BudgetStatus"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /providers/{id}/test:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      operationId: testConnection
+      x-roles: [admin]
+      tags: [providers]
+      summary: Test the stored credentials (optionally with a small chat call)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ConnectionTest"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ConnectionTestResult"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /providers/{id}/upstream-models:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: listUpstreamModels
+      x-roles: [admin]
+      tags: [providers]
+      summary: Models the upstream provider reports
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UpstreamModels"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /providers/{id}/models/import:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      operationId: importModels
+      x-roles: [admin]
+      tags: [models]
+      summary: Create many models, skipping names that exist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ModelImport"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelImportResult"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /org/policy:
+    get:
+      operationId: getOrgPolicy
+      x-roles: [admin, viewer]
+      tags: [teams]
+      summary: Organisation-scope policy ({} when none)
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyPolicy"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putOrgPolicy
+      x-roles: [admin]
+      tags: [teams]
+      summary: Replace the organisation-scope policy ({} removes it)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/KeyPolicy"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyPolicy"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /teams/{id}/policy:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getTeamPolicy
+      x-roles: [admin, member, viewer]
+      tags: [teams]
+      summary: Team-scope policy ({} when none)
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyPolicy"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putTeamPolicy
+      x-roles: [admin]
+      tags: [teams]
+      summary: Replace the team-scope policy ({} removes it)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/KeyPolicy"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyPolicy"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /logs:
+    get:
+      operationId: listLogs
+      x-roles: [admin]
+      tags: [logs]
+      summary: Traced requests, newest first, without bodies
+      parameters:
+        - {name: trace_id, in: query, schema: {type: string}, description: "Exact trace id."}
+        - {name: key_id, in: query, schema: {type: string}, description: "Exact key id."}
+        - {name: model, in: query, schema: {type: string}, description: "Exact model name."}
+        - {name: outcome, in: query, schema: {type: string}, description: "ok, error, stream_error or client_closed."}
+        - {name: from, in: query, schema: {type: string, format: date-time}, description: "Inclusive."}
+        - {name: to, in: query, schema: {type: string, format: date-time}, description: "Exclusive."}
+        - {name: after, in: query, schema: {type: string}, description: "next_after of the previous page."}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200}, description: "Default 50."}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LogList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /logs/{trace_id}:
+    parameters:
+      - {name: trace_id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: getLog
+      x-roles: [admin]
+      tags: [logs]
+      summary: One traced request with its bodies
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LogDetail"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/policy:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getKeyPolicy
+      x-roles: [admin, member, viewer]
+      tags: [keys]
+      summary: Key-scope policy ({} when none)
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyPolicy"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putKeyPolicy
+      x-roles: [admin]
+      tags: [keys]
+      summary: Replace the key-scope policy ({} removes it)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/KeyPolicy"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyPolicy"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/budgets:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: listKeyBudgets
+      x-roles: [admin, member, viewer]
+      tags: [keys]
+      summary: Key-scope budgets
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BudgetList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/budgets/{period}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - name: period
+        in: path
+        required: true
+        schema: {type: string, enum: [daily, weekly, monthly, total]}
+    put:
+      operationId: putKeyBudget
+      x-roles: [admin]
+      tags: [keys]
+      summary: Set a budget limit (recorded spend is kept)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/BudgetPut"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Budget"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteKeyBudget
+      x-roles: [admin]
+      tags: [keys]
+      summary: Remove a budget
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /configs:
+    get:
+      operationId: listConfigs
+      x-roles: [admin, viewer]
+      tags: [configs]
+      summary: List routing configs
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ConfigList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createConfig
+      x-roles: [admin]
+      tags: [configs]
+      summary: Create a routing config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ConfigCreate"}
+      responses:
+        "201":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Config"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /configs/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getConfig
+      x-roles: [admin, viewer]
+      tags: [configs]
+      summary: Get a routing config
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Config"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    patch:
+      operationId: updateConfig
+      x-roles: [admin]
+      tags: [configs]
+      summary: Update a routing config (bumps version)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ConfigPatch"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Config"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteConfig
+      x-roles: [admin]
+      tags: [configs]
+      summary: Delete a config no key or alias uses
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /aliases:
+    get:
+      operationId: listAliases
+      x-roles: [admin, member, viewer]
+      tags: [aliases]
+      summary: List model aliases
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AliasList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createAlias
+      x-roles: [admin]
+      tags: [aliases]
+      summary: Create a model alias
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AliasCreate"}
+      responses:
+        "201":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Alias"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /aliases/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    patch:
+      operationId: updateAlias
+      x-roles: [admin]
+      tags: [aliases]
+      summary: Update a model alias
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AliasPatch"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Alias"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteAlias
+      x-roles: [admin]
+      tags: [aliases]
+      summary: Delete a model alias
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /playground/info:
+    get:
+      operationId: getPlaygroundInfo
+      x-roles: [admin, member, viewer]
+      tags: [playground]
+      summary: What the playground needs to build code snippets
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PlaygroundInfo"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /playground/run:
+    post:
+      operationId: runPlayground
+      x-roles: [admin, member]
+      tags: [playground]
+      summary: Run one chat request as a virtual key or a routing config
+      description: >-
+        Streams OpenAI chat completion chunks as server-sent events, then one
+        "gw.trace" event holding a PlaygroundTrace. A rejection before the first
+        byte (policy, quota, routing, upstream) keeps the data plane's status
+        and error body. Set exactly one of key_id and config_id. The run is
+        charged and rate limited like a real call, and tagged
+        gw.source=playground in usage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PlaygroundRun"}
+      responses:
+        "200":
+          description: The stream.
+          content:
+            text/event-stream:
+              schema: {type: string}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /users:
+    get:
+      operationId: listUsers
+      x-roles: [admin, viewer]
+      tags: [users]
+      summary: List users
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UserAccountList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createUser
+      x-roles: [admin]
+      tags: [users]
+      summary: Create a local user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UserCreate"}
+      responses:
+        "201":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UserAccount"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /users/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getUser
+      x-roles: [admin, viewer]
+      tags: [users]
+      summary: Get a user
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UserAccount"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    patch:
+      operationId: updateUser
+      x-roles: [admin]
+      tags: [users]
+      summary: Update a user
+      description: Disabling a user or setting a password ends their sessions. The last enabled administrator cannot be demoted or disabled (409 last_admin).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UserPatch"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UserAccount"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteUser
+      x-roles: [admin]
+      tags: [users]
+      summary: Delete a user
+      description: 409 while the user still owns keys, or for the last enabled administrator.
+      responses:
+        "204": {description: Done.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /teams:
+    get:
+      operationId: listTeams
+      x-roles: [admin, member, viewer]
+      tags: [teams]
+      summary: List teams (a member sees their own)
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TeamList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createTeam
+      x-roles: [admin]
+      tags: [teams]
+      summary: Create a team
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/TeamCreate"}
+      responses:
+        "201":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Team"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /teams/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getTeam
+      x-roles: [admin, member, viewer]
+      tags: [teams]
+      summary: Get a team
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Team"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    patch:
+      operationId: updateTeam
+      x-roles: [admin]
+      tags: [teams]
+      summary: Update a team
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/TeamPatch"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Team"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteTeam
+      x-roles: [admin]
+      tags: [teams]
+      summary: Delete a team
+      description: 409 while the team still owns keys.
+      responses:
+        "204": {description: Done.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /teams/{id}/members:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: listTeamMembers
+      x-roles: [admin, member, viewer]
+      tags: [teams]
+      summary: List team members
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TeamMemberList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: addTeamMember
+      x-roles: [admin]
+      tags: [teams]
+      summary: Add a user to a team
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/TeamMemberAdd"}
+      responses:
+        "201":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TeamMember"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /teams/{id}/members/{user_id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - {name: user_id, in: path, required: true, schema: {type: string}}
+    delete:
+      operationId: removeTeamMember
+      x-roles: [admin]
+      tags: [teams]
+      summary: Remove a user from a team
+      responses:
+        "204": {description: Done.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: A session token (zws_...) from POST /auth/login.
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: zw_session
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {type: string}
+    Limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 1000, default: 100}
+    After:
+      name: after
+      in: query
+      description: The id of the last item of the previous page.
+      schema: {type: string}
+  responses:
+    Error:
+      description: An error.
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
+  schemas:
+    UserAccount:
+      type: object
+      required: [id, org_id, email, name, role, disabled, created_at, updated_at, last_login_at]
+      properties:
+        id: {type: string}
+        org_id: {type: string}
+        email: {type: string}
+        name: {type: string}
+        role: {type: string, enum: [admin, member, viewer]}
+        disabled: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        last_login_at: {type: [string, "null"], format: date-time}
+    UserAccountList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/UserAccount"}
+        next_after: {type: [string, "null"]}
+    UserCreate:
+      type: object
+      additionalProperties: false
+      required: [email, name, role, password]
+      properties:
+        email: {type: string, maxLength: 320}
+        name: {type: string, maxLength: 120}
+        role: {type: string, enum: [admin, member, viewer]}
+        password: {type: string, minLength: 12, maxLength: 256, writeOnly: true}
+    UserPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, maxLength: 120}
+        role: {type: string, enum: [admin, member, viewer]}
+        disabled: {type: boolean}
+        password: {type: string, minLength: 12, maxLength: 256, writeOnly: true}
+    Team:
+      type: object
+      required: [id, slug, name, created_at, updated_at]
+      properties:
+        id: {type: string}
+        slug: {type: string}
+        name: {type: string}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    TeamList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/Team"}
+        next_after: {type: [string, "null"]}
+    TeamCreate:
+      type: object
+      additionalProperties: false
+      required: [slug]
+      properties:
+        slug: {type: string}
+        name: {type: string, maxLength: 120}
+    TeamPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        slug: {type: string}
+        name: {type: string, maxLength: 120}
+    TeamMember:
+      type: object
+      required: [user_id, email, name, created_at]
+      properties:
+        user_id: {type: string}
+        email: {type: string}
+        name: {type: string}
+        created_at: {type: string, format: date-time}
+    TeamMemberList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/TeamMember"}
+        next_after: {type: [string, "null"]}
+    TeamMemberAdd:
+      type: object
+      additionalProperties: false
+      required: [user_id]
+      properties:
+        user_id: {type: string}
+    PlaygroundInfo:
+      type: object
+      required: [data_plane_url]
+      properties:
+        data_plane_url: {type: string, description: "Empty when GW_PUBLIC_URL is not set."}
+    PlaygroundRun:
+      type: object
+      additionalProperties: false
+      required: [request]
+      properties:
+        key_id: {type: string, description: "Exclusive with config_id."}
+        config_id: {type: string, description: "Exclusive with key_id."}
+        metadata:
+          type: object
+          additionalProperties: {type: string}
+        request: {$ref: "#/components/schemas/PlaygroundChat"}
+    PlaygroundChat:
+      type: object
+      additionalProperties: false
+      required: [model, messages]
+      properties:
+        model: {type: string}
+        messages:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, content]
+            properties:
+              role: {type: string, enum: [system, developer, user, assistant]}
+              content: {type: string}
+        temperature: {type: number}
+        top_p: {type: number}
+        max_tokens: {type: integer}
+        max_completion_tokens: {type: integer}
+        stop:
+          type: array
+          items: {type: string}
+    PlaygroundTrace:
+      type: object
+      required: [trace_id, provider, model, outcome, error_kind, status, ttfb_ms, latency_ms, usage, usage_source, cost_usd, priced, attempts, fallbacks]
+      properties:
+        trace_id: {type: string}
+        provider: {type: string}
+        model: {type: string}
+        outcome: {type: string, enum: [ok, error, stream_error, client_closed]}
+        error_kind: {type: string}
+        status: {type: integer}
+        ttfb_ms: {type: integer}
+        latency_ms: {type: integer}
+        usage:
+          type: object
+          required: [prompt_tokens, completion_tokens]
+          properties:
+            prompt_tokens: {type: integer}
+            completion_tokens: {type: integer}
+        usage_source: {type: string, enum: [provider, estimated, none]}
+        cost_usd: {type: string, description: "Empty when priced is false."}
+        priced: {type: boolean}
+        attempts: {type: integer}
+        fallbacks: {type: integer}
+    UsageStats:
+      type: object
+      required: [requests, errors, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_avg_ms, latency_p95_ms]
+      properties:
+        requests: {type: integer}
+        errors: {type: integer, description: Requests with status 400 or higher.}
+        input_tokens: {type: integer}
+        output_tokens: {type: integer}
+        cached_tokens: {type: integer}
+        cost_nanousd: {type: integer, format: int64, description: Cost in billionths of a USD.}
+        latency_avg_ms: {type: [integer, "null"]}
+        latency_p95_ms: {type: [integer, "null"], description: Estimated from a histogram; 30000 means 30 s or more.}
+    UsageDimension:
+      type: object
+      required: [name, value, label]
+      properties:
+        name: {type: string, description: "The dimension, or tag:<key>."}
+        value: {type: string, description: The raw value, usable in a filter. Empty when the requests have none.}
+        label: {type: string, description: Display name.}
+    UsageReport:
+      type: object
+      required: [from, to, totals, groups, truncated, series, tag_keys]
+      properties:
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        totals: {$ref: "#/components/schemas/UsageStats"}
+        groups:
+          type: array
+          description: Sorted by cost, then requests.
+          items:
+            type: object
+            required: [dimensions, stats]
+            properties:
+              dimensions:
+                type: array
+                items: {$ref: "#/components/schemas/UsageDimension"}
+              stats: {$ref: "#/components/schemas/UsageStats"}
+        truncated: {type: boolean}
+        series:
+          type: array
+          items:
+            type: object
+            required: [time, stats]
+            properties:
+              time: {type: string, format: date-time}
+              stats: {$ref: "#/components/schemas/UsageStats"}
+        tag_keys:
+          type: array
+          items: {type: string}
+    BudgetStatus:
+      type: object
+      required: [scope_type, scope_id, label, period, limit_nanousd, spent_nanousd, reset_at]
+      properties:
+        scope_type: {type: string, enum: [org, team, key]}
+        scope_id: {type: string}
+        label: {type: string}
+        period: {type: string, enum: [daily, weekly, monthly, total]}
+        limit_nanousd: {type: integer, format: int64}
+        spent_nanousd: {type: integer, format: int64}
+        reset_at: {type: [string, "null"], format: date-time}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - invalid_request
+                - unknown_provider_type
+                - invalid_provider_config
+                - invalid_reference
+                - unauthorized
+                - invalid_credentials
+                - forbidden
+                - not_found
+                - method_not_allowed
+                - conflict
+                - in_use
+                - master_key_not_configured
+                - payload_too_large
+                - unsupported_media_type
+                - rate_limited
+                - provider_request_failed
+                - internal_error
+            message: {type: string}
+    LoginRequest:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email: {type: string}
+        password: {type: string, format: password}
+    LoginResponse:
+      type: object
+      required: [token, expires_at, user]
+      properties:
+        token: {type: string}
+        expires_at: {type: string, format: date-time}
+        user: {$ref: "#/components/schemas/User"}
+    User:
+      type: object
+      required: [id, org_id, email, name, role]
+      properties:
+        id: {type: string}
+        org_id: {type: string}
+        email: {type: string}
+        name: {type: string}
+        role: {type: string, enum: [admin, member, viewer]}
+    ProviderManifest:
+      type: object
+      required: [id, name, base_url_required, capabilities, auth_modes]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        docs_url: {type: string}
+        default_base_url: {type: string}
+        base_url_required: {type: boolean}
+        capabilities:
+          type: array
+          items: {type: string}
+        auth_modes:
+          type: array
+          items:
+            type: object
+            required: [id, name, fields]
+            properties:
+              id: {type: string}
+              name: {type: string}
+              fields:
+                type: array
+                items:
+                  type: object
+                  required: [name, label, type, required, secret]
+                  properties:
+                    name: {type: string}
+                    label: {type: string}
+                    type: {type: string}
+                    required: {type: boolean}
+                    secret: {type: boolean}
+                    default: {type: string}
+                    help: {type: string}
+                    options:
+                      type: array
+                      items: {type: string}
+    Provider:
+      type: object
+      required: [id, slug, type, name, base_url, settings, enabled, created_at, updated_at]
+      properties:
+        id: {type: string}
+        slug: {type: string}
+        type: {type: string}
+        name: {type: string}
+        base_url: {type: string}
+        settings:
+          type: object
+          additionalProperties: true
+          description: Non-secret manifest fields, plus the reserved key auth_mode.
+        enabled: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ProviderCreate:
+      type: object
+      required: [slug, type]
+      additionalProperties: false
+      properties:
+        slug:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9._-]{0,62}$"
+          description: Never contains "/", because model slugs split on the first "/".
+        type: {type: string}
+        name: {type: string, maxLength: 120}
+        base_url: {type: string}
+        settings: {type: object, additionalProperties: true}
+        enabled: {type: boolean, default: true}
+    ProviderPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, maxLength: 120}
+        base_url: {type: string}
+        settings: {type: object, additionalProperties: true}
+        enabled: {type: boolean}
+    ProviderList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/Provider"}
+        next_after: {type: [string, "null"]}
+    Credential:
+      type: object
+      required: [id, provider_id, label, weight, enabled, key_version, created_at, updated_at]
+      properties:
+        id: {type: string}
+        provider_id: {type: string}
+        label: {type: string}
+        weight: {type: integer}
+        enabled: {type: boolean}
+        key_version: {type: integer}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    CredentialCreate:
+      type: object
+      required: [secret]
+      additionalProperties: false
+      properties:
+        label: {type: string, maxLength: 120}
+        secret: {type: string, format: password, maxLength: 65536}
+        weight: {type: integer, minimum: 1, maximum: 1000, default: 1}
+        enabled: {type: boolean, default: true}
+    CredentialPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        label: {type: string, maxLength: 120}
+        secret: {type: string, format: password, maxLength: 65536}
+        weight: {type: integer, minimum: 1, maximum: 1000}
+        enabled: {type: boolean}
+    CredentialList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/Credential"}
+        next_after: {type: [string, "null"]}
+    PricingOverride:
+      type: object
+      additionalProperties: false
+      description: >-
+        Per-model prices in USD per 1M tokens. Each field set here replaces the
+        shipped catalogue's and the operator override file's price for that
+        field; {} means no override.
+      properties:
+        input_per_mtok: {type: number, minimum: 0, maximum: 1000000}
+        output_per_mtok: {type: number, minimum: 0, maximum: 1000000}
+        cached_input_per_mtok: {type: number, minimum: 0, maximum: 1000000}
+    Model:
+      type: object
+      required: [id, provider_id, name, slug, upstream_id, pricing_override, capabilities, enabled, created_at, updated_at]
+      properties:
+        id: {type: string}
+        provider_id: {type: string}
+        name: {type: string}
+        slug: {type: string, description: "<provider slug>/<name>"}
+        upstream_id: {type: string}
+        pricing_override: {$ref: "#/components/schemas/PricingOverride"}
+        capabilities:
+          type: array
+          items: {type: string}
+        enabled: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ModelCreate:
+      type: object
+      required: [provider_id, name]
+      additionalProperties: false
+      properties:
+        provider_id: {type: string}
+        name: {type: string, minLength: 1, maxLength: 200, description: May contain "/"; no whitespace.}
+        upstream_id: {type: string, description: Defaults to name.}
+        pricing_override: {$ref: "#/components/schemas/PricingOverride"}
+        capabilities:
+          type: array
+          maxItems: 32
+          items: {type: string}
+        enabled: {type: boolean, default: true}
+    ModelPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        upstream_id: {type: string}
+        pricing_override: {$ref: "#/components/schemas/PricingOverride"}
+        capabilities:
+          type: array
+          maxItems: 32
+          items: {type: string}
+        enabled: {type: boolean}
+    ModelList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/Model"}
+        next_after: {type: [string, "null"]}
+    Key:
+      type: object
+      required: [id, name, prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        prefix: {type: string, description: Display prefix of the key, safe to show.}
+        user_id: {type: [string, "null"]}
+        team_id: {type: [string, "null"]}
+        config_id: {type: [string, "null"]}
+        metadata:
+          type: object
+          additionalProperties: {type: string}
+        disabled: {type: boolean}
+        expires_at: {type: [string, "null"], format: date-time}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    KeyCreated:
+      allOf:
+        - $ref: "#/components/schemas/Key"
+        - type: object
+          required: [key]
+          properties:
+            key: {type: string, description: The plaintext virtual key (gw-...). Shown once.}
+    KeyCreate:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        team_id: {type: string}
+        user_id: {type: string, description: Defaults to the creating admin when neither team_id nor user_id is given.}
+        config_id: {type: string}
+        metadata:
+          type: object
+          maxProperties: 16
+          additionalProperties: {type: string, maxLength: 256}
+        expires_at: {type: string, format: date-time, description: Must be in the future.}
+    KeyPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        team_id: {type: [string, "null"]}
+        user_id: {type: [string, "null"]}
+        config_id: {type: [string, "null"]}
+        metadata:
+          type: object
+          maxProperties: 16
+          additionalProperties: {type: string, maxLength: 256}
+        disabled: {type: boolean}
+        expires_at: {type: [string, "null"], format: date-time}
+    KeyList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/Key"}
+        next_after: {type: [string, "null"]}
+    ConnectionTest:
+      type: object
+      additionalProperties: false
+      properties:
+        model_id: {type: string, description: Test with a small chat call to this model.}
+    ConnectionTestResult:
+      type: object
+      required: [status, method, identity, details, message, latency_ms]
+      properties:
+        status: {type: string, enum: [ok, failed, unsupported]}
+        method: {type: string, description: "identity, list_models, chat or empty"}
+        identity: {type: string}
+        details:
+          type: object
+          additionalProperties: {type: string}
+        message: {type: string}
+        latency_ms: {type: integer}
+    UpstreamModels:
+      type: object
+      required: [supported, data]
+      properties:
+        supported: {type: boolean}
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, display_name, context_window, max_output_tokens, capabilities, imported]
+            properties:
+              id: {type: string}
+              display_name: {type: string}
+              context_window: {type: integer}
+              max_output_tokens: {type: integer}
+              capabilities:
+                type: array
+                items: {type: string}
+              imported: {type: boolean}
+    ModelImport:
+      type: object
+      required: [models]
+      additionalProperties: false
+      properties:
+        models:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            required: [upstream_id]
+            additionalProperties: false
+            properties:
+              upstream_id: {type: string}
+              name: {type: string, description: Defaults to upstream_id.}
+              capabilities:
+                type: array
+                items: {type: string}
+    ModelImportResult:
+      type: object
+      required: [created, skipped]
+      properties:
+        created:
+          type: array
+          items: {$ref: "#/components/schemas/Model"}
+        skipped:
+          type: array
+          items: {type: string}
+    LogEntry:
+      type: object
+      required: [trace_id, time, surface, key_id, user_id, team_id, provider, model, stream, status, outcome, error_kind, input_tokens, output_tokens, cost_usd, latency_ms, ttfb_ms, attempts, fallbacks, tags]
+      properties:
+        trace_id: {type: string}
+        time: {type: string, format: date-time}
+        surface: {type: string}
+        key_id: {type: string}
+        user_id: {type: string}
+        team_id: {type: string}
+        provider: {type: string}
+        model: {type: string}
+        stream: {type: boolean}
+        status: {type: integer}
+        outcome: {type: string}
+        error_kind: {type: string}
+        input_tokens: {type: integer}
+        output_tokens: {type: integer}
+        cost_usd: {type: [number, "null"]}
+        latency_ms: {type: integer}
+        ttfb_ms: {type: integer}
+        attempts: {type: integer}
+        fallbacks: {type: integer}
+        tags: {type: object, additionalProperties: {type: string}}
+    LogDetail:
+      type: object
+      required: [trace_id, time, surface, key_id, user_id, team_id, provider, model, stream, status, outcome, error_kind, input_tokens, output_tokens, cost_usd, latency_ms, ttfb_ms, attempts, fallbacks, tags, request, response]
+      properties:
+        trace_id: {type: string}
+        time: {type: string, format: date-time}
+        surface: {type: string}
+        key_id: {type: string}
+        user_id: {type: string}
+        team_id: {type: string}
+        provider: {type: string}
+        model: {type: string}
+        stream: {type: boolean}
+        status: {type: integer}
+        outcome: {type: string}
+        error_kind: {type: string}
+        input_tokens: {type: integer}
+        output_tokens: {type: integer}
+        cost_usd: {type: [number, "null"]}
+        latency_ms: {type: integer}
+        ttfb_ms: {type: integer}
+        attempts: {type: integer}
+        fallbacks: {type: integer}
+        tags: {type: object, additionalProperties: {type: string}}
+        request: {type: string}
+        response: {type: string}
+    LogList:
+      type: object
+      required: [data, next_after, sink_configured]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/LogEntry"}}
+        next_after: {type: [string, "null"]}
+        sink_configured: {type: boolean}
+    KeyPolicy:
+      type: object
+      additionalProperties: false
+      properties:
+        allow:
+          type: [array, "null"]
+          items: {type: string}
+        deny:
+          type: [array, "null"]
+          items: {type: string}
+        required_metadata:
+          type: [array, "null"]
+          items: {type: string}
+        rate_limits:
+          type: [object, "null"]
+          properties:
+            rpm: {type: [integer, "null"]}
+            tpm: {type: [integer, "null"]}
+        budget_enforcement: {type: [string, "null"]}
+        default_output_reservation: {type: [integer, "null"]}
+        tracing:
+          type: [boolean, "null"]
+          description: Log request and response bodies. The most specific scope that says wins.
+        zero_retention:
+          type: [boolean, "null"]
+          description: Keep no content. Any scope that says true wins and forces tracing off.
+    Budget:
+      type: object
+      required: [period, limit_usd, spent_usd, reset_at]
+      properties:
+        period: {type: string, enum: [daily, weekly, monthly, total]}
+        limit_usd: {type: number}
+        spent_usd: {type: number, description: Last persisted spend.}
+        reset_at: {type: [string, "null"], format: date-time}
+    BudgetPut:
+      type: object
+      required: [limit_usd]
+      additionalProperties: false
+      properties:
+        limit_usd: {type: number, minimum: 0, maximum: 1000000000}
+    BudgetList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/Budget"}
+    Config:
+      type: object
+      required: [id, name, body, version, created_at, updated_at]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        body: {type: object, additionalProperties: true}
+        version: {type: integer}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ConfigCreate:
+      type: object
+      required: [name, body]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        body: {type: object, additionalProperties: true}
+    ConfigPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        body: {type: object, additionalProperties: true}
+    ConfigList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/Config"}
+        next_after: {type: [string, "null"]}
+    Alias:
+      type: object
+      required: [id, name, config_id, created_at, updated_at]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        config_id: {type: string}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    AliasCreate:
+      type: object
+      required: [name, config_id]
+      additionalProperties: false
+      properties:
+        name: {type: string, pattern: "^[a-z0-9][a-z0-9._-]{0,62}$"}
+        config_id: {type: string}
+    AliasPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string}
+        config_id: {type: string}
+    AliasList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/Alias"}
+        next_after: {type: [string, "null"]}
