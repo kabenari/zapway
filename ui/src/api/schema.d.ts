@@ -443,6 +443,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply a YAML or JSON bundle of configuration
+         * @description Creates or updates what differs, in one transaction, under the rules of the normal routes. It never deletes. Omitted fields are left as they are.
+         */
+        post: operations["apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shared-budgets": {
         parameters: {
             query?: never;
@@ -1089,6 +1109,26 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description org: policy, budgets. teams: slug, name, policy, budgets. providers: slug, type, name, base_url, settings, enabled, credentials (label, secret, weight, enabled), models (name, upstream_id, pricing_override, capabilities, enabled). configs: name, body. model_deployments: name, deployments. aliases: name, config. service_accounts: team, name, disabled, policy, budgets. shared_budgets: name, provider, budgets (period, limit_usd). */
+        ApplyBundle: {
+            org?: Record<string, never>;
+            teams?: Record<string, never>[];
+            providers?: Record<string, never>[];
+            configs?: Record<string, never>[];
+            model_deployments?: Record<string, never>[];
+            aliases?: Record<string, never>[];
+            service_accounts?: Record<string, never>[];
+            shared_budgets?: Record<string, never>[];
+        };
+        ApplyResult: {
+            dry_run: boolean;
+            changes: {
+                kind: string;
+                name: string;
+                /** @enum {string} */
+                action: "create" | "update";
+            }[];
+        };
         UserAccount: {
             id: string;
             org_id: string;
@@ -2898,6 +2938,41 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    apply: {
+        parameters: {
+            query?: {
+                /** @description Report what would change and write nothing. */
+                dry_run?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/yaml": components["schemas"]["ApplyBundle"];
+                "application/json": components["schemas"]["ApplyBundle"];
+            };
+        };
+        responses: {
+            /** @description The changes made, empty when nothing differed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplyResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            415: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

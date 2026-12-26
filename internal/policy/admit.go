@@ -427,9 +427,15 @@ func (a *Admitter) reserve(t *Ticket, req AdmitRequest, eff *Effective, now time
 	}
 	dropped = spentProviders(es, req, cost, out, strict)
 	t.spent = dropped
+	for _, h := range es {
+		if slices.Contains(dropped, h.provider) {
+			h.e.refused = true
+		}
+	}
 	es = slices.DeleteFunc(es, func(h heldBudget) bool { return slices.Contains(dropped, h.provider) })
 
 	refuse := func(bad heldBudget) *QuotaError {
+		bad.e.refused = true
 		return &QuotaError{Kind: QuotaBudget, Scope: bad.e.scope, Period: bad.e.period}
 	}
 	// firstShort names the first budget that cannot pay for o output tokens.

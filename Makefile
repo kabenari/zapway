@@ -20,8 +20,9 @@ GOVULNCHECK_VERSION := 1.11.0
 help: ## List targets
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-16s %s\n", $$1, $$2}'
 
-build: ## Build bin/gateway
+build: ## Build bin/gateway and bin/gwctl
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/gateway ./cmd/gateway
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/gwctl ./cmd/gwctl
 
 vet: ## go vet
 	go vet ./...

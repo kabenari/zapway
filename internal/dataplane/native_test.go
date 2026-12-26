@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zapway/zapway/internal/affinity"
 	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/internal/telemetry"
@@ -49,7 +50,7 @@ func (fakeStream) End(canonical.Usage) ([]byte, error) { return []byte("data: en
 
 // surfaceServer registers both native ingresses the way WI-32 and WI-33 will.
 func surfaceServer(e *env, tr surfaceTranslator) *httptest.Server {
-	g := New(Deps{Snapshots: e.hold, Providers: e.reg, Usage: e.events, Admitter: e.adm})
+	g := New(Deps{Snapshots: e.hold, Providers: e.reg, Usage: e.events, Admitter: e.adm, Affinity: e.aff})
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/messages", g.chat.serveSurface(surfaceIngress{surface: canonical.SurfaceMessages, translator: tr}))
 	mux.HandleFunc("/v1/responses", g.chat.serveSurface(surfaceIngress{surface: canonical.SurfaceResponses, translator: tr}))
@@ -109,6 +110,11 @@ func TestSurfaceUnsafeSkipsTranslatedTargets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e, translated, native := nativeEnv(t, tc.typ, tc.reply)
 			e.keyPolicy(`{"extra_fields":["tool:web_search"]}`)
+			// A response this key holds on the native target.
+			_, nat := provFor(t, e, "nat")
+			e.aff = affinity.New(affinity.Options{})
+			e.aff.Put(store.ResponseAffinity{ResponseRef: store.ResponseRef{KeyID: e.keyID, ResponseID: "resp_1"},
+				OrgID: e.orgID, ProviderID: nat.ID, Slug: "nat/m"})
 			r := e.doPath(surfaceServer(e, fakeTranslator{}), http.MethodPost, tc.path, tc.body)
 			got := readAll(t, r.Body)
 			if r.StatusCode != http.StatusOK || got != tc.reply || r.Header.Get(headerProvider) != "nat" {

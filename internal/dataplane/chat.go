@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/zapway/zapway/internal/affinity"
 	"github.com/zapway/zapway/internal/cache"
 	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/guardrails"
@@ -46,7 +47,9 @@ type chatHandler struct {
 	router  *router.Router
 	adm     *policy.Admitter
 	cache   *cache.Memory
-	log     *slog.Logger
+	// affinity says which target holds a stored /v1/responses reply (D2).
+	affinity *affinity.Table
+	log      *slog.Logger
 	// unpriced dedupes the "model has no price" warning, one per
 	// (provider type, upstream id). Its keys are bounded by the models in the
 	// config.
@@ -92,6 +95,9 @@ type call struct {
 	// thing they did, for the usage event.
 	guard   *guardrails.Set
 	verdict string
+	// stored is where this request's response will live, when the provider
+	// stores it; nil otherwise.
+	stored *affinity.Entry
 	// cacheAt is where the reply is to be cached; nil means nowhere.
 	cacheAt  *cache.Key
 	cacheTTL time.Duration

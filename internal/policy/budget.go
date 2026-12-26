@@ -21,6 +21,7 @@ type budgetEntry struct {
 	reserved int64     // in flight
 	resetAt  time.Time // zero for PeriodTotal
 	dirty    bool      // spent or resetAt changed since the last flush
+	refused  bool      // refused a request or a provider this period
 }
 
 // avail is the balance before any new request: limit - spent - reserved.
@@ -38,6 +39,7 @@ func (e *budgetEntry) rollover(now time.Time) {
 	e.spent = 0
 	e.resetAt = nextReset(e.period, now)
 	e.dirty = true
+	e.refused = false
 }
 
 type ledgerKey struct {
@@ -167,6 +169,32 @@ func satMul(a, b int64) int64 {
 type BudgetState struct {
 	Limit, Spent, Reserved int64 // nano-USD
 	ResetAt                time.Time
+}
+
+// BudgetRef names one budget in one period.
+type BudgetRef struct {
+	Scope   store.ScopeType
+	ID      string
+	Period  store.Period
+	ResetAt time.Time // zero for PeriodTotal
+}
+
+// Refused lists the budgets that, in their current period, refused a request or
+// took their provider out of a route. Alerts read it: strict enforcement
+// refuses before spend can reach the limit. It never waits on the store.
+func (a *Admitter) Refused() []BudgetRef {
+	now := a.now()
+	a.led.mu.Lock()
+	defer a.led.mu.Unlock()
+	var out []BudgetRef
+	for _, es := range a.led.byScope {
+		for _, e := range es {
+			if e.refused && (e.resetAt.IsZero() || now.Before(e.resetAt)) {
+				out = append(out, BudgetRef{Scope: e.scope, ID: e.id, Period: e.period, ResetAt: e.resetAt})
+			}
+		}
+	}
+	return out
 }
 
 // BudgetState returns the live state of one budget. ok is false when the

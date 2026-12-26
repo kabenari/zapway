@@ -206,6 +206,28 @@ type Budgets interface {
 	SaveBudgetSpend(ctx context.Context, rows []BudgetSpend) error
 }
 
+// ResponseAffinities persists which target holds a stored /v1/responses reply
+// (D2). Writes emit no change signal.
+type ResponseAffinities interface {
+	// SaveResponseAffinities deletes del and upserts put in one transaction.
+	SaveResponseAffinities(ctx context.Context, put []ResponseAffinity, del []ResponseRef) error
+	// ListResponseAffinities returns up to limit rows that expire after now,
+	// latest expiry first.
+	ListResponseAffinities(ctx context.Context, now time.Time, limit int) ([]ResponseAffinity, error)
+	// PruneResponseAffinities deletes the rows expired at now.
+	PruneResponseAffinities(ctx context.Context, now time.Time) error
+}
+
+// BudgetAlerts records which budget alerts were sent, so each is sent once.
+// Writes emit no change signal.
+type BudgetAlerts interface {
+	// ClaimBudgetAlert records a and reports true, or reports false when it was
+	// already recorded.
+	ClaimBudgetAlert(ctx context.Context, a BudgetAlert) (bool, error)
+	// ReleaseBudgetAlert forgets a, so it can be claimed again.
+	ReleaseBudgetAlert(ctx context.Context, a BudgetAlert) error
+}
+
 // Settings is a small key/value table for instance settings.
 type Settings interface {
 	GetSetting(ctx context.Context, key string) (string, error)
@@ -247,6 +269,8 @@ type Store interface {
 	Configs
 	Policies
 	Budgets
+	BudgetAlerts
+	ResponseAffinities
 	Settings
 	Audit
 	Usage

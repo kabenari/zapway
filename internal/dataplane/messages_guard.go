@@ -18,7 +18,7 @@ import (
 // warnBetas tells the caller that some anthropic-beta values were not forwarded.
 const warnBetas = "betas_dropped"
 
-var dateSuffix = regexp.MustCompile(`[-_](\d{8}|\d{4}-\d{2}-\d{2})$`)
+var dateSuffix = regexp.MustCompile(`[-_](\d{8}|\d{4}[-_]\d{2}[-_]\d{2})$`)
 
 func undated(s string) string { return dateSuffix.ReplaceAllString(s, "") }
 

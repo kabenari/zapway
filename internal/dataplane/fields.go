@@ -34,7 +34,7 @@ var (
 		"cache_control", "context_management")
 	responsesFields = fields("model", "input", "instructions", "max_output_tokens", "stream", "stream_options",
 		"temperature", "top_p", "tools", "tool_choice", "parallel_tool_calls", "max_tool_calls", "reasoning",
-		"text", "truncation", "include", "store", "metadata", "previous_response_id", "conversation", "prompt",
+		"text", "truncation", "include", "store", "metadata", "previous_response_id",
 		"user", "safety_identifier", "prompt_cache_key", "prompt_cache_retention", "top_logprobs", "background")
 )
 

@@ -118,6 +118,38 @@ func (p *Plan) Servable() []*Leaf {
 	return out
 }
 
+// Pin returns p narrowed to the one target slug on the provider providerID,
+// with that target's retry and timeout settings. There is nothing to fall back
+// to. ok is false when p cannot serve with it.
+func (p *Plan) Pin(slug, providerID string) (*Plan, bool) {
+	var find func(n *rnode) *rnode
+	find = func(n *rnode) *rnode {
+		if n.leaf != nil {
+			if n.leaf.Slug == slug && n.leaf.Provider.ID == providerID {
+				return n
+			}
+			return nil
+		}
+		weighted := n.n.mode == strategyLB || n.n.mode == strategyRR
+		for _, k := range n.kids {
+			if weighted && k.n.weight <= 0 {
+				continue
+			}
+			if f := find(k); f != nil {
+				return f
+			}
+		}
+		return nil
+	}
+	leaf := find(p.root)
+	if leaf == nil {
+		return nil, false
+	}
+	out := *p
+	out.root, out.leaves = leaf, []*Leaf{leaf.leaf}
+	return &out, true
+}
+
 // Cache is the config's response cache setting; off for ViaSlug.
 func (p *Plan) Cache() Cache { return p.cache }
 

@@ -42,6 +42,15 @@ type Budget struct {
 	UpdatedAt    int64
 }
 
+type BudgetAlert struct {
+	ScopeType string
+	ScopeID   string
+	Period    string
+	ResetAt   int64
+	Threshold int64
+	FiredAt   int64
+}
+
 type Config struct {
 	ID        string
 	OrgID     string
@@ -109,6 +118,17 @@ type ProviderCredential struct {
 	Enabled    bool
 	CreatedAt  int64
 	UpdatedAt  int64
+}
+
+type ResponseAffinity struct {
+	KeyID        string
+	ResponseID   string
+	OrgID        string
+	ProviderID   string
+	CredentialID string
+	Slug         string
+	Tokens       int64
+	ExpiresAt    int64
 }
 
 type ServiceAccount struct {

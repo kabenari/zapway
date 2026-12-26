@@ -93,6 +93,22 @@ func New(creds []provider.Credential, o Options) *Pool {
 	return p
 }
 
+// Choice pins and reports the credential of one request. It is not safe for
+// concurrent use: a request makes its attempts one at a time.
+type Choice struct {
+	// Pin, when set, is the only credential ID Pick may return.
+	Pin string
+	// ID is the credential Pick returned last.
+	ID string
+}
+
+type choiceKey struct{}
+
+// WithChoice returns a context whose Pick calls obey and record c.
+func WithChoice(ctx context.Context, c *Choice) context.Context {
+	return context.WithValue(ctx, choiceKey{}, c)
+}
+
 // Pick returns the next credential. It skips credentials that are cooling down.
 // It returns provider.ErrNoCredentials only when the pool is empty, and ctx.Err()
 // when ctx is already done. When every credential is cooling it returns the one
@@ -102,6 +118,20 @@ func (p *Pool) Pick(ctx context.Context) (provider.Credential, error) {
 		return provider.Credential{}, err
 	}
 	if len(p.creds) == 0 {
+		return provider.Credential{}, provider.ErrNoCredentials
+	}
+	choice, _ := ctx.Value(choiceKey{}).(*Choice)
+	if choice != nil && choice.Pin != "" {
+		// A pinned request takes its credential even while it cools: there is no
+		// other that can serve it. It does not advance the rotation.
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for _, e := range p.creds {
+			if e.cred.ID == choice.Pin {
+				choice.ID = e.cred.ID
+				return e.cred, nil
+			}
+		}
 		return provider.Credential{}, provider.ErrNoCredentials
 	}
 	now := p.opts.Now()
@@ -136,6 +166,9 @@ func (p *Pool) Pick(ctx context.Context) (provider.Credential, error) {
 				soonest = e
 			}
 		}
+		if choice != nil {
+			choice.ID = soonest.cred.ID
+		}
 		return soonest.cred, nil
 	}
 
@@ -150,6 +183,9 @@ func (p *Pool) Pick(ctx context.Context) (provider.Credential, error) {
 		}
 	}
 	best.current -= sum
+	if choice != nil {
+		choice.ID = best.cred.ID
+	}
 	return best.cred, nil
 }
 

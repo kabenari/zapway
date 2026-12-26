@@ -17,7 +17,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/zapway/zapway/internal/affinity"
 	"github.com/zapway/zapway/internal/canonical"
+	"github.com/zapway/zapway/internal/credpool"
 	"github.com/zapway/zapway/internal/policy"
 	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/router"
@@ -62,6 +64,9 @@ type surfaceRequest struct {
 	stream   bool
 	limitKey string // the body field that bounds output
 	limit    *int   // its value, or nil
+	// Responses only (D2).
+	store    *bool
+	previous string // previous_response_id
 }
 
 func parseSurfaceRequest(s canonical.Surface, body []byte) (*surfaceRequest, *apiError) {
@@ -81,7 +86,11 @@ func parseSurfaceRequest(s canonical.Surface, body []byte) (*surfaceRequest, *ap
 	for _, f := range []struct {
 		key string
 		dst any
-	}{{"model", &req.model}, {"stream", &req.stream}, {req.limitKey, &req.limit}, {"background", &background}} {
+	}{{"model", &req.model}, {"stream", &req.stream}, {req.limitKey, &req.limit}, {"background", &background},
+		{"store", &req.store}, {"previous_response_id", &req.previous}} {
+		if s != canonical.SurfaceResponses && (f.key == "store" || f.key == "previous_response_id") {
+			continue
+		}
 		if raw, ok := fields[f.key]; ok {
 			if err := json.Unmarshal(raw, f.dst); err != nil {
 				return bad("Invalid value for field '" + f.key + "'.")
@@ -227,8 +236,26 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 	}
 	promptBytes := len(view.Text())
 	messages := in.surface == canonical.SurfaceMessages
+	responses := in.surface == canonical.SurfaceResponses
+	promptBytes += toolBytes(req.body)
+	// prev is where the response being continued lives; nil for a new one.
+	var prev *affinity.Entry
+	if responses {
+		if e := checkResponses(eff, req.body); e != nil {
+			c.reject(*e)
+			return
+		}
+		if req.previous != "" {
+			var found bool
+			if prev, found = c.previous(key, req.previous); !found {
+				c.reject(errPreviousNotFound)
+				return
+			}
+			// The provider bills the history too (D3).
+			promptBytes += int(prev.Tokens) * 7 / 2
+		}
+	}
 	if messages {
-		promptBytes += toolBytes(req.body)
 		typ, err := deniedTool(eff, req.body)
 		if err != nil {
 			c.reject(errInvalidRequest("The request body has an unsupported shape."))
@@ -268,6 +295,10 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 			c.reject(errInvalidRequest("The request body could not be translated for any target."))
 			return
 		}
+		if e, ok := routeError(err, req.model); ok && prev != nil && pinnedError(e).Code == errAffinityUnavailable.Code {
+			c.reject(errAffinityUnavailable)
+			return
+		}
 		c.routeFailed(err, key.OrgID, req.model)
 	}
 	input := router.Input{Tags: tags, Stream: req.stream, Deny: eff, Check: check}
@@ -275,6 +306,13 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 	if err != nil {
 		fail(err)
 		return
+	}
+	if prev != nil {
+		var ok bool
+		if plan, ok = pinPlan(plan, prev); !ok {
+			c.reject(errAffinityUnavailable)
+			return
+		}
 	}
 
 	rates, providers, maxOutput := c.h.planPricing(plan)
@@ -294,6 +332,13 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 		if plan, err = c.h.router.Resolve(snap, key, req.model, input); err != nil {
 			fail(err)
 			return
+		}
+		if prev != nil {
+			var ok bool
+			if plan, ok = pinPlan(plan, prev); !ok {
+				c.reject(errAffinityUnavailable)
+				return
+			}
 		}
 	}
 	body, err := c.filterBody(eff, in.surface, req.body)
@@ -342,8 +387,14 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 		cResp  *canonical.ChatResponse
 		cSt    canonical.Stream
 	)
+	var cred credpool.Choice
+	if prev != nil {
+		cred.Pin = prev.CredentialID
+	}
 	attempt := func(ctx context.Context, l *router.Leaf) error {
 		c.bindLeaf(l)
+		cred.ID = ""
+		ctx = credpool.WithChoice(ctx, &cred)
 		tg := c.h.targets.get(snap, l.Provider)
 		var err error
 		var call nativeCall
@@ -376,8 +427,26 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 			fail(err)
 			return
 		}
+		if prev != nil && targetDown(err) && c.r.Context().Err() == nil {
+			c.ev.ErrorKind = errAffinityUnavailable.Code
+			writeErrorFor(c.w, c.ev.Surface, errAffinityUnavailable)
+			return
+		}
 		c.fail(err)
 		return
+	}
+	if responses {
+		stores := req.store == nil || *req.store
+		switch {
+		case !stores:
+		case !native:
+			c.w.Header().Add(headerWarning, warnStoreIgnored)
+		case !eff.ZeroRetention():
+			c.stored = &affinity.Entry{
+				ResponseRef: affinity.Ref{KeyID: key.ID}, OrgID: key.OrgID,
+				ProviderID: res.Leaf.Provider.ID, CredentialID: cred.ID, Slug: res.Leaf.Slug,
+			}
+		}
 	}
 	switch {
 	case native && req.stream:
@@ -426,9 +495,17 @@ func (c *call) writeReply(l *router.Leaf, status int, body []byte) {
 	if status == http.StatusOK {
 		c.storeReply(l, body)
 	}
+	id := ""
+	if c.stored != nil {
+		id = responseID(body)
+	}
 	body, ok := c.guardOutput(body)
 	if !ok {
 		return
+	}
+	if c.verdict != "blocked" {
+		// Recorded before the reply goes out, so a follow-up always finds it.
+		c.remember(id, c.ev.Usage.TotalTokens)
 	}
 	h := c.w.Header()
 	h.Set("Content-Type", "application/json")
@@ -554,12 +631,21 @@ func (c *call) relayNative(res *router.Result, plan *router.Plan, st provider.Na
 		if guard != nil {
 			out = guard.Write(out)
 		}
+		// Recorded before the last event goes out, so a follow-up finds it.
+		if tap.done && !tap.failed && (guard == nil || !guard.Terminated()) {
+			est := estimateUsage(promptBytes, tap.outBytes)
+			if u := st.Usage(); u != nil && u.TotalTokens > 0 {
+				est = *u
+			}
+			c.remember(tap.id, est.TotalTokens)
+		}
 		if !send(out) {
 			closed()
 			return
 		}
 		if guard != nil && guard.Terminated() {
 			// The filter has ended the reply; the upstream is not read further.
+			c.forget(tap.id)
 			settle()
 			c.ev.Outcome = telemetry.OutcomeOK
 			return
@@ -571,7 +657,11 @@ func (c *call) relayNative(res *router.Result, plan *router.Plan, st provider.Na
 	}
 	settle()
 	if guard != nil {
-		if !send(guard.Close()) {
+		last := guard.Close()
+		if guard.Terminated() {
+			c.forget(tap.id)
+		}
+		if !send(last) {
 			c.ev.Outcome = telemetry.OutcomeClientClosed
 			return
 		}
@@ -697,6 +787,7 @@ type sseTap struct {
 
 	outBytes     int
 	done, failed bool
+	id           string // Responses: the response id
 }
 
 // atBoundary reports whether the bytes so far end on a blank line.
@@ -756,13 +847,19 @@ func (t *sseTap) read(line []byte) {
 		return
 	}
 	var ev struct {
-		Type  string          `json:"type"`
-		Delta json.RawMessage `json:"delta"`
+		Type     string          `json:"type"`
+		Delta    json.RawMessage `json:"delta"`
+		Response struct {
+			ID string `json:"id"`
+		} `json:"response"`
 	}
 	if json.Unmarshal(data, &ev) != nil {
 		return
 	}
 	t.ended(ev.Type)
+	if t.id == "" {
+		t.id = ev.Response.ID
+	}
 	switch {
 	case ev.Type == "content_block_delta":
 		var d struct {

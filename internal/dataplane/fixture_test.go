@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zapway/zapway/internal/affinity"
 	"github.com/zapway/zapway/internal/policy"
 	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/router"
@@ -88,6 +89,7 @@ func (h *holder) Current() *snapshot.Snapshot { return h.p.Load() }
 // env is a seeded store, a snapshot and a data-plane handler in front of a
 // fake upstream.
 type env struct {
+	aff     *affinity.Table // nil: the gateway keeps its own
 	t       testing.TB
 	st      *sqlite.Store
 	dec     *secrets.Cipher

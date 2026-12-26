@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zapway/zapway/internal/alerts"
 	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/requestlog"
@@ -93,12 +94,19 @@ type config struct {
 	// -allowed-private-hosts, GW_ALLOWED_PRIVATE_HOSTS (comma separated host
 	// names, IPs or CIDRs). Nil allows none.
 	Guard *netguard.Guard
+	// Alerts are the budget alert channels, from the GW_ALERT_* environment
+	// variables only: they carry tokens and a password. Nil means no alerts. A
+	// pointer keeps config comparable.
+	Alerts *alertChannels
 }
 
 const (
 	defaultSessionTTL = 12 * time.Hour
 	maxSessionTTL     = 30 * 24 * time.Hour
 )
+
+// alertChannels are the configured alert senders.
+type alertChannels struct{ senders []alerts.Sender }
 
 // usageError marks an error that the flag package has already reported to the
 // user (with usage text), so callers must not print it a second time.
@@ -206,6 +214,13 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 		if err := cfg.Guard.AllowIdentityHosts(strings.Split(identityHosts, ",")...); err != nil {
 			return config{}, false, fmt.Errorf("GW_ALLOWED_IDENTITY_HOSTS: %w", err)
 		}
+	}
+	senders, err := alerts.FromEnv(getenv, cfg.Guard)
+	if err != nil {
+		return config{}, false, err
+	}
+	if len(senders) > 0 {
+		cfg.Alerts = &alertChannels{senders}
 	}
 	cfg.LogLevel, err = parseLevel(level)
 	if err != nil {

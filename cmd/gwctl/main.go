@@ -1,0 +1,247 @@
+// Command gwctl applies a YAML bundle to a zapway gateway through
+// POST /api/v1/apply.
+//
+//	gwctl apply -f bundle.yaml [-server URL] [-dry-run]
+//
+// It authenticates with GWCTL_TOKEN, or GWCTL_EMAIL and GWCTL_PASSWORD. A
+// bundle never holds a secret: a credential names an environment variable in
+// secret_env, which gwctl reads.
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+const (
+	defaultServer = "http://127.0.0.1:8081"
+	maxBundle     = 1 << 20
+	usage         = "usage: gwctl apply -f bundle.yaml [-server URL] [-dry-run] [-insecure-http]"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	err := run(ctx, os.Args[1:], os.LookupEnv, os.Stdin, os.Stdout)
+	stop()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gwctl:", err)
+		os.Exit(1)
+	}
+}
+
+type lookup func(string) (string, bool)
+
+func run(ctx context.Context, args []string, env lookup, stdin io.Reader, stdout io.Writer) error {
+	if len(args) == 0 || args[0] != "apply" {
+		return errors.New(usage)
+	}
+	server := defaultServer
+	if v, ok := env("GWCTL_SERVER"); ok && v != "" {
+		server = v
+	}
+	fs := flag.NewFlagSet("apply", flag.ContinueOnError)
+	file := fs.String("f", "", "bundle file, - for stdin")
+	fs.StringVar(&server, "server", server, "admin plane URL (GWCTL_SERVER)")
+	dry := fs.Bool("dry-run", false, "report what would change and write nothing")
+	insecure := fs.Bool("insecure-http", false, "allow plain http to a host that is not loopback")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *file == "" || fs.NArg() > 0 {
+		return errors.New(usage)
+	}
+	base, err := checkServer(server, *insecure)
+	if err != nil {
+		return err
+	}
+	in := stdin
+	if *file != "-" {
+		f, err := os.Open(*file)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = f.Close() }()
+		in = f
+	}
+	body, err := prepare(in, env)
+	if err != nil {
+		return err
+	}
+
+	c := &client{base: base, http: &http.Client{
+		Timeout: 2 * time.Minute,
+		// A redirect would send the secrets in the body somewhere else.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+	if t, ok := env("GWCTL_TOKEN"); ok && t != "" {
+		c.token = t
+	} else {
+		if err := c.login(ctx, env); err != nil {
+			return err
+		}
+		defer func() { _ = c.post(context.WithoutCancel(ctx), "/api/v1/auth/logout", nil, nil) }()
+	}
+
+	var res struct {
+		Changes []struct{ Kind, Name, Action string } `json:"changes"`
+	}
+	path := "/api/v1/apply"
+	if *dry {
+		path += "?dry_run=" + strconv.FormatBool(true)
+	}
+	if err := c.post(ctx, path, body, &res); err != nil {
+		return err
+	}
+	var out strings.Builder
+	for _, ch := range res.Changes {
+		fmt.Fprintf(&out, "%s %s %s\n", ch.Action, ch.Kind, ch.Name)
+	}
+	suffix := ""
+	if *dry {
+		suffix = " (dry run, nothing written)"
+	}
+	fmt.Fprintf(&out, "%d change(s)%s\n", len(res.Changes), suffix)
+	_, err = io.WriteString(stdout, out.String())
+	return err
+}
+
+// checkServer refuses to send a password and secrets in clear text across a
+// network unless asked to.
+func checkServer(server string, insecure bool) (string, error) {
+	u, err := url.Parse(server)
+	if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return "", errors.New("server must be an http(s) URL without credentials")
+	}
+	ip := net.ParseIP(u.Hostname())
+	loopback := u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback())
+	if u.Scheme == "http" && !loopback && !insecure {
+		return "", errors.New("refusing plain http to a non-loopback host: use https or -insecure-http")
+	}
+	return strings.TrimRight(server, "/"), nil
+}
+
+// prepare reads a bundle, replaces every secret_env with the variable's value
+// and returns it as JSON. A secret written in the file is refused. Errors never
+// carry a value.
+func prepare(r io.Reader, env lookup) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, maxBundle+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > maxBundle {
+		return nil, errors.New("bundle is larger than 1 MiB")
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	var doc map[string]any
+	if err := dec.Decode(&doc); err != nil || doc == nil {
+		return nil, errors.New("bundle is not a YAML object")
+	}
+	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) {
+		return nil, errors.New("bundle must be a single YAML document")
+	}
+	providers, _ := doc["providers"].([]any)
+	for i, p := range providers {
+		pm, _ := p.(map[string]any)
+		creds, _ := pm["credentials"].([]any)
+		for j, c := range creds {
+			cm, ok := c.(map[string]any)
+			if !ok {
+				continue
+			}
+			at := fmt.Sprintf("providers[%d].credentials[%d]", i, j)
+			if _, ok := cm["secret"]; ok {
+				return nil, errors.New(at + ": do not write a secret in the file: name an environment variable in secret_env")
+			}
+			ref, ok := cm["secret_env"]
+			if !ok {
+				continue
+			}
+			name, _ := ref.(string)
+			v, ok := env(name)
+			if name == "" || !ok || v == "" {
+				return nil, errors.New(at + ": the environment variable named by secret_env is not set")
+			}
+			delete(cm, "secret_env")
+			cm["secret"] = v
+		}
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return nil, errors.New("bundle keys must be strings")
+	}
+	return out, nil
+}
+
+type client struct {
+	base, token string
+	http        *http.Client
+}
+
+func (c *client) login(ctx context.Context, env lookup) error {
+	email, _ := env("GWCTL_EMAIL")
+	password, _ := env("GWCTL_PASSWORD")
+	if email == "" || password == "" {
+		return errors.New("set GWCTL_TOKEN, or GWCTL_EMAIL and GWCTL_PASSWORD")
+	}
+	body, err := json.Marshal(map[string]string{"email": email, "password": password})
+	if err != nil {
+		return err
+	}
+	var res struct {
+		Token string `json:"token"`
+	}
+	if err := c.post(ctx, "/api/v1/auth/login", body, &res); err != nil {
+		return fmt.Errorf("login: %w", err)
+	}
+	c.token = res.Token
+	return nil
+}
+
+// post sends a JSON body and decodes a 2xx response into out.
+func (c *client) post(ctx context.Context, path string, body []byte, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if err != nil {
+		return err
+	}
+	if res.StatusCode/100 != 2 {
+		var e struct {
+			Error struct{ Code, Message string } `json:"error"`
+		}
+		if json.Unmarshal(b, &e) == nil && e.Error.Message != "" {
+			return fmt.Errorf("%s: %s (HTTP %d)", e.Error.Code, e.Error.Message, res.StatusCode)
+		}
+		return fmt.Errorf("HTTP %d", res.StatusCode)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(b, out)
+}
