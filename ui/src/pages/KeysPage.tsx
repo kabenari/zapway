@@ -1,11 +1,13 @@
+import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { type Key, useCreateKey, useDeleteKey, useKeys, useMe, useUpdateKey } from "@/api/queries";
 import { useServiceAccounts } from "@/api/serviceAccountQueries";
 import { useConfigs } from "@/api/wi24Queries";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice } from "@/components/ErrorNotice";
-import { emptyLimits, KeyLimitsFields, NoLimit, readLimits } from "@/components/KeyLimits";
+import { NoLimit } from "@/components/fields";
 import { KeySettings } from "@/components/KeySettings";
+import { PolicySelect } from "@/components/PolicySelect";
 import { SecretOnce } from "@/components/SecretOnce";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -27,7 +29,7 @@ function keyStatus(k: Key, now: number): Status {
 const tone = { Active: "green", Disabled: "gray", Expired: "red" } as const;
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "Never");
 
-function KeyRow({ k, me, now }: { k: Key; me: string | undefined; now: number }) {
+function KeyRow({ k, me, now, readOnly }: { k: Key; me: string | undefined; now: number; readOnly: boolean }) {
   const update = useUpdateKey();
   const del = useDeleteKey();
   const accounts = useServiceAccounts();
@@ -35,7 +37,11 @@ function KeyRow({ k, me, now }: { k: Key; me: string | undefined; now: number })
   const status = keyStatus(k, now);
   return (
     <TR>
-      <TD className="font-medium">{k.name}</TD>
+      <TD className="font-medium">
+        <Link className="underline" to="/keys/$keyId" params={{ keyId: k.id }}>
+          {k.name}
+        </Link>
+      </TD>
       <TD className="font-mono">{k.prefix}</TD>
       <TD>
         {k.service_account_id
@@ -56,30 +62,32 @@ function KeyRow({ k, me, now }: { k: Key; me: string | undefined; now: number })
       </TD>
       <TD>{fmt(k.expires_at)}</TD>
       <TD>{fmt(k.created_at)}</TD>
-      <TD className="space-x-2 whitespace-nowrap">
-        <KeySettings k={k} />
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={`${k.disabled ? "Enable" : "Disable"} ${k.name}`}
-          disabled={update.isPending}
-          onClick={() => update.mutate({ id: k.id, body: { disabled: !k.disabled } })}
-        >
-          {k.disabled ? "Enable" : "Disable"}
-        </Button>
-        <Button variant="outline" size="sm" aria-label={`Delete ${k.name}`} onClick={() => setConfirming(true)}>
-          Delete
-        </Button>
-        <ConfirmDialog
-          open={confirming}
-          title={`Delete key ${k.name}?`}
-          description="Clients using this key stop working. This cannot be undone."
-          pending={del.isPending}
-          onCancel={() => setConfirming(false)}
-          onConfirm={() => del.mutate(k.id, { onSuccess: () => setConfirming(false) })}
-        />
-        <ErrorNotice error={update.error} />
-      </TD>
+      {!readOnly && (
+        <TD className="space-x-2 whitespace-nowrap">
+          <KeySettings k={k} />
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={`${k.disabled ? "Enable" : "Disable"} ${k.name}`}
+            disabled={update.isPending}
+            onClick={() => update.mutate({ id: k.id, body: { disabled: !k.disabled } })}
+          >
+            {k.disabled ? "Enable" : "Disable"}
+          </Button>
+          <Button variant="outline" size="sm" aria-label={`Delete ${k.name}`} onClick={() => setConfirming(true)}>
+            Delete
+          </Button>
+          <ConfirmDialog
+            open={confirming}
+            title={`Delete key ${k.name}?`}
+            description="Clients using this key stop working. This cannot be undone."
+            pending={del.isPending}
+            onCancel={() => setConfirming(false)}
+            onConfirm={() => del.mutate(k.id, { onSuccess: () => setConfirming(false) })}
+          />
+          <ErrorNotice error={update.error} />
+        </TD>
+      )}
     </TR>
   );
 }
@@ -92,7 +100,7 @@ export function CreateKeyDialog({ teamId, accountId }: { teamId?: string; accoun
   const [name, setName] = useState("");
   const [expiry, setExpiry] = useState("");
   const [neverExpires, setNeverExpires] = useState(false);
-  const [limits, setLimits] = useState(emptyLimits);
+  const [policyId, setPolicyId] = useState("");
   const [problem, setProblem] = useState<string>();
   // The plaintext lives only here. Closing the dialog drops it.
   const [plaintext, setPlaintext] = useState<string>();
@@ -108,8 +116,7 @@ export function CreateKeyDialog({ teamId, accountId }: { teamId?: string; accoun
     const n = name.trim();
     if (n === "") return setProblem("Enter a name.");
     if (n.length > 120) return setProblem("The name is at most 120 characters.");
-    const body = readLimits(limits);
-    if (typeof body === "string") return setProblem(body);
+    if (policyId === "") return setProblem("Pick a policy.");
     let expires_at: string | null = null;
     if (!neverExpires) {
       if (expiry === "") return setProblem("Expiry: pick a date, or tick No limit.");
@@ -118,7 +125,7 @@ export function CreateKeyDialog({ teamId, accountId }: { teamId?: string; accoun
       expires_at = t.toISOString();
     }
     create.mutate(
-      { name: n, ...body, expires_at, ...(configId ? { config_id: configId } : {}), ...(teamId ? { team_id: teamId } : {}), ...(accountId ? { service_account_id: accountId } : {}) },
+      { name: n, policy_id: policyId, expires_at, ...(configId ? { config_id: configId } : {}), ...(teamId ? { team_id: teamId } : {}), ...(accountId ? { service_account_id: accountId } : {}) },
       {
         onSuccess: (k) => {
           setPlaintext(k.key);
@@ -126,7 +133,7 @@ export function CreateKeyDialog({ teamId, accountId }: { teamId?: string; accoun
           setName("");
           setExpiry("");
           setNeverExpires(false);
-          setLimits(emptyLimits);
+          setPolicyId("");
           setConfigId("");
         },
       },
@@ -171,7 +178,7 @@ export function CreateKeyDialog({ teamId, accountId }: { teamId?: string; accoun
               />
               <NoLimit what="expiry" checked={neverExpires} onChange={setNeverExpires} />
             </div>
-            <KeyLimitsFields value={limits} onChange={setLimits} />
+            <PolicySelect id="k-policy" value={policyId} onChange={setPolicyId} none="Choose a policy" />
             {(configs.data?.length ?? 0) > 0 && (
               <div className="space-y-1">
                 <Label htmlFor="k-config">Routing config (optional)</Label>
@@ -201,7 +208,7 @@ export function CreateKeyDialog({ teamId, accountId }: { teamId?: string; accoun
 }
 
 /** KeyTable lists keys with their settings, disable and delete actions. */
-export function KeyTable({ label, rows, me, now }: { label: string; rows: Key[]; me: string | undefined; now: number }) {
+export function KeyTable({ label, rows, me, now, readOnly = false }: { label: string; rows: Key[]; me: string | undefined; now: number; readOnly?: boolean }) {
   return (
     <Table aria-label={label}>
       <THead>
@@ -212,12 +219,12 @@ export function KeyTable({ label, rows, me, now }: { label: string; rows: Key[];
           <TH>Status</TH>
           <TH>Expires</TH>
           <TH>Created</TH>
-          <TH>Actions</TH>
+          {!readOnly && <TH>Actions</TH>}
         </TR>
       </THead>
       <TBody>
         {rows.map((k) => (
-          <KeyRow key={k.id} k={k} me={me} now={now} />
+          <KeyRow key={k.id} k={k} me={me} now={now} readOnly={readOnly} />
         ))}
       </TBody>
     </Table>
@@ -228,17 +235,18 @@ export function KeyTable({ label, rows, me, now }: { label: string; rows: Key[];
 export function KeysPage() {
   const q = useKeys();
   const me = useMe();
+  const admin = me.data?.role === "admin";
   const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Keys</h1>
-        <CreateKeyDialog />
+        {admin && <CreateKeyDialog />}
       </div>
       <ErrorNotice error={q.error} />
-      {q.isSuccess && rows.length === 0 && <p className="text-slate-600">No keys yet. Create one for your first client.</p>}
+      {q.isSuccess && rows.length === 0 && <p className="text-slate-600">No keys yet.{admin && " Create one for your first client."}</p>}
       {rows.length > 0 && (
-        <KeyTable label="Keys" rows={rows} me={me.data?.id} now={q.dataUpdatedAt} />
+        <KeyTable label="Keys" rows={rows} me={me.data?.id} now={q.dataUpdatedAt} readOnly={!admin} />
       )}
       {q.hasNextPage && (
         <Button variant="outline" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>

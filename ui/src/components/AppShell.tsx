@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Outlet, useNavigate } from "@tanstack/react-router";
+import { Navigate, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useLogout, useMe } from "@/api/queries";
 import { Sidebar } from "@/components/Sidebar";
 import { RoleNotice } from "@/pages/RoleNotice";
@@ -10,6 +10,7 @@ export function AppShell() {
   const logout = useLogout();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const path = useRouterState({ select: (s) => s.location.pathname });
 
   const signOut = () => {
     // Clear the cache whether or not the server call worked: the user asked to leave.
@@ -22,14 +23,17 @@ export function AppShell() {
   };
 
   const user = me.data;
-  if (user && user.role !== "admin") return <RoleNotice onSignOut={signOut} />;
+  // Members see their own keys and key pages; viewers have no pages yet.
+  const member = user?.role === "member";
+  if (user && user.role !== "admin" && !member) return <RoleNotice onSignOut={signOut} />;
+  if (member && !/^\/keys(\/|$)/.test(path)) return <Navigate to="/keys" />;
 
   return (
     <div className="min-h-screen md:flex">
       <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-white focus:p-2">
         Skip to content
       </a>
-      <Sidebar email={user?.email} onSignOut={signOut} />
+      <Sidebar member={member} email={user?.email} onSignOut={signOut} />
       <main id="content" tabIndex={-1} className="mx-auto w-full max-w-6xl min-w-0 space-y-6 p-6">
         <Outlet />
       </main>

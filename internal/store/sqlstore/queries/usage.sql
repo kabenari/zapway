@@ -3,12 +3,14 @@ INSERT INTO usage_rollups (
     granularity, bucket_start, key_id, user_id, team_id, provider, model, status, tag,
     requests, cache_hits, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_ms_sum,
     lat_le_50ms, lat_le_100ms, lat_le_250ms, lat_le_500ms, lat_le_1s,
-    lat_le_2500ms, lat_le_5s, lat_le_10s, lat_le_30s, lat_gt_30s
+    lat_le_2500ms, lat_le_5s, lat_le_10s, lat_le_30s, lat_gt_30s,
+    limit_rejections
 ) VALUES (
     ?, ?, ?, ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?,
-    ?, ?, ?, ?, ?
+    ?, ?, ?, ?, ?,
+    ?
 )
 ON CONFLICT (granularity, bucket_start, key_id, user_id, team_id, provider, model, status, tag) DO UPDATE SET
     requests       = usage_rollups.requests + excluded.requests,
@@ -27,7 +29,8 @@ ON CONFLICT (granularity, bucket_start, key_id, user_id, team_id, provider, mode
     lat_le_5s      = usage_rollups.lat_le_5s + excluded.lat_le_5s,
     lat_le_10s     = usage_rollups.lat_le_10s + excluded.lat_le_10s,
     lat_le_30s     = usage_rollups.lat_le_30s + excluded.lat_le_30s,
-    lat_gt_30s     = usage_rollups.lat_gt_30s + excluded.lat_gt_30s;
+    lat_gt_30s     = usage_rollups.lat_gt_30s + excluded.lat_gt_30s,
+    limit_rejections = usage_rollups.limit_rejections + excluded.limit_rejections;
 
 -- name: ListUsageRollups :many
 SELECT * FROM usage_rollups

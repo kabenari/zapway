@@ -230,6 +230,9 @@ type keyCreateRequest struct {
 	ServiceAccountID *string         `json:"service_account_id"`
 	ConfigID         *string         `json:"config_id"`
 	Metadata         json.RawMessage `json:"metadata"`
+	// PolicyID gives the key a limit policy. The limit fields must then be
+	// absent.
+	PolicyID *string `json:"policy_id"`
 	// ExpiresAt must be present; null means the key never expires.
 	ExpiresAt nullable[time.Time] `json:"expires_at"`
 	limitsInput
@@ -252,9 +255,14 @@ func (a *api) createKey(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	limits, err := req.check()
-	if err != nil {
-		return err
+	var limits keyLimits
+	if req.PolicyID == nil {
+		var err error
+		if limits, err = req.check(); err != nil {
+			return err
+		}
+	} else if !req.empty() {
+		return badRequest("a key with a policy_id takes no limits of its own")
 	}
 	if !req.ExpiresAt.Set {
 		return badRequest("expires_at is required: null means the key never expires")
@@ -302,7 +310,15 @@ func (a *api) createKey(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return mapStoreError(opWrite, err)
 		}
-		return limits.save(ctx, tx, k.ID)
+		if req.PolicyID == nil {
+			return limits.save(ctx, tx, k.ID)
+		}
+		p, err := assignablePolicy(ctx, tx, *req.PolicyID)
+		if err != nil {
+			return err
+		}
+		k, err = setKeyPolicy(ctx, tx, k, p)
+		return err
 	})
 	if err != nil {
 		return err
@@ -323,6 +339,9 @@ type keyPatchRequest struct {
 	Metadata  json.RawMessage     `json:"metadata"`
 	Disabled  *bool               `json:"disabled"`
 	ExpiresAt nullable[time.Time] `json:"expires_at"`
+	// PolicyID gives the key another limit policy. null takes it off its
+	// policy; the key keeps the limits it has, as its own.
+	PolicyID nullable[string] `json:"policy_id"`
 }
 
 // updateKey changes a key's mutable fields. The hash and prefix are carried
@@ -389,9 +408,21 @@ func (a *api) updateKey(w http.ResponseWriter, r *http.Request) error {
 		if err := a.checkOwners(ctx, tx, ptrIf(req.TeamID), ptrIf(req.UserID), ptrIf(req.ConfigID)); err != nil {
 			return err
 		}
+		if req.PolicyID.Set && req.PolicyID.Value == nil {
+			cur.PolicyID = nil
+		}
 		updated, err := tx.UpdateVirtualKey(ctx, cur)
 		if err != nil {
 			return mapStoreError(opWrite, err)
+		}
+		if id := req.PolicyID.Value; id != nil && (updated.PolicyID == nil || *updated.PolicyID != *id) {
+			p, err := assignablePolicy(ctx, tx, *id)
+			if err != nil {
+				return err
+			}
+			if updated, err = setKeyPolicy(ctx, tx, updated, p); err != nil {
+				return err
+			}
 		}
 		out, err = keyResponse(ctx, tx, updated)
 		return err

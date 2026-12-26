@@ -157,6 +157,7 @@ func (c *call) finish() {
 // reject writes a gateway-originated error and records it.
 func (c *call) reject(e apiError) {
 	c.ev.ErrorKind = e.Code
+	c.ev.LimitRejected = e.limit
 	writeErrorFor(c.w, c.ev.Surface, e)
 }
 

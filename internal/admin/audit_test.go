@@ -220,7 +220,33 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	do("putKeyBudget", "PUT", "/keys/"+key+"/budgets/daily", limit, 200)
 	do("deleteKeyBudget", "DELETE", "/keys/"+key+"/budgets/daily", nil, 204)
 
+	tier, e := do("createLimitPolicy", "POST", "/limit-policies", map[string]any{"name": "tier", "budget_mode": "per_key",
+		"allowed_models": []string{"*"}, "rate_limits": map[string]any{"rpm": 5, "tpm": 0}, "unlimited_budget": true}, 201)
+	if e.Action != "limit_policy.create" || e.ResourceID != tier {
+		t.Errorf("createLimitPolicy event = %+v", e)
+	}
+	do("updateLimitPolicy", "PUT", "/limit-policies/"+tier, map[string]any{"name": "tier", "budget_mode": "per_key",
+		"allowed_models": []string{"*"}, "rate_limits": map[string]any{"rpm": 6, "tpm": 0}, "unlimited_budget": true}, 200)
+	// The admin asks for a key of their own, so cannot decide it; approve and
+	// reject by a second admin are covered in wi65_test.go.
+	_, secondAdmin := f.addUser("second@example.com", "admin")
+	event("second admin")
+	ask := map[string]any{"policy_id": tier, "reason": "private-note"}
+	first, e := do("createPolicyRequest", "POST", "/keys/"+key+"/policy-requests", ask, 201)
+	if e.Action != "policy_request.create" || e.ResourceID != key || e.Detail.Changes["policy_id"] != tier {
+		t.Errorf("createPolicyRequest event = %+v", e)
+	}
+	_, e = call("rejectPolicyRequest", secondAdmin, "POST", "/keys/"+key+"/policy-requests/"+first+"/reject",
+		map[string]any{"note": "private-note"}, 200)
+	if e.Action != "policy_request.reject" || e.ResourceID != key {
+		t.Errorf("rejectPolicyRequest event = %+v", e)
+	}
+	next, _ := do("createPolicyRequest", "POST", "/keys/"+key+"/policy-requests", ask, 201)
+	call("approvePolicyRequest", secondAdmin, "POST", "/keys/"+key+"/policy-requests/"+next+"/approve",
+		map[string]any{}, 200)
+
 	do("deleteKey", "DELETE", "/keys/"+key, nil, 204)
+	do("deleteLimitPolicy", "DELETE", "/limit-policies/"+tier, nil, 204)
 	do("deleteSharedBudget", "DELETE", "/shared-budgets/"+shared, nil, 204)
 	do("deleteModelDeployment", "DELETE", "/model-deployments/"+dep, nil, 204)
 	do("deleteAlias", "DELETE", "/aliases/"+alias, nil, 204)

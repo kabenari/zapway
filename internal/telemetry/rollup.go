@@ -28,8 +28,8 @@ type rowKey struct {
 
 // rowVal holds the additive counters of one rollup row.
 type rowVal struct {
-	requests, in, out, cached, cost, latSum int64
-	lat                                     [10]int64
+	requests, in, out, cached, cost, latSum, rejected int64
+	lat                                               [10]int64
 }
 
 func (v *rowVal) addVal(o rowVal) {
@@ -39,6 +39,7 @@ func (v *rowVal) addVal(o rowVal) {
 	v.cached += o.cached
 	v.cost += o.cost
 	v.latSum += o.latSum
+	v.rejected += o.rejected
 	for i := range v.lat {
 		v.lat[i] += o.lat[i]
 	}
@@ -89,6 +90,9 @@ func (a *aggregator) add(it item, maxSlices, maxSliceRows int) (droppedSlices in
 		latSum:   ms,
 	}
 	d.lat[store.LatencyBucket(ms)] = 1
+	if ev.LimitRejected {
+		d.rejected = 1
+	}
 	// WI-36 adds the cache-hit flag as one line here.
 
 	k := rowKey{
@@ -170,22 +174,24 @@ func (a *aggregator) build() (keys []rowKey, rows []store.UsageRollup) {
 	for i, k := range keys {
 		v := a.rows[k]
 		rows[i] = store.UsageRollup{
-			Granularity:    store.GranularityMinute,
-			BucketStart:    time.Unix(k.bucket, 0).UTC(),
-			KeyID:          k.key,
-			UserID:         k.user,
-			TeamID:         k.team,
-			Provider:       k.provider,
-			Model:          k.model,
-			Status:         k.status,
-			Tag:            k.tag,
-			Requests:       v.requests,
-			InputTokens:    v.in,
-			OutputTokens:   v.out,
-			CachedTokens:   v.cached,
-			CostNanoUSD:    v.cost,
-			LatencyMsSum:   v.latSum,
-			LatencyBuckets: v.lat,
+			Granularity:  store.GranularityMinute,
+			BucketStart:  time.Unix(k.bucket, 0).UTC(),
+			KeyID:        k.key,
+			UserID:       k.user,
+			TeamID:       k.team,
+			Provider:     k.provider,
+			Model:        k.model,
+			Status:       k.status,
+			Tag:          k.tag,
+			Requests:     v.requests,
+			InputTokens:  v.in,
+			OutputTokens: v.out,
+			CachedTokens: v.cached,
+			CostNanoUSD:  v.cost,
+			LatencyMsSum: v.latSum,
+
+			LimitRejections: v.rejected,
+			LatencyBuckets:  v.lat,
 		}
 	}
 	return keys, rows

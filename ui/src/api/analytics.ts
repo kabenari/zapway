@@ -9,17 +9,20 @@ export type UsageStats = components["schemas"]["UsageStats"];
 export type BudgetStatus = components["schemas"]["BudgetStatus"];
 export type UsageParams = NonNullable<operations["getUsageAnalytics"]["parameters"]["query"]>;
 
-const usageQuery = (api: ApiClient, params: UsageParams) =>
+const usageQuery = (api: ApiClient, params: UsageParams, keyId?: string) =>
   queryOptions({
-    queryKey: ["analytics", "usage", params],
+    queryKey: ["analytics", "usage", params, keyId ?? ""],
     queryFn: async (): Promise<UsageReport> => {
-      const r = await api.GET("/analytics/usage", { params: { query: params } });
+      const r = keyId
+        ? await api.GET("/keys/{id}/usage", { params: { path: { id: keyId }, query: params } })
+        : await api.GET("/analytics/usage", { params: { query: params } });
       if (!r.response.ok || r.data === undefined) throw toApiError(r.error, r.response);
       return r.data;
     },
   });
 
-export const useUsage = (params: UsageParams) => useQuery(usageQuery(useApi(), params));
+/** useUsage is the organisation's usage report, or one key's. */
+export const useUsage = (params: UsageParams, keyId?: string) => useQuery(usageQuery(useApi(), params, keyId));
 
 export function useBudgetStatus() {
   const api = useApi();

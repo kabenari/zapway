@@ -116,6 +116,19 @@ func (a *api) putPolicy(w http.ResponseWriter, r *http.Request, scope store.Scop
 	switch {
 	case scope == store.ScopeKey:
 		err = a.st.InTx(ctx, func(tx store.Store) error {
+			k, err := tx.GetVirtualKey(ctx, id)
+			if err != nil {
+				return mapStoreError(opRead, err)
+			}
+			if k.PolicyID != nil {
+				old, err := keyPolicyBody(ctx, tx, id)
+				if err != nil {
+					return err
+				}
+				if ownedChanged(old, body) {
+					return errOnPolicy
+				}
+			}
 			budgeted, err := keyHasBudget(ctx, tx, id)
 			if err != nil {
 				return err
@@ -232,6 +245,10 @@ type keyLimits struct {
 	budgets   []store.Budget // no ScopeID yet
 	unlimited bool
 	budgetIDs []string // nil: keep the attachments
+}
+
+func (in limitsInput) empty() bool {
+	return in.AllowedModels == nil && in.RateLimits == nil && in.Budgets == nil && in.UnlimitedBudget == nil && in.BudgetIDs == nil
 }
 
 func (in limitsInput) check() (keyLimits, error) {
@@ -383,6 +400,9 @@ func (a *api) putKeyLimits(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		if k.PolicyID != nil {
+			return errOnPolicy
+		}
 		if err := limits.save(ctx, tx, k.ID); err != nil {
 			return err
 		}
@@ -464,6 +484,9 @@ func (a *api) putKeyBudget(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if k.PolicyID != nil {
+		return errOnPolicy
+	}
 	b, err := a.st.UpsertBudget(ctx, store.Budget{ScopeType: store.ScopeKey, ScopeID: k.ID, Period: period,
 		LimitNanoUSD: nano})
 	if err != nil {
@@ -478,6 +501,9 @@ func (a *api) deleteKeyBudget(w http.ResponseWriter, r *http.Request) error {
 	k, err := a.orgKey(ctx, a.st, r.PathValue("id"))
 	if err != nil {
 		return err
+	}
+	if k.PolicyID != nil {
+		return errOnPolicy
 	}
 	period := store.Period(r.PathValue("period"))
 	if !period.Valid() {

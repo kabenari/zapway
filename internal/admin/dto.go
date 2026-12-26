@@ -94,12 +94,14 @@ type keyDTO struct {
 	HasLimits bool `json:"has_limits"`
 	// BudgetIDs are the shared budgets the key draws from.
 	BudgetIDs []string `json:"budget_ids"`
+	// PolicyID is the limit policy the key is on, null for limits of its own.
+	PolicyID *string `json:"policy_id"`
 }
 
 func toKeyDTO(k store.VirtualKey, hasLimits bool) keyDTO {
 	d := keyDTO{ID: k.ID, Name: k.Name, Prefix: k.KeyPrefix, UserID: k.UserID, TeamID: k.TeamID,
 		ConfigID: k.ConfigID, ServiceAccountID: k.ServiceAccountID, Metadata: orRaw(k.Metadata, "{}"), Disabled: k.Disabled,
-		CreatedAt: k.CreatedAt.UTC(), UpdatedAt: k.UpdatedAt.UTC(), HasLimits: hasLimits, BudgetIDs: []string{}}
+		CreatedAt: k.CreatedAt.UTC(), UpdatedAt: k.UpdatedAt.UTC(), HasLimits: hasLimits, BudgetIDs: []string{}, PolicyID: k.PolicyID}
 	if !k.ExpiresAt.IsZero() {
 		t := k.ExpiresAt.UTC()
 		d.ExpiresAt = &t

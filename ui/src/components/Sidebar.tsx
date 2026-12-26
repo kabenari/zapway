@@ -27,7 +27,7 @@ const groups = [
     name: "Access",
     links: [
       { to: "/keys", label: "Keys" },
-      { to: "/budgets", label: "Budgets" },
+      { to: "/policies", label: "Policies" },
       { to: "/teams", label: "Teams" },
       { to: "/users", label: "Users" },
     ],
@@ -45,7 +45,11 @@ function subscribe(onChange: () => void) {
 
 const isPhone = () => window.matchMedia?.(PHONE).matches ?? false;
 
+/** A member's sidebar holds their keys only. */
+const memberGroups = [{ name: "Access", links: [{ to: "/keys", label: "Keys" }] }] as const;
+
 interface SidebarProps {
+  member?: boolean;
   email: string | undefined;
   onSignOut: () => void;
 }
@@ -119,7 +123,7 @@ function PhoneMenu(props: SidebarProps) {
   );
 }
 
-function Contents({ email, onSignOut, onNavigate }: SidebarProps & { onNavigate?: () => void }) {
+function Contents({ member, email, onSignOut, onNavigate }: SidebarProps & { onNavigate?: () => void }) {
   // A service account page is reached from Teams, so Teams stays highlighted on it.
   const onAccount = useRouterState({ select: (s) => s.location.pathname.startsWith("/service-accounts/") });
   const link = "block rounded px-2 py-1.5 text-sm hover:bg-slate-100";
@@ -127,7 +131,7 @@ function Contents({ email, onSignOut, onNavigate }: SidebarProps & { onNavigate?
   return (
     <>
       <nav aria-label="Main" className="flex-1 space-y-4 overflow-y-auto px-3 pb-3">
-        {groups.map((group) => (
+        {(member ? memberGroups : groups).map((group) => (
           <div key={group.name}>
             <h2 id={`nav-${group.name}`} className="px-2 pb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">
               {group.name}

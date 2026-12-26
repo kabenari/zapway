@@ -10,7 +10,7 @@ import (
 )
 
 const listUsageRollups = `-- name: ListUsageRollups :many
-SELECT granularity, bucket_start, key_id, user_id, team_id, provider, model, status, tag, requests, cache_hits, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_ms_sum, lat_le_50ms, lat_le_100ms, lat_le_250ms, lat_le_500ms, lat_le_1s, lat_le_2500ms, lat_le_5s, lat_le_10s, lat_le_30s, lat_gt_30s FROM usage_rollups
+SELECT granularity, bucket_start, key_id, user_id, team_id, provider, model, status, tag, requests, cache_hits, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_ms_sum, lat_le_50ms, lat_le_100ms, lat_le_250ms, lat_le_500ms, lat_le_1s, lat_le_2500ms, lat_le_5s, lat_le_10s, lat_le_30s, lat_gt_30s, limit_rejections FROM usage_rollups
 WHERE (?1 = '' OR granularity = ?1)
   AND bucket_start >= ?2
   AND bucket_start < ?3
@@ -59,6 +59,7 @@ func (q *Queries) ListUsageRollups(ctx context.Context, arg ListUsageRollupsPara
 			&i.LatLe10s,
 			&i.LatLe30s,
 			&i.LatGt30s,
+			&i.LimitRejections,
 		); err != nil {
 			return nil, err
 		}
@@ -78,12 +79,14 @@ INSERT INTO usage_rollups (
     granularity, bucket_start, key_id, user_id, team_id, provider, model, status, tag,
     requests, cache_hits, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_ms_sum,
     lat_le_50ms, lat_le_100ms, lat_le_250ms, lat_le_500ms, lat_le_1s,
-    lat_le_2500ms, lat_le_5s, lat_le_10s, lat_le_30s, lat_gt_30s
+    lat_le_2500ms, lat_le_5s, lat_le_10s, lat_le_30s, lat_gt_30s,
+    limit_rejections
 ) VALUES (
     ?, ?, ?, ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?,
-    ?, ?, ?, ?, ?
+    ?, ?, ?, ?, ?,
+    ?
 )
 ON CONFLICT (granularity, bucket_start, key_id, user_id, team_id, provider, model, status, tag) DO UPDATE SET
     requests       = usage_rollups.requests + excluded.requests,
@@ -102,36 +105,38 @@ ON CONFLICT (granularity, bucket_start, key_id, user_id, team_id, provider, mode
     lat_le_5s      = usage_rollups.lat_le_5s + excluded.lat_le_5s,
     lat_le_10s     = usage_rollups.lat_le_10s + excluded.lat_le_10s,
     lat_le_30s     = usage_rollups.lat_le_30s + excluded.lat_le_30s,
-    lat_gt_30s     = usage_rollups.lat_gt_30s + excluded.lat_gt_30s
+    lat_gt_30s     = usage_rollups.lat_gt_30s + excluded.lat_gt_30s,
+    limit_rejections = usage_rollups.limit_rejections + excluded.limit_rejections
 `
 
 type UpsertUsageRollupParams struct {
-	Granularity  string
-	BucketStart  int64
-	KeyID        string
-	UserID       string
-	TeamID       string
-	Provider     string
-	Model        string
-	Status       int64
-	Tag          string
-	Requests     int64
-	CacheHits    int64
-	InputTokens  int64
-	OutputTokens int64
-	CachedTokens int64
-	CostNanousd  int64
-	LatencyMsSum int64
-	LatLe50ms    int64
-	LatLe100ms   int64
-	LatLe250ms   int64
-	LatLe500ms   int64
-	LatLe1s      int64
-	LatLe2500ms  int64
-	LatLe5s      int64
-	LatLe10s     int64
-	LatLe30s     int64
-	LatGt30s     int64
+	Granularity     string
+	BucketStart     int64
+	KeyID           string
+	UserID          string
+	TeamID          string
+	Provider        string
+	Model           string
+	Status          int64
+	Tag             string
+	Requests        int64
+	CacheHits       int64
+	InputTokens     int64
+	OutputTokens    int64
+	CachedTokens    int64
+	CostNanousd     int64
+	LatencyMsSum    int64
+	LatLe50ms       int64
+	LatLe100ms      int64
+	LatLe250ms      int64
+	LatLe500ms      int64
+	LatLe1s         int64
+	LatLe2500ms     int64
+	LatLe5s         int64
+	LatLe10s        int64
+	LatLe30s        int64
+	LatGt30s        int64
+	LimitRejections int64
 }
 
 func (q *Queries) UpsertUsageRollup(ctx context.Context, arg UpsertUsageRollupParams) error {
@@ -162,6 +167,7 @@ func (q *Queries) UpsertUsageRollup(ctx context.Context, arg UpsertUsageRollupPa
 		arg.LatLe10s,
 		arg.LatLe30s,
 		arg.LatGt30s,
+		arg.LimitRejections,
 	)
 	return err
 }

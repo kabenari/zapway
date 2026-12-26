@@ -12,6 +12,7 @@ const stats = (cost: number, requests: number, errors = 0): UsageStats => ({
   cost_nanousd: cost,
   latency_avg_ms: 100,
   latency_p95_ms: 240,
+  limit_rejections: 0,
 });
 
 const report = (groups: UsageReport["groups"]): UsageReport => ({
@@ -41,7 +42,7 @@ async function render(path: string) {
         queries.push(url.searchParams);
         const dim = url.searchParams.get("group_by");
         const groups = dim
-          ? [{ dimensions: [{ name: dim, value: `${dim}-a`, label: `${dim} A` }], stats: stats(3_000_000_000, 8, 2) }]
+          ? [{ dimensions: [{ name: dim, value: `${dim}-a`, label: `${dim} A` }], stats: stats(3_000_000_000, 8, 2), series: [] }]
           : [];
         return json(report(groups));
       }) as typeof fetch,

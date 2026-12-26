@@ -12,7 +12,7 @@ const pages = [
   ["Models", "/models"],
   ["Configs", "/configs"],
   ["Keys", "/keys"],
-  ["Budgets", "/budgets"],
+  ["Policies", "/policies"],
   ["Teams", "/teams"],
   ["Users", "/users"],
   ["Playground", "/playground"],
@@ -59,9 +59,9 @@ describe("sidebar", () => {
 
   it("opens a page from the keyboard", async () => {
     const { user, app } = await renderApp("/keys");
-    within(await nav()).getByRole("link", { name: "Budgets" }).focus();
+    within(await nav()).getByRole("link", { name: "Policies" }).focus();
     await user.keyboard("{Enter}");
-    await waitFor(() => expect(app.router.state.location.pathname).toBe("/budgets"));
+    await waitFor(() => expect(app.router.state.location.pathname).toBe("/policies"));
   });
 
   it("collapses, remembers it and expands again", async () => {

@@ -33,7 +33,7 @@ func (s *Store) CreateVirtualKey(ctx context.Context, k store.VirtualKey) (store
 			UserID: nullStr(k.UserID), TeamID: nullStr(k.TeamID), ConfigID: nullStr(k.ConfigID),
 			Metadata: metadata, Disabled: k.Disabled, ExpiresAt: toMS(k.ExpiresAt),
 			CreatedAt: tsOr(k.CreatedAt, now), UpdatedAt: tsOr(k.UpdatedAt, now),
-			ServiceAccountID: nullStr(k.ServiceAccountID),
+			ServiceAccountID: nullStr(k.ServiceAccountID), PolicyID: nullStr(k.PolicyID),
 		})
 		return err
 	})
@@ -73,7 +73,7 @@ func (s *Store) UpdateVirtualKey(ctx context.Context, k store.VirtualKey) (store
 			Name: k.Name, KeyHash: k.KeyHash, KeyPrefix: k.KeyPrefix,
 			UserID: nullStr(k.UserID), TeamID: nullStr(k.TeamID), ConfigID: nullStr(k.ConfigID),
 			Metadata: metadata, Disabled: k.Disabled, ExpiresAt: toMS(k.ExpiresAt),
-			UpdatedAt: s.now().UnixMilli(), ID: k.ID,
+			UpdatedAt: s.now().UnixMilli(), ID: k.ID, PolicyID: nullStr(k.PolicyID),
 		})
 		return err
 	})
@@ -87,6 +87,9 @@ func (s *Store) UpdateVirtualKey(ctx context.Context, k store.VirtualKey) (store
 // in the same transaction.
 func (s *Store) DeleteVirtualKey(ctx context.Context, id string) error {
 	return s.deleteScoped(ctx, "delete virtual key", store.ScopeKey, id, func(q *sqlcgen.Queries) (int64, error) {
+		if err := q.DeleteRecentRequestsOfKey(ctx, id); err != nil {
+			return 0, err
+		}
 		return q.DeleteVirtualKey(ctx, id)
 	})
 }

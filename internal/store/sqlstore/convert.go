@@ -142,8 +142,8 @@ func keyFrom(r sqlcgen.VirtualKey) store.VirtualKey {
 		ID: r.ID, OrgID: r.OrgID, Name: r.Name, KeyHash: r.KeyHash, KeyPrefix: r.KeyPrefix,
 		UserID: strPtr(r.UserID), TeamID: strPtr(r.TeamID), ConfigID: strPtr(r.ConfigID),
 		Metadata: jsonRaw(r.Metadata), Disabled: r.Disabled, ExpiresAt: fromMS(r.ExpiresAt),
-		ServiceAccountID: strPtr(r.ServiceAccountID),
-		CreatedAt:        fromMS(r.CreatedAt), UpdatedAt: fromMS(r.UpdatedAt),
+		ServiceAccountID: strPtr(r.ServiceAccountID), PolicyID: strPtr(r.PolicyID),
+		CreatedAt: fromMS(r.CreatedAt), UpdatedAt: fromMS(r.UpdatedAt),
 	}
 }
 
@@ -210,6 +210,7 @@ func rollupFrom(r sqlcgen.UsageRollup) store.UsageRollup {
 		Status: int(r.Status), Tag: r.Tag,
 		Requests: r.Requests, CacheHits: r.CacheHits, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens,
 		CachedTokens: r.CachedTokens, CostNanoUSD: r.CostNanousd, LatencyMsSum: r.LatencyMsSum,
+		LimitRejections: r.LimitRejections,
 		LatencyBuckets: [10]int64{
 			r.LatLe50ms, r.LatLe100ms, r.LatLe250ms, r.LatLe500ms, r.LatLe1s,
 			r.LatLe2500ms, r.LatLe5s, r.LatLe10s, r.LatLe30s, r.LatGt30s,

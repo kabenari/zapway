@@ -179,6 +179,8 @@ type Pipeline struct {
 
 	// Owned by the writer goroutine.
 	agg      *aggregator
+	recent   []store.RecentRequest
+	recentW  RecentWriter // nil when the store keeps no recent requests
 	traceBuf []Event
 	traces   chan traceJob // to the trace goroutine; nil without a TraceWriter
 	backoff  time.Duration
@@ -192,7 +194,9 @@ var _ Sink = (*Pipeline)(nil)
 // New returns an unstarted Pipeline that writes rollups to w.
 func New(w RollupWriter, o Options) *Pipeline {
 	o = o.withDefaults()
+	recentW, _ := w.(RecentWriter)
 	return &Pipeline{
+		recentW:  recentW,
 		opts:     o,
 		w:        w,
 		in:       make(chan item, o.QueueSize),

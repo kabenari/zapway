@@ -118,34 +118,20 @@ describe("ConfigsPage", () => {
 });
 
 describe("key settings", () => {
-  it("saves config, lists, limits and budgets, keeping other policy fields", async () => {
+  it("saves the config and leaves the key's limits alone", async () => {
     const { user, fake } = await renderApp("/keys", {
       state: {
         keys: [key()],
-        policy: { required_metadata: ["team"] },
         configs: [{ id: "cfg_1", name: "team", body: {}, version: 1, created_at: "2026-06-01T12:00:00Z", updated_at: "2026-06-01T12:00:00Z" }],
       },
     });
     await user.click(await screen.findByRole("button", { name: "Settings for ci" }));
-    await user.selectOptions(await screen.findByLabelText("Routing config"), "cfg_1");
-    await user.type(screen.getByLabelText("Allowed models"), "openai/*{enter}team-default");
-    await user.type(screen.getByLabelText("Requests per minute"), "60");
-    await user.click(screen.getByLabelText("No limit on tokens per minute"));
-    await user.type(screen.getByLabelText("Budget, monthly (USD)"), "25");
-    await user.type(screen.getByLabelText("Denied models"), "openai/o1");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("option", { name: "team" });
+    await user.selectOptions(within(dialog).getByLabelText("Routing config"), "cfg_1");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(fake.callsTo("PATCH", /^\/keys\/key_1$/)[0]?.body).toEqual({ config_id: "cfg_1" });
-    expect(fake.callsTo("PUT", /limits$/)[0]?.body).toEqual({
-      allowed_models: ["openai/*", "team-default"],
-      rate_limits: { rpm: 60, tpm: 0 },
-      budgets: [{ period: "monthly", limit_usd: 25 }],
-    });
-    expect(fake.callsTo("PUT", /policy$/)[0]?.body).toEqual({
-      required_metadata: ["team"],
-      allow: ["openai/*", "team-default"],
-      rate_limits: { rpm: 60, tpm: 0 },
-      deny: ["openai/o1"],
-    });
+    expect(fake.callsTo("PUT", /keys/)).toHaveLength(0);
   });
 });

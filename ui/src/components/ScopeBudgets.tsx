@@ -2,7 +2,7 @@ import { type FormEvent, useState } from "react";
 import { type BudgetChange, useSaveScopeBudgets, useScopeBudgets } from "@/api/teamQueries";
 import type { Budget } from "@/api/wi24Queries";
 import { ErrorNotice } from "@/components/ErrorNotice";
-import { periods } from "@/components/KeyLimits";
+import { periods } from "@/components/fields";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

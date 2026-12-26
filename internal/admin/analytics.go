@@ -54,6 +54,8 @@ type analyticsQuery struct {
 	filters   map[string][]string
 	interval  time.Duration // 0 = no series
 	limit     int
+	// onlyKey restricts every row read, tag keys included, to one key.
+	onlyKey string
 }
 
 func parseAnalyticsQuery(q url.Values, now time.Time) (analyticsQuery, error) {
@@ -148,8 +150,8 @@ func parseAnalyticsQuery(q url.Values, now time.Time) (analyticsQuery, error) {
 
 // usageSum is the additive counters of a set of rollup rows.
 type usageSum struct {
-	requests, errors, in, out, cached, cost, latSum int64
-	lat                                             [10]int64
+	requests, errors, in, out, cached, cost, latSum, rejected int64
+	lat                                                       [10]int64
 }
 
 func (s *usageSum) add(o usageSum, sign int64) {
@@ -160,6 +162,7 @@ func (s *usageSum) add(o usageSum, sign int64) {
 	s.cached += sign * o.cached
 	s.cost += sign * o.cost
 	s.latSum += sign * o.latSum
+	s.rejected += sign * o.rejected
 	for i := range s.lat {
 		s.lat[i] += sign * o.lat[i]
 	}
@@ -167,7 +170,7 @@ func (s *usageSum) add(o usageSum, sign int64) {
 
 func sumOf(r store.UsageRollup) usageSum {
 	s := usageSum{requests: r.Requests, in: r.InputTokens, out: r.OutputTokens, cached: r.CachedTokens,
-		cost: r.CostNanoUSD, latSum: r.LatencyMsSum, lat: r.LatencyBuckets}
+		cost: r.CostNanoUSD, latSum: r.LatencyMsSum, lat: r.LatencyBuckets, rejected: r.LimitRejections}
 	if r.Status >= http.StatusBadRequest {
 		s.errors = r.Requests
 	}
@@ -206,11 +209,13 @@ type usageStats struct {
 	CostNanoUSD  int64  `json:"cost_nanousd"`
 	LatencyAvgMs *int64 `json:"latency_avg_ms"`
 	LatencyP95Ms *int64 `json:"latency_p95_ms"`
+	// LimitRejections counts requests the gateway's limits refused.
+	LimitRejections int64 `json:"limit_rejections"`
 }
 
 func (s usageSum) stats() usageStats {
 	out := usageStats{Requests: s.requests, Errors: s.errors, InputTokens: s.in, OutputTokens: s.out,
-		CachedTokens: s.cached, CostNanoUSD: s.cost}
+		CachedTokens: s.cached, CostNanoUSD: s.cost, LimitRejections: s.rejected}
 	if s.requests > 0 {
 		avg, p95 := s.latSum/s.requests, percentileMs(s.lat, 0.95)
 		out.LatencyAvgMs, out.LatencyP95Ms = &avg, &p95
@@ -227,6 +232,9 @@ type dimValue struct {
 type usageGroup struct {
 	Dimensions []dimValue `json:"dimensions"`
 	Stats      usageStats `json:"stats"`
+	// Series is this group over time, for the largest groups when interval and
+	// group_by are both set.
+	Series []usagePoint `json:"series"`
 }
 
 type usagePoint struct {
@@ -290,6 +298,23 @@ type groupAcc struct {
 	values   []string // per groupBy; the tag position holds the tag value
 	untagged bool
 	sum      usageSum
+	points   map[int64]*usageSum
+}
+
+// addAt adds s to the group and to its point in time.
+func (g *groupAcc) addAt(q analyticsQuery, at time.Time, s usageSum, sign int64) {
+	g.sum.add(s, sign)
+	if q.interval == 0 {
+		return
+	}
+	if g.points == nil {
+		g.points = map[int64]*usageSum{}
+	}
+	t := at.UTC().Truncate(q.interval).Unix()
+	if g.points[t] == nil {
+		g.points[t] = &usageSum{}
+	}
+	g.points[t].add(s, sign)
 }
 
 // groupKey is unambiguous: every part is length-prefixed, so no value can
@@ -340,6 +365,9 @@ func (a *api) aggregate(ctx context.Context, q analyticsQuery) (usageAgg, error)
 		}
 		start = end
 		for _, r := range rows {
+			if q.onlyKey != "" && r.KeyID != q.onlyKey {
+				continue
+			}
 			if k, _, ok := strings.Cut(r.Tag, "="); ok {
 				agg.tagKeys[k] = true
 			}
@@ -376,15 +404,15 @@ func (a *api) aggregate(ctx context.Context, q analyticsQuery) (usageAgg, error)
 			}
 			switch {
 			case tagAt < 0:
-				get(sliced, groupKey(values, -1), values).sum.add(s, 1)
+				get(sliced, groupKey(values, -1), values).addAt(q, r.BucketStart, s, 1)
 			case slice:
 				values[tagAt] = strings.TrimPrefix(r.Tag, prefix)
-				get(sliced, groupKey(values, -1), values).sum.add(s, 1)
+				get(sliced, groupKey(values, -1), values).addAt(q, r.BucketStart, s, 1)
 				if q.tagFilter == "" {
-					get(rest, groupKey(values, tagAt), values).sum.add(s, -1)
+					get(rest, groupKey(values, tagAt), values).addAt(q, r.BucketStart, s, -1)
 				}
 			case q.tagFilter == "":
-				get(rest, groupKey(values, tagAt), values).sum.add(s, 1)
+				get(rest, groupKey(values, tagAt), values).addAt(q, r.BucketStart, s, 1)
 			}
 		}
 	}
@@ -504,6 +532,30 @@ func (a *api) getUsageAnalytics(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	return a.writeUsage(w, r, q)
+}
+
+// splitGroups is how many groups carry their own series.
+const splitGroups = 8
+
+// series is the points of q's range, zero-filled so a chart shows quiet periods
+// as quiet.
+func (q analyticsQuery) series(points map[int64]*usageSum) []usagePoint {
+	out := []usagePoint{}
+	if q.interval == 0 {
+		return out
+	}
+	for t := q.from.Truncate(q.interval); t.Before(q.to); t = t.Add(q.interval) {
+		var s usageSum
+		if p := points[t.Unix()]; p != nil {
+			s = *p
+		}
+		out = append(out, usagePoint{Time: t, Stats: s.stats()})
+	}
+	return out
+}
+
+func (a *api) writeUsage(w http.ResponseWriter, r *http.Request, q analyticsQuery) error {
 	agg, err := a.aggregate(r.Context(), q)
 	if err != nil {
 		return err
@@ -519,18 +571,13 @@ func (a *api) getUsageAnalytics(w http.ResponseWriter, r *http.Request) error {
 			out.Truncated = true
 			break
 		}
-		out.Groups = append(out.Groups, usageGroup{Dimensions: q.describe(g, names), Stats: g.sum.stats()})
-	}
-	if q.interval > 0 {
-		// Zero-filled, so a chart shows quiet periods as quiet.
-		for t := q.from.Truncate(q.interval); t.Before(q.to); t = t.Add(q.interval) {
-			var s usageSum
-			if p := agg.points[t.Unix()]; p != nil {
-				s = *p
-			}
-			out.Series = append(out.Series, usagePoint{Time: t, Stats: s.stats()})
+		group := usageGroup{Dimensions: q.describe(g, names), Stats: g.sum.stats(), Series: []usagePoint{}}
+		if i < splitGroups {
+			group.Series = q.series(g.points)
 		}
+		out.Groups = append(out.Groups, group)
 	}
+	out.Series = q.series(agg.points)
 	for k := range agg.tagKeys {
 		out.TagKeys = append(out.TagKeys, k)
 	}
@@ -575,7 +622,7 @@ func (a *api) exportUsageCSV(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	header = append(header, "requests", "errors", "input_tokens", "output_tokens", "cached_tokens",
-		"cost_usd", "latency_avg_ms", "latency_p95_ms")
+		"cost_usd", "latency_avg_ms", "latency_p95_ms", "limit_rejections")
 	var buf bytes.Buffer
 	cw := csv.NewWriter(&buf)
 	_ = cw.Write(header)
@@ -600,7 +647,7 @@ func (a *api) exportUsageCSV(w http.ResponseWriter, r *http.Request) error {
 		n := strconv.FormatInt
 		rec = append(rec, n(s.Requests, 10), n(s.Errors, 10), n(s.InputTokens, 10), n(s.OutputTokens, 10),
 			n(s.CachedTokens, 10), fmt.Sprintf("%d.%09d", s.CostNanoUSD/1e9, s.CostNanoUSD%1e9),
-			opt(s.LatencyAvgMs), opt(s.LatencyP95Ms))
+			opt(s.LatencyAvgMs), opt(s.LatencyP95Ms), n(s.LimitRejections, 10))
 		_ = cw.Write(rec)
 	}
 	if len(q.groupBy) == 0 {

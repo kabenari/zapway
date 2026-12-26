@@ -113,6 +113,17 @@ Stop the gateway, back up the data directory (the `zapway-data` volume, mounted
 at `/data`, or the Postgres database) and `GW_MASTER_KEY`, then start the new version on the same data.
 Database migrations run at startup.
 
+#### Limit policies
+
+In the admin UI a key gets its limits from a named policy (Policies page): allowed
+and denied models, requests and tokens per minute, budgets (per key, or one pot
+shared by the policy's keys) and request logging. Editing a policy changes every
+key on it. A key's owner can ask for another policy; an admin approves or rejects
+it. Upgrading changes no existing key: each keeps its own limits until an admin
+gives it a policy. A shared budget without a provider appears as a shared policy
+that cannot be given to a key until its models and rate limits are filled in.
+The API still accepts limits stated on a key, as below.
+
 #### Upgrading: every key now needs limits
 
 A virtual key works only when its own limits are all stated: allowed models,
@@ -122,7 +133,7 @@ as unlimited. There is no automatic migration.
 
 1. After upgrading, keys without complete limits answer 403 `key_limits_missing`.
    The Keys page marks them "No limits: refused" (API: `"has_limits": false`).
-2. For each, save its limits under Keys, Settings, or call the API. The key
+2. For each, pick a policy under Keys, Settings, or call the API. The key
    string does not change, and existing keys keep their expiry (or none).
 
    ```bash

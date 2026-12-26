@@ -105,6 +105,12 @@ var auditedOps = map[string]auditOp{
 	"updateAlias": {action: "alias.update", resource: "alias", idParam: "id"},
 	"deleteAlias": {action: "alias.delete", resource: "alias", idParam: "id"},
 
+	"createLimitPolicy":     {action: "limit_policy.create", resource: "limit_policy"},
+	"updateLimitPolicy":     {action: "limit_policy.update", resource: "limit_policy", idParam: "id"},
+	"deleteLimitPolicy":     {action: "limit_policy.delete", resource: "limit_policy", idParam: "id"},
+	"createPolicyRequest":   {action: "policy_request.create", resource: "key", idParam: "id"},
+	"approvePolicyRequest":  {action: "policy_request.approve", resource: "key", idParam: "id"},
+	"rejectPolicyRequest":   {action: "policy_request.reject", resource: "key", idParam: "id"},
 	"createModelDeployment": {action: "model_deployment.create", resource: "model_deployment"},
 	"updateModelDeployment": {action: "model_deployment.update", resource: "model_deployment", idParam: "id"},
 	"deleteModelDeployment": {action: "model_deployment.delete", resource: "model_deployment", idParam: "id"},
@@ -125,6 +131,7 @@ var auditSafeFields = func() map[string]bool {
 		name slug type role email disabled enabled weight label
 		team_id user_id service_account_id config_id provider_id upstream_id expires_at
 		period limit_usd budgets unlimited_budget budget_ids allowed_models rate_limits rpm tpm
+		policy_id budget_mode denied_models provider_budget_ids request_logging
 		allow deny required_metadata budget_enforcement default_output_reservation tracing zero_retention
 		models deployments model capabilities`) {
 		m[f] = true

@@ -1,6 +1,6 @@
 -- name: CreateVirtualKey :one
-INSERT INTO virtual_keys (id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO virtual_keys (id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id, policy_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING *;
 
 -- name: GetVirtualKey :one
@@ -14,7 +14,7 @@ SELECT * FROM virtual_keys WHERE org_id = ? ORDER BY created_at, id;
 
 -- name: UpdateVirtualKey :one
 UPDATE virtual_keys
-SET name = ?, key_hash = ?, key_prefix = ?, user_id = ?, team_id = ?, config_id = ?, metadata = ?, disabled = ?, expires_at = ?, updated_at = ?
+SET name = ?, key_hash = ?, key_prefix = ?, user_id = ?, team_id = ?, config_id = ?, metadata = ?, disabled = ?, expires_at = ?, updated_at = ?, policy_id = ?
 WHERE id = ?
 RETURNING *;
 

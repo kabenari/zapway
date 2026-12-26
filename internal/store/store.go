@@ -262,6 +262,8 @@ type Store interface {
 	ServiceAccounts
 	Keys
 	SharedBudgets
+	LimitPolicies
+	RecentRequests
 	Providers
 	Credentials
 	Models
