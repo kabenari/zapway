@@ -13,7 +13,7 @@ Thanks for helping. This file covers how to propose, build and submit changes.
 
 ## Development setup
 
-Requirements: Go 1.25+, `golangci-lint`, Node 22+ for the admin UI, and Docker
+Requirements: Go 1.26.12+, `golangci-lint`, Node 22+ for the admin UI, and Docker
 for the compose stack. After a dependency change, run `make notices`.
 
 ```bash

@@ -268,52 +268,100 @@ func TestSessionsConcurrentUse(t *testing.T) {
 	}
 }
 
-func TestThrottleBlocksAfterMaxFailures(t *testing.T) {
+func TestThrottleBlocksAddressAndAccountPair(t *testing.T) {
 	c := newClock()
 	th := auth.NewThrottle(auth.ThrottleOptions{MaxFailures: 3, Window: time.Minute, Now: c.Now})
 	for i := range 3 {
-		if ok, _ := th.Allow("k"); !ok {
+		if v := th.Attempt("192.0.2.1", "a"); v.Blocked {
 			t.Fatalf("blocked after %d failures", i)
 		}
-		th.Failure("k")
 	}
-	ok, retry := th.Allow("k")
-	if ok || retry <= 0 || retry > time.Minute {
-		t.Errorf("Allow = %v, %v; want blocked with retry in (0, 1m]", ok, retry)
+	v := th.Attempt("192.0.2.1", "a")
+	if !v.Blocked || v.RetryAfter <= 0 || v.RetryAfter > time.Minute {
+		t.Errorf("verdict = %+v; want blocked with retry in (0, 1m]", v)
 	}
-	if ok, _ := th.Allow("other"); !ok {
-		t.Error("unrelated key blocked")
-	}
-}
-
-func TestThrottleSuccessClearsKey(t *testing.T) {
-	th := auth.NewThrottle(auth.ThrottleOptions{MaxFailures: 1})
-	th.Failure("k")
-	th.Success("k")
-	if ok, _ := th.Allow("k"); !ok {
-		t.Error("blocked after Success")
-	}
-}
-
-func TestThrottleWindowExpires(t *testing.T) {
-	c := newClock()
-	th := auth.NewThrottle(auth.ThrottleOptions{MaxFailures: 1, Window: time.Minute, Now: c.Now})
-	th.Failure("k")
-	if ok, _ := th.Allow("k"); ok {
-		t.Fatal("not blocked")
+	if th.Attempt("192.0.2.1", "b").Blocked || th.Attempt("192.0.2.2", "a").Blocked {
+		t.Error("unrelated pair blocked")
 	}
 	c.Advance(time.Minute)
-	if ok, _ := th.Allow("k"); !ok {
+	if th.Attempt("192.0.2.1", "a").Blocked {
 		t.Error("still blocked after the window")
 	}
 }
 
-func TestThrottleBoundedEntries(t *testing.T) {
-	th := auth.NewThrottle(auth.ThrottleOptions{MaxEntries: 5})
+func TestThrottleSuccessTakesTheAttemptBack(t *testing.T) {
+	th := auth.NewThrottle(auth.ThrottleOptions{MaxFailures: 1, MaxPerAddr: 1, AccountFree: 1})
+	for i := range 5 {
+		if v := th.Attempt("192.0.2.1", "a"); v.Blocked || v.Delay != 0 {
+			t.Fatalf("attempt %d = %+v", i, v)
+		}
+		th.Success("192.0.2.1", "a")
+	}
+}
+
+func TestThrottleSlowsOneAddressAndOneAccount(t *testing.T) {
+	th := auth.NewThrottle(auth.ThrottleOptions{})
+	blocked := 0
 	for i := range 100 {
-		th.Failure(fmt.Sprintf("k%d", i))
+		if th.Attempt("192.0.2.1", fmt.Sprintf("u%d@example.com", i)).Blocked {
+			blocked++
+		}
+	}
+	if blocked != 70 {
+		t.Errorf("100 emails from one address: %d blocked, want 70", blocked)
+	}
+	var delayed int
+	var longest time.Duration
+	for i := range 100 {
+		v := th.Attempt(fmt.Sprintf("198.51.100.%d", i), "admin@example.com")
+		if v.Blocked {
+			t.Fatalf("the account was locked at address %d", i)
+		}
+		if v.Delay > 0 {
+			delayed++
+		}
+		longest = max(longest, v.Delay)
+	}
+	if delayed != 90 || longest != 5*time.Second {
+		t.Errorf("100 addresses on one account: %d delayed, longest %v", delayed, longest)
+	}
+}
+
+func TestThrottleGroupsIPv6By64(t *testing.T) {
+	th := auth.NewThrottle(auth.ThrottleOptions{MaxPerAddr: 2})
+	th.Attempt("2001:db8::1", "a")
+	th.Attempt("2001:db8::2", "b")
+	if !th.Attempt("2001:db8::3", "c").Blocked {
+		t.Error("same /64 not blocked")
+	}
+	if th.Attempt("2001:db8:0:1::1", "c").Blocked {
+		t.Error("another /64 blocked")
+	}
+}
+
+func TestThrottleFullTableKeepsBlocks(t *testing.T) {
+	th := auth.NewThrottle(auth.ThrottleOptions{MaxEntries: 5, MaxFailures: 2, MaxPerAddr: 2, AccountFree: 1})
+	th.Attempt("192.0.2.1", "victim")
+	th.Attempt("192.0.2.1", "victim")
+	for i := range 100 {
+		th.Attempt(fmt.Sprintf("10.0.0.%d", i), fmt.Sprintf("k%d", i))
 		if th.Len() > 5 {
 			t.Fatalf("Len = %d exceeds cap", th.Len())
 		}
+	}
+	if !th.Attempt("192.0.2.1", "victim").Blocked {
+		t.Error("filling the table lifted a block")
+	}
+	if th.Attempt("192.0.2.9", "victim").Delay == 0 {
+		t.Error("filling the table lifted the account delay")
+	}
+	// A table full of active entries slows a new account instead of forgetting one.
+	for i := range 10 {
+		for j := range 2 {
+			th.Attempt(fmt.Sprintf("10.1.%d.%d", i, j), fmt.Sprintf("hot%d", i))
+		}
+	}
+	if v := th.Attempt("192.0.2.50", "newcomer"); v.Blocked || v.Delay != 5*time.Second {
+		t.Errorf("newcomer = %+v, want the longest delay", v)
 	}
 }

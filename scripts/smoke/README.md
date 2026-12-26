@@ -66,7 +66,7 @@ into the SQLite file. Run it with the gateway stopped, then start the gateway
 ```bash
 go run ./scripts/seed -db data/zapway.db -base-url http://localhost:11434/v1 -model llama3.2
 # prints:  key: gw-...   model: ollama/llama3.2
-make run &
+GW_ALLOWED_PRIVATE_HOSTS=localhost make run &   # without it, loopback providers are refused
 GW_KEY=<printed key> SMOKE_MODELS=ollama/llama3.2 SMOKE_ONLY=ops,auth,chat,stream make smoke
 ```
 
@@ -95,6 +95,15 @@ GW_URL=http://127.0.0.1:18080 GW_ADMIN_URL=http://127.0.0.1:18081 SMOKE_ONLY=ops
 The group also covers the playground (WI-25): `/playground/info`, a run without a
 key or config is refused, and a run as a new key streams and ends with a
 `gw.trace` frame. The stream check prints `SKIP` without a live upstream.
+
+It also checks login hardening (WI-43): two `Authorization` headers are refused
+on both ports, a browser login returns no token, and a password change ends the
+user's other sessions. The cookie check assumes `GW_PUBLIC_URL` is not an
+`https://` URL while the smoke run uses plain HTTP.
+
+It also checks key limits (WI-41): a key cannot be created without them or have
+them removed, a model outside the key's list is refused, so is an unpriced model
+under a budget, and at rpm 1 the second call is a 429.
 
 It also checks roles (WI-27): it creates a throwaway viewer, confirms it can
 read but not create a key even with forged identity headers, and deletes it.

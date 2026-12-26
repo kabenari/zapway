@@ -1,3 +1,4 @@
+import type { KeyLimitsBody } from "@/components/KeyLimits";
 import type { Alias, Budget, Config, KeyPolicy } from "@/api/wi24Queries";
 import type { Credential, Key, Model, Provider, ProviderManifest, User } from "@/api/queries";
 
@@ -66,6 +67,7 @@ export function key(over: Partial<Key> = {}): Key {
     expires_at: null,
     created_at: NOW,
     updated_at: NOW,
+    has_limits: true,
     ...over,
   };
 }
@@ -189,6 +191,13 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
       return new Response(null, { status: 204 });
     }
     if (req.method === "GET" && path === "/auth/me") return json(200, state.user);
+    if (req.method === "POST" && path === "/auth/password") {
+      const b = body as { current_password: string };
+      if (b.current_password !== ADMIN_PASSWORD) {
+        return json(400, errBody("invalid_credentials", "current password is incorrect"));
+      }
+      return new Response(null, { status: 204 });
+    }
     if (req.method === "GET" && path === "/provider-types") return json(200, { data: state.types });
 
     let m: RegExpMatchArray | null;
@@ -294,6 +303,15 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
       if (req.method === "PUT") state.policy = body as KeyPolicy;
       return json(200, state.policy);
     }
+    if ((m = path.match(/^\/keys\/([^/]+)\/limits$/)) && req.method === "PUT") {
+      const k = state.keys.find((x) => x.id === m?.[1]);
+      if (!k) return json(404, errBody("not_found", "Key not found."));
+      const b = body as KeyLimitsBody;
+      state.policy = { ...state.policy, allow: b.allowed_models, rate_limits: b.rate_limits, unlimited_budget: b.unlimited_budget };
+      state.budgets = (b.budgets ?? []).map((x) => ({ ...x, spent_usd: 0, reset_at: null }));
+      k.has_limits = true;
+      return json(200, k);
+    }
     if (/^\/keys\/[^/]+\/budgets$/.test(path)) return json(200, { data: state.budgets });
     if ((m = path.match(/^\/keys\/[^/]+\/budgets\/([^/]+)$/))) {
       if (req.method === "DELETE") return new Response(null, { status: 204 });
@@ -309,8 +327,8 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     if (path === "/keys") {
       if (req.method === "GET") return json(200, page(state.keys, url.searchParams, state.pageSize));
       if (req.method === "POST") {
-        const b = body as { name: string; expires_at?: string };
-        const k = key({ id: id("key"), name: b.name, expires_at: b.expires_at ?? null, prefix: "gw-newk" });
+        const b = body as { name: string; expires_at: string | null };
+        const k = key({ id: id("key"), name: b.name, expires_at: b.expires_at, prefix: "gw-newk" });
         state.keys.push(k);
         return json(201, { ...k, key: "gw-PLAINTEXT-ONLY-ONCE" });
       }

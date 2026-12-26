@@ -184,6 +184,9 @@ func newEnv(t testing.TB, up http.Handler, eo envOpts) *env {
 	e.token, e.keyID = mkKey("ok", func(vk *store.VirtualKey) { vk.UserID, vk.TeamID = &user.ID, &team.ID })
 	e.disabledToken, _ = mkKey("disabled", func(vk *store.VirtualKey) { vk.Disabled = true })
 	e.expiredToken, _ = mkKey("expired", func(vk *store.VirtualKey) { vk.ExpiresAt = time.Now().Add(-time.Hour) })
+	// The valid key states every limit, or the data plane refuses it.
+	_, err = st.UpsertPolicy(ctx, store.ScopeKey, e.keyID, json.RawMessage(completeLimits))
+	must(t, err)
 
 	base := e.upstream.URL + "/v1"
 	prov := func(org, slug string, enabled bool, settings string) store.Provider {
@@ -333,9 +336,50 @@ func (e *env) setKeyConfig(cfgID string) {
 	e.rebuild()
 }
 
+// completeLimits is the key policy that states every limit and restricts
+// nothing.
+const completeLimits = `{"allow":["*"],"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":true}`
+
+// completed fills the limits a key policy body leaves out from completeLimits,
+// so a test states only what it is about. A body that is not a JSON object is
+// returned unchanged.
+func completed(t testing.TB, body string) string {
+	t.Helper()
+	var got, def map[string]any
+	if json.Unmarshal([]byte(body), &got) != nil || got == nil {
+		return body
+	}
+	must(t, json.Unmarshal([]byte(completeLimits), &def))
+	if rl, ok := got["rate_limits"].(map[string]any); ok {
+		for k, v := range def["rate_limits"].(map[string]any) {
+			if _, set := rl[k]; !set {
+				rl[k] = v
+			}
+		}
+	}
+	for k, v := range def {
+		if _, set := got[k]; !set {
+			got[k] = v
+		}
+	}
+	b, err := json.Marshal(got)
+	must(t, err)
+	return string(b)
+}
+
 // setPolicy upserts the policy body of one scope and publishes a fresh
-// snapshot, so the next request sees it.
+// snapshot, so the next request sees it. A key policy is completed first; use
+// setRawPolicy to store an incomplete one.
 func (e *env) setPolicy(scope store.ScopeType, id, body string) {
+	e.t.Helper()
+	if scope == store.ScopeKey {
+		body = completed(e.t, body)
+	}
+	e.setRawPolicy(scope, id, body)
+}
+
+// setRawPolicy is setPolicy storing body as given.
+func (e *env) setRawPolicy(scope store.ScopeType, id, body string) {
 	e.t.Helper()
 	_, err := e.st.UpsertPolicy(e.t.Context(), scope, id, json.RawMessage(body))
 	must(e.t, err)

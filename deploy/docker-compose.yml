@@ -21,9 +21,17 @@ services:
     environment:
       # Required, with no default: no committed file may hold a usable secret.
       GW_MASTER_KEY: ${GW_MASTER_KEY:?run deploy/init-env.sh, or set GW_MASTER_KEY (openssl rand -base64 32)}
+      # Only during a master key rotation; see the README.
+      GW_MASTER_KEY_PREVIOUS: ${GW_MASTER_KEY_PREVIOUS:-}
       GW_ADMIN_EMAIL: ${GW_ADMIN_EMAIL:?run deploy/init-env.sh, or set GW_ADMIN_EMAIL}
       GW_ADMIN_PASSWORD: ${GW_ADMIN_PASSWORD:?run deploy/init-env.sh, or set GW_ADMIN_PASSWORD (12 to 256 characters)}
       GW_LOG_LEVEL: ${GW_LOG_LEVEL:-info}
+      # Private and loopback provider hosts the gateway may call. "ollama" is
+      # the service below; keep it in the list if you add your own.
+      GW_ALLOWED_PRIVATE_HOSTS: ${GW_ALLOWED_PRIVATE_HOSTS:-ollama}
+      # Hosts besides the cloud vendor's that may receive the gateway's own
+      # cloud identity tokens. See the README.
+      GW_ALLOWED_IDENTITY_HOSTS: ${GW_ALLOWED_IDENTITY_HOSTS:-}
     # Loopback only by default. The admin plane holds the bootstrap admin, so a
     # quickstart must not expose it to the LAN. ZW_PUBLISH_HOST=0.0.0.0 opts in.
     ports:

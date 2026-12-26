@@ -113,6 +113,13 @@ func scopeNoun(scope string) string {
 // name or another tenant's data. An error that is not a *policy.QuotaError
 // maps to a generic 500.
 func quotaError(surface canonical.Surface, err error) apiError {
+	switch {
+	case errors.Is(err, policy.ErrUnpriced):
+		return apiError{Status: http.StatusForbidden, Type: typePermission, Code: "model_unpriced",
+			Message: "A budget applies and the model has no price, so the request cannot be admitted."}
+	case errors.Is(err, policy.ErrLimitOutOfRange):
+		return errInvalidRequest("'n' or the output token limit is out of range.")
+	}
 	var qe *policy.QuotaError
 	if !errors.As(err, &qe) {
 		return apiError{Status: http.StatusInternalServerError, Type: typeAPI, Code: "admission_error", Message: "The request could not be admitted."}
@@ -120,6 +127,10 @@ func quotaError(surface canonical.Surface, err error) apiError {
 	anthropic := surface == canonical.SurfaceMessages
 	e := apiError{Status: http.StatusTooManyRequests}
 	switch qe.Kind {
+	case policy.QuotaParallel:
+		e.RetryAfter = qe.RetryAfter
+		e.Type, e.Code = "requests", "rate_limit_exceeded"
+		e.Message = "Too many requests in flight for this API key."
 	case policy.QuotaRPM, policy.QuotaTPM:
 		e.RetryAfter = qe.RetryAfter
 		e.Code = "rate_limit_exceeded"
@@ -145,6 +156,11 @@ func quotaError(surface canonical.Surface, err error) apiError {
 
 func errInvalidRequest(msg string) apiError {
 	return apiError{Status: http.StatusBadRequest, Type: typeInvalidRequest, Code: "invalid_request", Message: msg}
+}
+
+var errKeyLimitsMissing = apiError{
+	Status: http.StatusForbidden, Type: typePermission, Code: "key_limits_missing",
+	Message: "This API key has no complete limits. An administrator must set its allowed models, rate limits and budget.",
 }
 
 var errUnauthorized = apiError{

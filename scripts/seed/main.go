@@ -122,8 +122,14 @@ func seed(ctx context.Context, getenv func(string) string, dbPath, baseURL, mode
 	if err != nil {
 		return result{}, err
 	}
-	if _, err := st.CreateVirtualKey(ctx, store.VirtualKey{OrgID: org.ID, Name: "seed", KeyHash: gk.Hash, KeyPrefix: gk.Prefix}); err != nil {
+	key, err := st.CreateVirtualKey(ctx, store.VirtualKey{OrgID: org.ID, Name: "seed", KeyHash: gk.Hash, KeyPrefix: gk.Prefix})
+	if err != nil {
 		return result{}, fmt.Errorf("virtual key: %w", err)
+	}
+	// A key without stated limits is refused; this local dev key states each as unlimited.
+	limits := json.RawMessage(`{"allow":["*"],"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":true}`)
+	if _, err := st.UpsertPolicy(ctx, store.ScopeKey, key.ID, limits); err != nil {
+		return result{}, fmt.Errorf("key limits: %w", err)
 	}
 	return result{Key: gk.Plaintext.Reveal(), Slug: provSlug + "/" + model}, nil
 }

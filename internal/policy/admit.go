@@ -2,6 +2,7 @@ package policy
 
 import (
 	"log/slog"
+	"math"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -56,6 +57,7 @@ type Admitter struct {
 
 	buckets sync.Map // key ID -> *keyBuckets
 	led     *ledger
+	slots   sync.Map // key ID -> *atomic.Int64, requests in flight
 
 	admitted, rejectedRate, rejectedBudget, flushErrors atomic.Int64
 
@@ -87,6 +89,26 @@ func (a *Admitter) Stats() AdmitStats {
 		Admitted: a.admitted.Load(), RejectedRate: a.rejectedRate.Load(),
 		RejectedBudget: a.rejectedBudget.Load(), FlushErrors: a.flushErrors.Load(),
 	}
+}
+
+// Acquire takes one of the key's parallel-request slots; limit 0 or less means
+// no limit. The caller calls release once when the request ends. With no slot
+// free it returns a *QuotaError of kind QuotaParallel. It reads only memory.
+func (a *Admitter) Acquire(keyID string, limit int64) (release func(), err error) {
+	if limit <= 0 {
+		return func() {}, nil
+	}
+	v, ok := a.slots.Load(keyID)
+	if !ok {
+		v, _ = a.slots.LoadOrStore(keyID, new(atomic.Int64))
+	}
+	n := v.(*atomic.Int64)
+	if n.Add(1) > limit {
+		n.Add(-1)
+		a.rejectedRate.Add(1)
+		return nil, &QuotaError{Kind: QuotaParallel, RetryAfter: time.Second}
+	}
+	return sync.OnceFunc(func() { n.Add(-1) }), nil
 }
 
 // Ticket is one admitted request's reservation. Settle or Release exactly
@@ -140,6 +162,29 @@ func (t *Ticket) Settle(tokens int, cost int64) {
 	}
 }
 
+// Abandon ends a request that reached a provider and reported no usage: it
+// refunds the budget reservation but keeps the RPM and TPM charge, so failing
+// calls still count against the rate limits. It is a no-op after Settle or
+// Release.
+func (t *Ticket) Abandon() {
+	if t == nil || !t.done.CompareAndSwap(false, true) {
+		return
+	}
+	t.unreserve()
+}
+
+// unreserve returns the budget reservation.
+func (t *Ticket) unreserve() {
+	if len(t.entries) == 0 {
+		return
+	}
+	t.a.led.mu.Lock()
+	defer t.a.led.mu.Unlock()
+	for _, e := range t.entries {
+		e.reserved = max(e.reserved-t.resCost, 0)
+	}
+}
+
 // Release cancels without spend: it refunds the budget reservation and the
 // RPM and TPM tokens taken at admission. It is a no-op after Settle.
 func (t *Ticket) Release() {
@@ -147,13 +192,7 @@ func (t *Ticket) Release() {
 		return
 	}
 	now := t.a.now()
-	if len(t.entries) > 0 {
-		t.a.led.mu.Lock()
-		for _, e := range t.entries {
-			e.reserved = max(e.reserved-t.resCost, 0)
-		}
-		t.a.led.mu.Unlock()
-	}
+	t.unreserve()
 	if t.rpm != nil {
 		t.rpm.give(now, 1)
 	}
@@ -172,8 +211,13 @@ func maxCost(rates []pricing.Rates, in, out int) int64 {
 }
 
 // Admit applies, in order: RPM, TPM, budgets. Any failure refunds what the
-// earlier steps took and returns a *QuotaError. It reads only memory.
+// earlier steps took and returns a *QuotaError, or ErrUnpriced when a budget
+// applies to an unpriced target. Out-of-range Choices or RequestedOutput give
+// ErrLimitOutOfRange before anything is taken. It reads only memory.
 func (a *Admitter) Admit(req AdmitRequest) (*Ticket, error) {
+	if req.Choices < 0 || req.Choices > MaxChoices || req.RequestedOutput < 0 || req.RequestedOutput > MaxOutputTokens {
+		return nil, ErrLimitOutOfRange
+	}
 	now := a.now()
 	eff := req.Eff
 	if eff == nil {
@@ -192,7 +236,7 @@ func (a *Admitter) Admit(req AdmitRequest) (*Ticket, error) {
 			out = min(out, req.ModelMaxOutput)
 		}
 	}
-	resTokens := int64(in) + int64(out)*int64(choices)
+	resTokens := satAdd(int64(in), satMul(int64(out), int64(choices)))
 
 	t := &Ticket{a: a}
 
@@ -228,7 +272,7 @@ func (a *Admitter) Admit(req AdmitRequest) (*Ticket, error) {
 	}
 	if clamp > 0 {
 		t.clamped = clamp
-		newTokens := int64(in) + int64(clamp)*int64(choices)
+		newTokens := satAdd(int64(in), satMul(int64(clamp), int64(choices)))
 		if t.tpm != nil {
 			if newTaken := min(float64(newTokens), t.tpm.capacityNow()); newTaken < t.tpmTaken {
 				t.tpm.give(now, t.tpmTaken-newTaken)
@@ -284,11 +328,18 @@ func (a *Admitter) reserve(t *Ticket, req AdmitRequest, eff *Effective, now time
 	if len(es) == 0 {
 		return 0, nil
 	}
+	// An unpriced target would cost 0 and pass any budget. No rates at all is
+	// the same thing.
+	if len(req.Rates) == 0 || slices.ContainsFunc(req.Rates, func(r pricing.Rates) bool { return !r.Priced() }) {
+		return 0, ErrUnpriced
+	}
 	for _, e := range es {
 		e.rollover(now)
 	}
 
-	cost := func(o int) int64 { return maxCost(req.Rates, in, o*choices) }
+	cost := func(o int) int64 {
+		return maxCost(req.Rates, in, int(min(satMul(int64(o), int64(choices)), math.MaxInt)))
+	}
 	resCost := cost(out)
 
 	if eff.Enforcement() == EnforceStrict {

@@ -209,13 +209,13 @@ func TestConfigsAndAliases(t *testing.T) {
 
 func TestKeyPolicyAndBudgets(t *testing.T) {
 	f := newFx(t)
-	id, _ := f.mkKey("k")
+	id, _ := f.bareKey()
 	base := apiBase + "/keys/" + id
 
 	if r := f.do("GET", base+"/policy", nil); strings.TrimSpace(string(r.Body)) != "{}" {
 		t.Fatalf("empty policy = %s", r.Body)
 	}
-	f.must(f.do("PUT", base+"/policy", map[string]any{"allow": []string{"a/*"}, "rate_limits": map[string]any{"rpm": 10}}), 200)
+	f.must(f.do("PUT", base+"/policy", map[string]any{"allow": []string{"a/*"}, "rate_limits": map[string]any{"rpm": 10, "tpm": 0}, "unlimited_budget": true}), 200)
 	if r := f.do("GET", base+"/policy", nil); !strings.Contains(string(r.Body), `"rpm":10`) {
 		t.Fatalf("policy = %s", r.Body)
 	}
@@ -224,9 +224,8 @@ func TestKeyPolicyAndBudgets(t *testing.T) {
 			t.Errorf("%v = %d %s", bad, r.Code, r.Body)
 		}
 	}
-	f.must(f.do("PUT", base+"/policy", map[string]any{}), 200)
-	if r := f.do("GET", base+"/policy", nil); strings.TrimSpace(string(r.Body)) != "{}" {
-		t.Fatalf("cleared policy = %s", r.Body)
+	if r := f.do("PUT", base+"/policy", map[string]any{}); r.Code != 400 {
+		t.Errorf("clearing a key policy = %d %s, want 400", r.Code, r.Body)
 	}
 
 	f.must(f.do("PUT", base+"/budgets/monthly", map[string]any{"limit_usd": 12.5}), 200)

@@ -1,12 +1,14 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"net"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/store"
 )
@@ -17,7 +19,8 @@ type loginRequest struct {
 }
 
 type loginResponse struct {
-	Token     string    `json:"token"`
+	// Token is left out for a browser, which uses the HttpOnly cookie.
+	Token     string    `json:"token,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
 	User      userDTO   `json:"user"`
 }
@@ -42,15 +45,12 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) error {
 	if len(email) > 320 || len(req.Password.Reveal()) > 4*1024 {
 		return badRequest("email or password is too long")
 	}
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		ip = r.RemoteAddr
-	}
-	key := ip + "|" + email
-	if ok, retry := a.throttle.Allow(key); !ok {
-		return apiError{Status: http.StatusTooManyRequests, Code: codeRateLimited, Message: "too many failed logins; try again later", RetryAfter: retry}
-	}
+	ip := clientIP(r)
 	ctx := r.Context()
+
+	if err := a.throttlePassword(ctx, ip, email); err != nil {
+		return err
+	}
 
 	var user store.User
 	found := false
@@ -69,7 +69,6 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !found || user.Disabled || user.AuthSource != "local" || user.PasswordHash == "" {
 		a.hasher.VerifyDummy(ctx, req.Password)
-		a.throttle.Failure(key)
 		return errInvalidCredentials()
 	}
 	ok, rehash, err := a.hasher.Verify(ctx, req.Password, user.PasswordHash)
@@ -79,31 +78,30 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) error {
 		}
 		// A malformed stored hash is an operator problem; the caller sees a normal failure.
 		a.log.Error("stored password hash unusable", "trace_id", traceIDFrom(ctx), "user_id", user.ID, "error", err)
-		a.throttle.Failure(key)
 		return errInvalidCredentials()
 	}
 	if !ok {
-		a.throttle.Failure(key)
 		return errInvalidCredentials()
 	}
-	a.throttle.Success(key)
+	a.throttle.Success(ip, email)
 
+	var newHash string
 	if rehash {
 		// Best effort: a failure only means the old hash stays.
-		if nh, err := a.hasher.Hash(ctx, req.Password); err == nil {
-			cur := user
-			cur.PasswordHash = nh
-			if _, err := a.st.UpdateUser(ctx, cur); err != nil {
-				a.log.Warn("password rehash not stored", "trace_id", traceIDFrom(ctx), "user_id", user.ID, "error", err)
-			}
-		}
+		newHash, _ = a.hasher.Hash(ctx, req.Password)
+	}
+	token, sess, err := a.startSession(ctx, user, newHash)
+	if err != nil {
+		return err
 	}
 	if err := a.st.TouchUserLogin(ctx, user.ID, a.now()); err != nil {
 		a.log.Warn("login time not recorded", "trace_id", traceIDFrom(ctx), "user_id", user.ID, "error", err)
 	}
 
-	token, sess := a.sessions.Create(user.ID, user.OrgID)
-	setSessionCookie(w, r, token, int(sess.ExpiresAt.Sub(sess.CreatedAt).Seconds()))
+	a.setSessionCookie(w, r, token, int(sess.ExpiresAt.Sub(sess.CreatedAt).Seconds()))
+	if fromBrowser(r) {
+		token = ""
+	}
 	writeJSON(w, http.StatusOK, loginResponse{Token: token, ExpiresAt: sess.ExpiresAt.UTC(), User: toUserDTO(user)})
 	return nil
 }
@@ -111,18 +109,135 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) error {
 func (a *api) logout(w http.ResponseWriter, r *http.Request) error {
 	p := principalFrom(r.Context())
 	a.sessions.Revoke(p.Token)
-	setSessionCookie(w, r, "", -1)
+	a.setSessionCookie(w, r, "", -1)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// clientIP is the peer address. Forwarding headers are not read: a caller
+// could write anything in them.
+func clientIP(r *http.Request) string {
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return ip
+}
+
+// fromBrowser reports whether a browser sent the request. Browsers put Origin,
+// and current ones Sec-Fetch-Mode, on every POST; command line clients do not.
+func fromBrowser(r *http.Request) bool {
+	return r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Mode") != ""
+}
+
+// throttlePassword counts a password attempt. It refuses a blocked address and
+// waits out the delay of an account that is being guessed.
+func (a *api) throttlePassword(ctx context.Context, ip, email string) error {
+	v := a.throttle.Attempt(ip, email)
+	if v.Blocked {
+		return apiError{Status: http.StatusTooManyRequests, Code: codeRateLimited, Message: "too many failed logins; try again later", RetryAfter: v.RetryAfter}
+	}
+	if v.Delay > 0 {
+		return a.sleep(ctx, v.Delay)
+	}
+	return nil
+}
+
+// startSession creates a session for a user whose password was just checked.
+// It holds the user write lock and reads the user again, so a session cannot
+// outlive a password change or a disable that happened during the check.
+// newHash, when set, replaces the stored hash.
+func (a *api) startSession(ctx context.Context, checked store.User, newHash string) (string, auth.Session, error) {
+	a.userWrites.Lock()
+	defer a.userWrites.Unlock()
+	cur, err := a.st.GetUser(ctx, checked.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", auth.Session{}, errInvalidCredentials()
+	}
+	if err != nil {
+		return "", auth.Session{}, mapStoreError(opRead, err)
+	}
+	if cur.Disabled || cur.PasswordHash != checked.PasswordHash {
+		return "", auth.Session{}, errInvalidCredentials()
+	}
+	if newHash != "" {
+		cur.PasswordHash = newHash
+		if _, err := a.st.UpdateUser(ctx, cur); err != nil {
+			a.log.Warn("password rehash not stored", "trace_id", traceIDFrom(ctx), "user_id", cur.ID, "error", err)
+		}
+	}
+	token, sess := a.sessions.Create(cur.ID, cur.OrgID)
+	return token, sess, nil
+}
+
+type passwordChangeRequest struct {
+	CurrentPassword secrets.Secret `json:"current_password"`
+	NewPassword     secrets.Secret `json:"new_password"`
+}
+
+// changePassword sets the caller's own password and ends their other sessions.
+// A wrong current password is a 400, not a 401: the session itself is fine.
+func (a *api) changePassword(w http.ResponseWriter, r *http.Request) error {
+	var req passwordChangeRequest
+	if err := decodeJSON(w, r, a.maxBody, &req); err != nil {
+		return err
+	}
+	if req.CurrentPassword.IsZero() || len(req.CurrentPassword.Reveal()) > 4*1024 {
+		return badRequest("current_password is required")
+	}
+	if err := checkPassword(req.NewPassword); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	p := principalFrom(ctx)
+	u := p.User
+	if u.AuthSource != "local" || u.PasswordHash == "" {
+		return badRequest("only a local user has a password")
+	}
+	ip := clientIP(r)
+	if err := a.throttlePassword(ctx, ip, u.Email); err != nil {
+		return err
+	}
+	wrong := apiError{Status: http.StatusBadRequest, Code: codeLoginFailed, Message: "current password is incorrect"}
+	ok, _, err := a.hasher.Verify(ctx, req.CurrentPassword, u.PasswordHash)
+	if err != nil {
+		return apiError{Status: http.StatusInternalServerError, Code: codeInternal, Message: "internal error", Err: err}
+	}
+	if !ok {
+		return wrong
+	}
+	a.throttle.Success(ip, u.Email)
+	hash, err := a.hasher.Hash(ctx, req.NewPassword)
+	if err != nil {
+		return apiError{Status: http.StatusInternalServerError, Code: codeInternal, Message: "internal error", Err: err}
+	}
+
+	a.userWrites.Lock()
+	defer a.userWrites.Unlock()
+	cur, err := a.st.GetUser(ctx, u.ID)
+	if err != nil {
+		return mapStoreError(opRead, err)
+	}
+	if cur.Disabled || cur.PasswordHash != u.PasswordHash {
+		return wrong // changed while we were checking
+	}
+	cur.PasswordHash = hash
+	if _, err := a.st.UpdateUser(ctx, cur); err != nil {
+		return mapStoreError(opWrite, err)
+	}
+	a.sessions.RevokeOthers(u.ID, p.Token)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 
 // setSessionCookie sets (or, with maxAge -1, clears) the browser session
 // cookie. It is always HttpOnly and SameSite=Strict. Secure is set when the
-// request arrived over TLS or through a TLS-terminating proxy: a plain-HTTP
-// development gateway must still be able to log in, so it cannot be constant.
-func setSessionCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int) {
-	secure := r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
-	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure follows the request scheme by design (see above)
+// connection is TLS or the configured public URL is https; request headers
+// have no say. A plain-HTTP development gateway must still be able to log in,
+// so it cannot be constant.
+func (a *api) setSessionCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int) {
+	secure := r.TLS != nil || strings.HasPrefix(strings.ToLower(a.publicURL), "https://")
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // Secure follows the configured scheme by design (see above)
 		Name: cookieName, Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
 		Secure: secure, MaxAge: maxAge,
 	})

@@ -23,6 +23,7 @@ const (
 	codeMethodNotAllowed      = "method_not_allowed"
 	codeConflict              = "conflict"
 	codeInUse                 = "in_use"
+	codeCredentialsRequired   = "credentials_required"
 	codeMasterKeyMissing      = "master_key_not_configured"
 	codePayloadTooLarge       = "payload_too_large"
 	codeUnsupportedMediaType  = "unsupported_media_type"

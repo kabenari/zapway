@@ -88,7 +88,7 @@ func TestLogin(t *testing.T) {
 		wantSecure bool
 	}{
 		{"plain http", nil, false},
-		{"behind a TLS proxy", http.Header{"X-Forwarded-Proto": {"https"}}, true},
+		{"forwarded proto is ignored", http.Header{"X-Forwarded-Proto": {"https"}}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -134,6 +134,7 @@ func newFx(t *testing.T, opts ...fxOpt) *fx {
 		Throttle: auth.NewThrottle(auth.ThrottleOptions{Now: f.clock.Now}),
 		Logger:   slog.New(slog.NewTextHandler(f.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Now:      f.clock.Now,
+		Sleep:    func(context.Context, time.Duration) error { return nil },
 	}
 	for _, o := range opts {
 		o(&d, f)
@@ -235,6 +236,19 @@ type idBody struct {
 	ID string `json:"id"`
 }
 
+// keyBody is a key create request with complete limits, everything unlimited,
+// overridden by extra.
+func keyBody(name string, extra ...map[string]any) map[string]any {
+	b := map[string]any{
+		"name": name, "allowed_models": []string{"*"}, "rate_limits": map[string]any{"rpm": 0, "tpm": 0},
+		"unlimited_budget": true, "expires_at": nil,
+	}
+	for _, e := range extra {
+		maps.Copy(b, e)
+	}
+	return b
+}
+
 // must checks the status and returns the decoded id.
 func (f *fx) must(r resp, want int) string {
 	f.t.Helper()
@@ -263,7 +277,7 @@ func (f *fx) mkModel(providerID, name string) string {
 
 func (f *fx) mkKey(name string) (id, plaintext string) {
 	f.t.Helper()
-	r := f.do("POST", apiBase+"/keys", map[string]any{"name": name})
+	r := f.do("POST", apiBase+"/keys", keyBody(name))
 	id = f.must(r, 201)
 	var k struct {
 		Key string `json:"key"`

@@ -69,7 +69,7 @@ func (p *pgFx) publish() {
 		p.t.Fatal(err)
 	}
 	p.t.Cleanup(mgr.Stop)
-	p.runner.g = dataplane.New(dataplane.Deps{Snapshots: mgr.Holder()})
+	p.runner.g = dataplane.New(dataplane.Deps{Snapshots: mgr.Holder(), Options: dataplane.Options{Guard: admin.TestGuard}})
 }
 
 func runBody(keyID, cfgID, model, prompt string) map[string]any {

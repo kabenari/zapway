@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zapway/zapway/internal/admin"
 	"github.com/zapway/zapway/internal/dataplane"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/snapshot"
@@ -65,7 +66,8 @@ func TestE2ECRUDCreatesWorkingKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(mgr.Stop)
-	dp := dataplane.NewHandler(dataplane.Deps{Snapshots: mgr.Holder(), Providers: provider.Default()})
+	dp := dataplane.NewHandler(dataplane.Deps{Snapshots: mgr.Holder(), Providers: provider.Default(),
+		Options: dataplane.Options{Guard: admin.TestGuard}})
 
 	// waitFor blocks until cond holds for the current snapshot. Every publish
 	// signals the channel, so there is neither a poll nor a sleep; the timer is
@@ -141,7 +143,7 @@ func TestE2ECRUDCreatesWorkingKey(t *testing.T) {
 			}
 		}},
 		{"create key", func(t *testing.T) {
-			r := f.do("POST", apiBase+"/keys", map[string]any{"name": "e2e"})
+			r := f.do("POST", apiBase+"/keys", keyBody("e2e"))
 			keyID = f.must(r, 201)
 			var k struct{ Key string }
 			r.JSON(t, &k)

@@ -2,6 +2,7 @@ package policy
 
 import (
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -389,25 +390,102 @@ func TestAdmitStrictClampGivesBackTPM(t *testing.T) {
 	}
 }
 
-func TestAdmitUnpricedModelNeverBlocksBudget(t *testing.T) {
+func TestAdmitUnpricedRefusedUnderBudget(t *testing.T) {
+	zero := pricing.NewRates(0, 0) // a price of 0 set on purpose
+	for _, scope := range []store.ScopeType{store.ScopeKey, store.ScopeTeam, store.ScopeOrg} {
+		t.Run(string(scope), func(t *testing.T) {
+			h := newHarness(t, nil)
+			id := map[store.ScopeType]string{store.ScopeKey: h.teamK.ID, store.ScopeTeam: h.f.teamID, store.ScopeOrg: h.f.orgID}[scope]
+			h.f.setBudget(t, scope, id, store.PeriodMonthly, 1000, 0, time.Time{})
+			h.rebuild(t)
+			eff := limitsEff(1, 1000)
+			r := h.req(h.teamK, eff, 300, 400)
+			for name, rates := range map[string][]pricing.Rates{
+				"unpriced":          {{}},
+				"unpriced fallback": {onePerToken, {}},
+				"no rates":          nil,
+			} {
+				r.Rates = rates
+				if _, err := h.adm.Admit(r); !errors.Is(err, ErrUnpriced) {
+					t.Fatalf("%s: err = %v, want ErrUnpriced", name, err)
+				}
+			}
+			// The refusals gave back the only RPM token and the TPM tokens.
+			r.Rates = []pricing.Rates{zero}
+			if _, err := h.adm.Admit(r); err != nil {
+				t.Fatalf("price 0: %v", err)
+			}
+		})
+	}
+	t.Run("no budget", func(t *testing.T) {
+		h := newHarness(t, nil)
+		r := h.req(h.soloK, Merge(), 300, 400)
+		r.Rates = []pricing.Rates{{}}
+		if _, err := h.adm.Admit(r); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestAdmitRejectsOutOfRange(t *testing.T) {
 	h := newHarness(t, nil)
-	h.f.setBudget(t, store.ScopeKey, h.soloK.ID, store.PeriodMonthly, 100, 0, time.Time{})
+	h.f.setBudget(t, store.ScopeKey, h.soloK.ID, store.PeriodMonthly, 1000, 0, time.Time{})
 	h.rebuild(t)
-	eff := limitsEff(0, 1000)
-	r := h.req(h.soloK, eff, 300, 400)
-	r.Rates = []pricing.Rates{{}} // unpriced
-	tk, err := h.adm.Admit(r)
-	if err != nil {
+	for name, v := range map[string]struct{ out, n int }{
+		"n over the cap":   {1, MaxChoices + 1},
+		"negative n":       {1, -1},
+		"output over":      {MaxOutputTokens + 1, 1},
+		"negative output":  {-1, 1},
+		"overflow attempt": {1 << 62, 4},
+	} {
+		r := h.req(h.soloK, limitsEff(1, 1000), 1, v.out)
+		r.Choices = v.n
+		if _, err := h.adm.Admit(r); !errors.Is(err, ErrLimitOutOfRange) {
+			t.Errorf("%s: err = %v, want ErrLimitOutOfRange", name, err)
+		}
+	}
+	r := h.req(h.soloK, limitsEff(1, 0), 1, 1) // nothing was taken above
+	if _, err := h.adm.Admit(r); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.state(t, store.ScopeKey, h.soloK.ID, store.PeriodMonthly).Reserved; got != 0 {
-		t.Errorf("unpriced reservation = %d, want 0", got)
+}
+
+func TestAdmitSaturatesHugeEstimates(t *testing.T) {
+	h := newHarness(t, nil)
+	h.f.setBudget(t, store.ScopeKey, h.soloK.ID, store.PeriodMonthly, 1000, 500, time.Time{})
+	h.rebuild(t)
+	huge := pricing.NewRates(math.MaxInt64, math.MaxInt64)
+	r := h.req(h.soloK, Merge(), math.MaxInt, MaxOutputTokens)
+	r.Choices, r.Rates = MaxChoices, []pricing.Rates{huge}
+	if _, err := h.adm.Admit(r); err != nil {
+		t.Fatal(err)
 	}
-	tk.Settle(700, 0)
-	// TPM still applies.
-	if _, err := h.adm.Admit(r); asQuota(t, err).Kind != QuotaTPM {
-		t.Fatalf("err = %v, want TPM rejection", err)
+	// The saturated reservation must not wrap the balance back to positive.
+	if _, err := h.adm.Admit(h.req(h.soloK, Merge(), 1, 1)); asQuota(t, err).Kind != QuotaBudget {
+		t.Fatalf("err = %v, want budget", err)
 	}
+}
+
+func TestTicketAbandonKeepsRateCharge(t *testing.T) {
+	h := newHarness(t, nil)
+	h.f.setBudget(t, store.ScopeKey, h.soloK.ID, store.PeriodMonthly, 10_000, 0, time.Time{})
+	h.rebuild(t)
+	for name, eff := range map[string]*Effective{"rpm": limitsEff(1, 0), "tpm": limitsEff(0, 200)} {
+		tk, err := h.adm.Admit(h.req(h.soloK, eff, 100, 100))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tk.Abandon()
+		tk.Release() // no-op
+		if s := h.state(t, store.ScopeKey, h.soloK.ID, store.PeriodMonthly); s.Reserved != 0 || s.Spent != 0 {
+			t.Errorf("%s: budget = %+v, want released", name, s)
+		}
+		if _, err := h.adm.Admit(h.req(h.soloK, eff, 100, 100)); !errors.Is(err, ErrRateLimited) {
+			t.Errorf("%s: err = %v, want the charge kept", name, err)
+		}
+	}
+	var none *Ticket
+	none.Abandon()
 }
 
 func TestTicketSettleIdempotent(t *testing.T) {

@@ -4,30 +4,21 @@ import {
   type Budget,
   type Config,
   type KeyPolicy,
-  type Period,
   useConfigs,
   useKeyBudgets,
   useKeyPolicy,
   useSaveKeySettings,
 } from "@/api/wi24Queries";
 import { ErrorNotice } from "@/components/ErrorNotice";
+import { draftFrom, KeyLimitsFields, lines, readLimits, textarea } from "@/components/KeyLimits";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Input, Select } from "@/components/ui/input";
+import { Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const periods: Period[] = ["daily", "weekly", "monthly", "total"];
-const textarea = "w-full rounded-md border border-slate-300 bg-white px-3 py-1 font-mono text-xs";
-
-const lines = (s: string) =>
-  s
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
-
-/** nextList keeps "[] allows nothing" when the box was and still is empty; an emptied box lifts the list. */
-function nextList(text: string, before: string[] | null | undefined): string[] | undefined {
+/** nextDeny keeps "[] denies nothing" as written when the box was and still is empty. */
+function nextDeny(text: string, before: string[] | null | undefined): string[] | undefined {
   const list = lines(text);
   if (list.length > 0) return list;
   return before && before.length === 0 ? [] : undefined;
@@ -44,59 +35,37 @@ interface FormProps {
 function SettingsForm({ k, configs, policy, budgets, onDone }: FormProps) {
   const save = useSaveKeySettings();
   const [configId, setConfigId] = useState(k.config_id ?? "");
-  const [allow, setAllow] = useState((policy.allow ?? []).join("\n"));
   const [deny, setDeny] = useState((policy.deny ?? []).join("\n"));
   const [tracing, setTracing] = useState(policy.tracing === true ? "on" : policy.tracing === false ? "off" : "");
   const [zeroRetention, setZeroRetention] = useState(policy.zero_retention === true);
-  const [rpm, setRpm] = useState(policy.rate_limits?.rpm?.toString() ?? "");
-  const [tpm, setTpm] = useState(policy.rate_limits?.tpm?.toString() ?? "");
-  const [limits, setLimits] = useState<Record<string, string>>(() =>
-    Object.fromEntries(budgets.map((b) => [b.period, String(b.limit_usd)])),
-  );
+  const [draft, setDraft] = useState(() => draftFrom(policy, budgets));
   const [problem, setProblem] = useState<string>();
 
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     setProblem(undefined);
-    for (const [name, v] of [["Requests per minute", rpm], ["Tokens per minute", tpm]] as const) {
-      if (v.trim() !== "" && !/^\d+$/.test(v.trim())) return setProblem(`${name} is a whole number.`);
-    }
-    const setBudgets: { period: Period; limit_usd: number }[] = [];
-    const removeBudgets: Period[] = [];
-    for (const period of periods) {
-      const text = (limits[period] ?? "").trim();
-      const before = budgets.find((b) => b.period === period);
-      if (text === "") {
-        if (before) removeBudgets.push(period);
-        continue;
-      }
-      const usd = Number(text);
-      if (!Number.isFinite(usd) || usd < 0) return setProblem(`The ${period} budget is an amount in USD.`);
-      if (usd !== before?.limit_usd) setBudgets.push({ period, limit_usd: usd });
-    }
-    const next: KeyPolicy = { ...policy };
-    delete next.allow;
-    delete next.deny;
-    delete next.rate_limits;
-    delete next.tracing;
-    delete next.zero_retention;
-    if (tracing !== "") next.tracing = tracing === "on";
-    if (zeroRetention) next.zero_retention = true;
-    const a = nextList(allow, policy.allow);
-    const d = nextList(deny, policy.deny);
-    if (a) next.allow = a;
-    if (d) next.deny = d;
-    const rl: { rpm?: number; tpm?: number } = {};
-    if (rpm.trim() !== "") rl.rpm = Number(rpm);
-    if (tpm.trim() !== "") rl.tpm = Number(tpm);
-    if (Object.keys(rl).length > 0) next.rate_limits = rl;
+    const limits = readLimits(draft);
+    if (typeof limits === "string") return setProblem(limits);
+    // The limits route keeps the other policy fields. The policy is written only when one of those changed.
+    const next: KeyPolicy = {
+      ...policy,
+      allow: limits.allowed_models,
+      rate_limits: { ...policy.rate_limits, ...limits.rate_limits },
+      unlimited_budget: limits.unlimited_budget,
+      deny: nextDeny(deny, policy.deny),
+      tracing: tracing === "" ? undefined : tracing === "on",
+      zero_retention: zeroRetention || undefined,
+    };
+    const changed =
+      deny !== (policy.deny ?? []).join("\n") ||
+      next.tracing !== (policy.tracing ?? undefined) ||
+      zeroRetention !== (policy.zero_retention === true);
     save.mutate(
       {
         id: k.id,
         ...(configId !== (k.config_id ?? "") ? { configId: configId || null } : {}),
-        policy: next,
-        setBudgets,
-        removeBudgets,
+        limits,
+        ...(changed ? { policy: next } : {}),
       },
       { onSuccess: onDone },
     );
@@ -115,35 +84,10 @@ function SettingsForm({ k, configs, policy, budgets, onDone }: FormProps) {
           ))}
         </Select>
       </div>
-      <div className="space-y-1">
-        <Label htmlFor="ks-allow">Allowed models</Label>
-        <textarea id="ks-allow" rows={3} className={textarea} value={allow} onChange={(e) => setAllow(e.target.value)} />
-        <p className="text-xs text-slate-500">One slug, alias or pattern such as openai/* per line. Empty adds no restriction.</p>
-      </div>
+      <KeyLimitsFields value={draft} onChange={setDraft} />
       <div className="space-y-1">
         <Label htmlFor="ks-deny">Denied models</Label>
         <textarea id="ks-deny" rows={2} className={textarea} value={deny} onChange={(e) => setDeny(e.target.value)} />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1">
-          <Label htmlFor="ks-rpm">Requests per minute</Label>
-          <Input id="ks-rpm" inputMode="numeric" value={rpm} onChange={(e) => setRpm(e.target.value)} />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="ks-tpm">Tokens per minute</Label>
-          <Input id="ks-tpm" inputMode="numeric" value={tpm} onChange={(e) => setTpm(e.target.value)} />
-        </div>
-        {periods.map((p) => (
-          <div key={p} className="space-y-1">
-            <Label htmlFor={`ks-b-${p}`}>Budget, {p} (USD)</Label>
-            <Input
-              id={`ks-b-${p}`}
-              inputMode="decimal"
-              value={limits[p] ?? ""}
-              onChange={(e) => setLimits({ ...limits, [p]: e.target.value })}
-            />
-          </div>
-        ))}
       </div>
       <div className="space-y-1">
         <Label htmlFor="ks-tracing">Request logging</Label>

@@ -12,6 +12,12 @@ import (
 var (
 	ErrRateLimited     = errors.New("policy: rate limited")
 	ErrBudgetExhausted = errors.New("policy: budget exhausted")
+	// ErrUnpriced means a budget applies and a candidate target has no price,
+	// so the request's cost cannot be bounded.
+	ErrUnpriced = errors.New("policy: model has no price")
+	// ErrLimitOutOfRange means n or the output limit is outside what Admit
+	// accepts (MaxChoices, MaxOutputTokens).
+	ErrLimitOutOfRange = errors.New("policy: n or output limit out of range")
 )
 
 // QuotaKind says which kind of limit refused a request.
@@ -22,6 +28,8 @@ const (
 	QuotaRPM    QuotaKind = "rpm"
 	QuotaTPM    QuotaKind = "tpm"
 	QuotaBudget QuotaKind = "budget"
+	// QuotaParallel is the cap on requests in flight.
+	QuotaParallel QuotaKind = "parallel"
 )
 
 // QuotaError says which limit refused a request. It holds no money values and
@@ -47,7 +55,7 @@ func (e *QuotaError) Error() string {
 func (e *QuotaError) Is(target error) bool {
 	switch target {
 	case ErrRateLimited:
-		return e.Kind == QuotaRPM || e.Kind == QuotaTPM
+		return e.Kind == QuotaRPM || e.Kind == QuotaTPM || e.Kind == QuotaParallel
 	case ErrBudgetExhausted:
 		return e.Kind == QuotaBudget
 	}

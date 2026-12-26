@@ -14,18 +14,22 @@ import (
 	"time"
 
 	"github.com/zapway/zapway/internal/auth"
+	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/requestlog"
 	"github.com/zapway/zapway/internal/secrets"
 )
 
 const (
-	defaultDataAddr        = ":8080"
-	defaultAdminAddr       = ":8081"
+	defaultDataAddr = ":8080"
+	// The admin plane is loopback unless the operator says otherwise; the
+	// image sets GW_ADMIN_ADDR so that its published port works.
+	defaultAdminAddr       = "127.0.0.1:8081"
 	defaultLogLevel        = "info"
 	defaultLogFormat       = "json"
 	defaultShutdownTimeout = 30 * time.Second
 	defaultRequestTimeout  = 30 * time.Second
 	defaultMaxBodyBytes    = 20 << 20
+	defaultBodyReadTimeout = 60 * time.Second
 	// defaultDBPath is relative to the working directory; /data/ is gitignored.
 	// Containers set GW_DB_PATH explicitly.
 	defaultDBPath = "data/zapway.db"
@@ -39,13 +43,14 @@ const (
 // over built-in default.
 type config struct {
 	DataAddr        string        // -data-addr,        GW_DATA_ADDR,        default ":8080"
-	AdminAddr       string        // -admin-addr,       GW_ADMIN_ADDR,       default ":8081"
+	AdminAddr       string        // -admin-addr,       GW_ADMIN_ADDR,       default "127.0.0.1:8081"
 	LogLevel        slog.Level    // -log-level,        GW_LOG_LEVEL,        debug|info|warn|error, default info
 	LogFormat       string        // -log-format,       GW_LOG_FORMAT,       json|text, default json
 	ShutdownTimeout time.Duration // -shutdown-timeout, GW_SHUTDOWN_TIMEOUT, default 30s
 	DBPath          string        // -db-path,          GW_DB_PATH,          SQLite file, default "data/zapway.db"
 	RequestTimeout  time.Duration // -request-timeout,  GW_REQUEST_TIMEOUT,  default 30s, must be > 0
 	MaxBodyBytes    int64         // -max-body-bytes,   GW_MAX_BODY_BYTES,   default 20971520, must be > 0
+	BodyReadTimeout time.Duration // -body-read-timeout, GW_BODY_READ_TIMEOUT, default 60s, must be > 0
 	PublicURL       string        // -public-url,       GW_PUBLIC_URL,       data-plane URL clients use; "" = unknown
 	UsageQueueSize  int           // -usage-queue-size, GW_USAGE_QUEUE_SIZE, default 8192, must be >= 16
 	// DatabaseURL selects the Postgres config store; DBPath then holds no
@@ -64,6 +69,10 @@ type config struct {
 	// MasterKey is read from GW_MASTER_KEY only. There is deliberately no flag:
 	// flags show in ps and shell history. The zero value means "not set".
 	MasterKey secrets.MasterKey
+	// PreviousMasterKey (GW_MASTER_KEY_PREVIOUS) only decrypts, during a rotation.
+	PreviousMasterKey secrets.MasterKey
+	// Reencrypt rewrites every credential under MasterKey and exits.
+	Reencrypt bool
 	// AdminEmail and AdminPassword create the first admin on first start. The
 	// password is read from GW_ADMIN_PASSWORD only (flags show in ps) and is a
 	// secrets.Secret, so formatting a config prints [redacted]. Both are zero
@@ -80,6 +89,10 @@ type config struct {
 	// environment variable, so a service environment can never turn the server
 	// into a probe.
 	Healthcheck bool
+	// Guard allows the private and loopback provider hosts named in
+	// -allowed-private-hosts, GW_ALLOWED_PRIVATE_HOSTS (comma separated host
+	// names, IPs or CIDRs). Nil allows none.
+	Guard *netguard.Guard
 }
 
 const (
@@ -119,6 +132,13 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 			return config{}, false, fmt.Errorf("GW_REQUEST_TIMEOUT: %w", err)
 		}
 	}
+	bodyTimeout := defaultBodyReadTimeout
+	if v := getenv("GW_BODY_READ_TIMEOUT"); v != "" {
+		bodyTimeout, err = time.ParseDuration(v)
+		if err != nil {
+			return config{}, false, fmt.Errorf("GW_BODY_READ_TIMEOUT: %w", err)
+		}
+	}
 	maxBody := int64(defaultMaxBodyBytes)
 	if v := getenv("GW_MAX_BODY_BYTES"); v != "" {
 		maxBody, err = strconv.ParseInt(v, 10, 64)
@@ -135,7 +155,7 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 		}
 	}
 
-	var level string
+	var level, allowedHosts, identityHosts string
 	fs := flag.NewFlagSet("gateway", flag.ContinueOnError)
 	var adminEmail string
 	fs.StringVar(&adminEmail, "admin-email", getenv("GW_ADMIN_EMAIL"), "email of the first admin, created on first start with GW_ADMIN_PASSWORD (env GW_ADMIN_EMAIL)")
@@ -146,6 +166,8 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 			return config{}, false, fmt.Errorf("GW_SESSION_TTL: %w", err)
 		}
 	}
+	fs.StringVar(&allowedHosts, "allowed-private-hosts", getenv(netguard.EnvAllowedHosts), "private or loopback provider hosts to allow, comma separated names, IPs or CIDRs (env GW_ALLOWED_PRIVATE_HOSTS)")
+	fs.StringVar(&identityHosts, "allowed-identity-hosts", getenv(netguard.EnvIdentityHosts), "hosts besides the cloud vendor's that may receive managed identity, ADC or IAM role tokens, comma separated (env GW_ALLOWED_IDENTITY_HOSTS)")
 	fs.DurationVar(&cfg.SessionTTL, "session-ttl", sessionTTL, "admin session lifetime, up to 30d (env GW_SESSION_TTL)")
 	fs.SetOutput(stderr)
 	fs.StringVar(&cfg.DataAddr, "data-addr", envOr("GW_DATA_ADDR", defaultDataAddr), "data-plane listen address (env GW_DATA_ADDR)")
@@ -155,12 +177,15 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 	fs.DurationVar(&cfg.ShutdownTimeout, "shutdown-timeout", timeout, "graceful shutdown deadline (env GW_SHUTDOWN_TIMEOUT)")
 	fs.StringVar(&cfg.DBPath, "db-path", envOr("GW_DB_PATH", defaultDBPath), "SQLite database file, unused when GW_DATABASE_URL selects Postgres (env GW_DB_PATH)")
 	fs.DurationVar(&cfg.RequestTimeout, "request-timeout", reqTimeout, "upstream request timeout; on streams, time to first frame (env GW_REQUEST_TIMEOUT)")
+	fs.DurationVar(&cfg.BodyReadTimeout, "body-read-timeout", bodyTimeout, "time a data-plane request body may take to arrive (env GW_BODY_READ_TIMEOUT)")
 	fs.Int64Var(&cfg.MaxBodyBytes, "max-body-bytes", maxBody, "maximum request body size in bytes (env GW_MAX_BODY_BYTES)")
 	fs.IntVar(&cfg.UsageQueueSize, "usage-queue-size", usageQueue, "usage event queue capacity; when full, bodies are dropped first and counters are kept (env GW_USAGE_QUEUE_SIZE)")
-	fs.StringVar(&cfg.PublicURL, "public-url", getenv("GW_PUBLIC_URL"), "URL clients use to reach the data plane, shown in playground code snippets (env GW_PUBLIC_URL)")
+	fs.StringVar(&cfg.PublicURL, "public-url", getenv("GW_PUBLIC_URL"), "URL clients use to reach the data plane, shown in playground code snippets; https also marks the admin session cookie Secure (env GW_PUBLIC_URL)")
 	fs.StringVar(&cfg.PricingOverride, "pricing-override", getenv("GW_PRICING_OVERRIDE"), "operator price override file; default pricing.override.yaml beside -db-path (env GW_PRICING_OVERRIDE)")
 	fs.BoolVar(&showVersion, "version", false, "print version and exit")
 	fs.BoolVar(&cfg.Healthcheck, "healthcheck", false, "probe /readyz on the data plane and exit 0 or 1; for container healthchecks")
+
+	fs.BoolVar(&cfg.Reencrypt, "reencrypt-credentials", false, "re-encrypt every provider credential under GW_MASTER_KEY, then exit; for master key rotation")
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -172,6 +197,16 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 		return cfg, true, nil
 	}
 
+	// Nil, which allows no private host, unless the operator named some.
+	if strings.TrimSpace(allowedHosts+identityHosts) != "" {
+		cfg.Guard, err = netguard.New(strings.Split(allowedHosts, ",")...)
+		if err != nil {
+			return config{}, false, fmt.Errorf("GW_ALLOWED_PRIVATE_HOSTS: %w", err)
+		}
+		if err := cfg.Guard.AllowIdentityHosts(strings.Split(identityHosts, ",")...); err != nil {
+			return config{}, false, fmt.Errorf("GW_ALLOWED_IDENTITY_HOSTS: %w", err)
+		}
+	}
 	cfg.LogLevel, err = parseLevel(level)
 	if err != nil {
 		return config{}, false, err
@@ -183,6 +218,17 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 		cfg.MasterKey, err = secrets.ParseMasterKey(v)
 		if err != nil {
 			return config{}, false, fmt.Errorf("GW_MASTER_KEY: %w", err)
+		}
+	}
+	if v := getenv("GW_MASTER_KEY_PREVIOUS"); strings.TrimSpace(v) != "" {
+		cfg.PreviousMasterKey, err = secrets.ParseMasterKey(v)
+		switch {
+		case err != nil:
+			return config{}, false, fmt.Errorf("GW_MASTER_KEY_PREVIOUS: %w", err)
+		case !cfg.MasterKey.IsSet():
+			return config{}, false, errors.New("GW_MASTER_KEY_PREVIOUS is set without GW_MASTER_KEY")
+		case cfg.PreviousMasterKey == cfg.MasterKey:
+			return config{}, false, errors.New("GW_MASTER_KEY_PREVIOUS is the same as GW_MASTER_KEY")
 		}
 	}
 	if err := cfg.parseAdmin(adminEmail, getenv("GW_ADMIN_PASSWORD")); err != nil {
@@ -272,6 +318,9 @@ func (c config) validate() error {
 	}
 	if c.RequestTimeout <= 0 {
 		return fmt.Errorf("request-timeout must be positive, got %s", c.RequestTimeout)
+	}
+	if c.BodyReadTimeout <= 0 {
+		return fmt.Errorf("body-read-timeout must be positive, got %s", c.BodyReadTimeout)
 	}
 	if c.MaxBodyBytes <= 0 {
 		return fmt.Errorf("max-body-bytes must be positive, got %d", c.MaxBodyBytes)

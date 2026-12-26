@@ -80,9 +80,9 @@ func (e *env) orgKey(org string) string {
 	e.t.Helper()
 	gk, err := secrets.GenerateKey()
 	must(e.t, err)
-	_, err = e.st.CreateVirtualKey(e.t.Context(), store.VirtualKey{OrgID: org, Name: "k", KeyHash: gk.Hash, KeyPrefix: gk.Prefix})
+	k, err := e.st.CreateVirtualKey(e.t.Context(), store.VirtualKey{OrgID: org, Name: "k", KeyHash: gk.Hash, KeyPrefix: gk.Prefix})
 	must(e.t, err)
-	e.rebuild()
+	e.setPolicy(store.ScopeKey, k.ID, completeLimits)
 	return gk.Plaintext.Reveal()
 }
 
@@ -257,12 +257,12 @@ func TestModelsAliasWithInvalidConfigOmittedAndLoggedOnce(t *testing.T) {
 	}
 }
 
-func TestModelsKeyPolicyOverridesOrgAllow(t *testing.T) {
+func TestModelsKeyCannotWidenOrgAllow(t *testing.T) {
 	e, _ := newChatEnv(t, okChat, envOpts{})
 	e.setPolicy(store.ScopeOrg, e.orgID, `{"allow":["local/*"]}`)
 	wantIDs(t, listModels(t, e), "local/llama")
-	e.setPolicy(store.ScopeKey, e.keyID, `{"allow":["mock/*"]}`)
-	wantIDs(t, listModels(t, e), "mock/gpt-test")
+	e.setPolicy(store.ScopeKey, e.keyID, `{"allow":["mock/*","local/*"]}`)
+	wantIDs(t, listModels(t, e), "local/llama")
 }
 
 func TestModelsOrgDenyCannotBeLiftedByKey(t *testing.T) {

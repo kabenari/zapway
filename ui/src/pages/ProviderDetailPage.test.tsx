@@ -29,6 +29,22 @@ const model: Model = {
 const base = { providers: [provider()], credentials: [cred], models: [model] };
 
 describe("ProviderDetailPage", () => {
+  it("asks for every secret again when the host changes", async () => {
+    const { user, fake } = await renderApp("/providers/prov_1", { state: base });
+    await user.click(await screen.findByText("Settings"));
+    const form = screen.getByRole("form", { name: "Provider settings" });
+    expect(within(form).queryByLabelText("API key")).not.toBeInTheDocument();
+    const url = within(form).getByLabelText("Base URL");
+    await user.clear(url);
+    await user.type(url, "https://other.example.test/v1");
+    await user.click(within(form).getByRole("button", { name: "Save settings" }));
+    expect(fake.callsTo("PATCH", /^\/providers\/prov_1$/)).toHaveLength(0);
+    await user.type(within(form).getByLabelText("API key"), "sk-test-again");
+    await user.click(within(form).getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(fake.callsTo("PATCH", /^\/providers\/prov_1$/)).toHaveLength(1));
+    expect(fake.callsTo("PATCH", /^\/providers\/prov_1$/)[0]?.body).toMatchObject({ credentials: [{ id: "cred_1", secret: "sk-test-again" }] });
+  });
+
   it("has no secret column, and clears the secret after adding a credential", async () => {
     const { user, fake } = await renderApp("/providers/prov_1", { state: base });
     const table = await screen.findByRole("table", { name: "Credentials" });

@@ -148,9 +148,11 @@ func TestObservability(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateVirtualKey(ctx, store.VirtualKey{OrgID: org.ID, Name: "k", KeyHash: gk.Hash, KeyPrefix: gk.Prefix}); err != nil {
+	vk, err := st.CreateVirtualKey(ctx, store.VirtualKey{OrgID: org.ID, Name: "k", KeyHash: gk.Hash, KeyPrefix: gk.Prefix})
+	if err != nil {
 		t.Fatal(err)
 	}
+	allowUnlimited(t, st, vk.ID)
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -160,6 +162,7 @@ func TestObservability(t *testing.T) {
 		"OTEL_EXPORTER_OTLP_ENDPOINT": colSrv.URL,
 		"OTEL_EXPORTER_OTLP_HEADERS":  "authorization=Bearer%20collector-token",
 		"GW_METRICS_TOKEN":            "scrape-token",
+		"GW_ALLOWED_PRIVATE_HOSTS":    "127.0.0.1", // the fake upstream
 	}
 	for k, v := range env {
 		t.Setenv(k, v)

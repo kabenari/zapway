@@ -24,7 +24,9 @@ type budgetEntry struct {
 }
 
 // avail is the balance before any new request: limit - spent - reserved.
-func (e *budgetEntry) avail() int64 { return e.limit - e.spent - e.reserved }
+func (e *budgetEntry) avail() int64 {
+	return satAdd(satAdd(e.limit, -e.spent), -e.reserved)
+}
 
 // rollover applies the lazy period reset: once now reaches resetAt, spent
 // restarts at 0 and resetAt moves to the next boundary. Reservations in
@@ -150,6 +152,14 @@ func satAdd(a, b int64) int64 {
 		return math.MinInt64
 	}
 	return a + b
+}
+
+// satMul multiplies two non-negative values, saturating at math.MaxInt64.
+func satMul(a, b int64) int64 {
+	if a > 0 && b > math.MaxInt64/a {
+		return math.MaxInt64
+	}
+	return a * b
 }
 
 // BudgetState is a read-only view of one live budget, for tests, alerts

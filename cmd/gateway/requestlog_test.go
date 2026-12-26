@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,6 +50,10 @@ func TestGatewayStoresBodiesOnlyWhenPolicyAllows(t *testing.T) {
 				id, body string
 			}{{store.ScopeOrg, orgs[0].ID, tc.org}, {store.ScopeKey, keyID, tc.key}} {
 				if p.body != "" {
+					if p.scope == store.ScopeKey {
+						// Keep the seeded limits beside the case's setting.
+						p.body = strings.TrimSuffix(unlimitedKey, "}") + "," + strings.TrimPrefix(p.body, "{")
+					}
 					if _, err := st.UpsertPolicy(ctx, p.scope, p.id, json.RawMessage(p.body)); err != nil {
 						t.Fatal(err)
 					}

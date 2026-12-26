@@ -138,6 +138,21 @@ func (s *Sessions) RevokeUser(userID string) int {
 	return n
 }
 
+// RevokeOthers removes every session of a user except the one for keep.
+func (s *Sessions) RevokeOthers(userID, keep string) int {
+	k := hashToken(keep)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for h, v := range s.m {
+		if v.UserID == userID && h != k {
+			delete(s.m, h)
+			n++
+		}
+	}
+	return n
+}
+
 // Len returns the number of stored sessions, expired ones included until pruned.
 func (s *Sessions) Len() int {
 	s.mu.Lock()

@@ -11,10 +11,15 @@ import (
 
 	"github.com/zapway/zapway/internal/admin"
 	"github.com/zapway/zapway/internal/dataplane"
+	"github.com/zapway/zapway/internal/netguard"
 )
 
 func testConfig(dataAddr, adminAddr string) config {
-	return config{DataAddr: dataAddr, AdminAddr: adminAddr, LogLevel: slog.LevelInfo, LogFormat: "json", ShutdownTimeout: 5 * time.Second}
+	guard, err := netguard.New("127.0.0.0/8", "::1", "localhost")
+	if err != nil {
+		panic(err)
+	}
+	return config{Guard: guard, DataAddr: dataAddr, AdminAddr: adminAddr, LogLevel: slog.LevelInfo, LogFormat: "json", ShutdownTimeout: 5 * time.Second}
 }
 
 func discardLogger() *slog.Logger { return slog.New(slog.DiscardHandler) }

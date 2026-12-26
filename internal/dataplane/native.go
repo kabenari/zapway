@@ -91,6 +91,21 @@ func parseSurfaceRequest(s canonical.Surface, body []byte) (*surfaceRequest, *ap
 	if req.model == "" {
 		return bad("'model' is required.")
 	}
+	// Every output limit field is checked, not only this surface's: a provider
+	// may honour another one that was forwarded untouched.
+	for _, key := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens"} {
+		raw, ok := fields[key]
+		if !ok {
+			continue
+		}
+		var v *int
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return bad("Invalid value for field '" + key + "'.")
+		}
+		if msg := outputLimitProblem(key, v); msg != "" {
+			return bad(msg)
+		}
+	}
 	if background {
 		// Its usage arrives after the request ends, so it could not be charged.
 		return bad("'background' is not supported.")
@@ -258,7 +273,14 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 		return
 	}
 	c.ticket = tk
-	body := req.body
+	body, err := c.filterBody(eff, in.surface, req.body)
+	if err != nil {
+		c.reject(errInvalidRequest("The request body has an unsupported shape."))
+		return
+	}
+	if chat != nil {
+		chat = c.filterChat(eff, chat)
+	}
 	if eff.ZeroRetention() && in.surface == canonical.SurfaceResponses {
 		// The provider must not keep the conversation either.
 		if body, err = setField(body, "store", false); err != nil {
@@ -272,7 +294,7 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 			c.reject(errInvalidRequest("The request body has an unsupported shape."))
 			return
 		}
-		c.w.Header().Set(headerWarning, "max_tokens_clamped")
+		c.w.Header().Add(headerWarning, "max_tokens_clamped")
 	}
 	header := forwardedHeader(c.r.Header)
 

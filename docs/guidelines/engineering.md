@@ -2,7 +2,7 @@
 
 ## Go
 
-- Go 1.25+, one module: `github.com/zapway/zapway` (rename when the org is final).
+- Go 1.26.12+, one module: `github.com/zapway/zapway` (rename when the org is final).
 - `gofmt` + `goimports`; `golangci-lint` config in `.golangci.yml` is the bar.
 - Package names are short nouns (`router`, `policy`), never `util` or `common`.
 - `internal/` for everything except the provider contract in `pkg/provider`.

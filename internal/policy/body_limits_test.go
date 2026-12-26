@@ -85,25 +85,23 @@ func TestParseDefaultOutputReservation(t *testing.T) {
 func i64(n int64) *int64 { return &n }
 func ip(n int) *int      { return &n }
 
-func TestMergeRateLimitsMostSpecificPerField(t *testing.T) {
+func TestMergeRateLimitsStrictestPerField(t *testing.T) {
 	org := sb(store.ScopeOrg, Body{RateLimits: &RateLimits{RPM: i64(100), TPM: i64(1000)}})
-	keyTPM := sb(store.ScopeKey, Body{RateLimits: &RateLimits{TPM: i64(50)}})
-	e := Merge(org, keyTPM)
-	if e.RPM() != 100 || e.TPM() != 50 {
-		t.Errorf("rpm,tpm = %d,%d; want 100,50", e.RPM(), e.TPM())
+	tests := []struct {
+		name     string
+		key      RateLimits
+		rpm, tpm int64
+	}{
+		{"lower tpm", RateLimits{TPM: i64(50)}, 100, 50},
+		{"lower rpm", RateLimits{RPM: i64(7)}, 7, 1000},
+		{"higher values lift nothing", RateLimits{RPM: i64(500), TPM: i64(5000)}, 100, 1000},
+		{"zero lifts nothing", RateLimits{RPM: i64(0), TPM: i64(0)}, 100, 1000},
 	}
-	keyRPM := sb(store.ScopeKey, Body{RateLimits: &RateLimits{RPM: i64(7)}})
-	e = Merge(org, keyRPM)
-	if e.RPM() != 7 || e.TPM() != 1000 {
-		t.Errorf("rpm,tpm = %d,%d; want 7,1000", e.RPM(), e.TPM())
-	}
-}
-
-func TestMergeZeroLiftsInheritedLimit(t *testing.T) {
-	org := sb(store.ScopeOrg, Body{RateLimits: &RateLimits{RPM: i64(100)}})
-	key := sb(store.ScopeKey, Body{RateLimits: &RateLimits{RPM: i64(0)}})
-	if got := Merge(org, key).RPM(); got != 0 {
-		t.Errorf("RPM = %d, want 0 (unlimited)", got)
+	for _, tc := range tests {
+		e := Merge(org, sb(store.ScopeKey, Body{RateLimits: &tc.key}))
+		if e.RPM() != tc.rpm || e.TPM() != tc.tpm {
+			t.Errorf("%s: rpm,tpm = %d,%d; want %d,%d", tc.name, e.RPM(), e.TPM(), tc.rpm, tc.tpm)
+		}
 	}
 }
 
@@ -116,11 +114,11 @@ func TestMergeEnforcementAndReservation(t *testing.T) {
 	team := sb(store.ScopeTeam, Body{BudgetEnforcement: "soft"})
 	key := sb(store.ScopeKey, Body{DefaultOutputReservation: ip(512)})
 	e := Merge(org, team, key)
-	if e.Enforcement() != EnforceSoft {
-		t.Errorf("Enforcement = %s, want soft (team overrides org)", e.Enforcement())
+	if e.Enforcement() != EnforceStrict {
+		t.Errorf("Enforcement = %s, want strict (any level wins)", e.Enforcement())
 	}
-	if e.DefaultOutputReservation() != 512 {
-		t.Errorf("DefaultOutputReservation = %d, want 512", e.DefaultOutputReservation())
+	if e.DefaultOutputReservation() != 2048 {
+		t.Errorf("DefaultOutputReservation = %d, want the largest, 2048", e.DefaultOutputReservation())
 	}
 	if got := Merge(org).Enforcement(); got != EnforceStrict {
 		t.Errorf("org-only Enforcement = %s", got)

@@ -154,11 +154,8 @@ func TestEngineResolveMergesOrgTeamKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := e.Allow(), []string{"team/*"}; !slices.Equal(got, want) {
-		t.Errorf("Allow = %v, want %v (team wins over org; key is silent)", got, want)
-	}
-	if src, _ := e.AllowSource(); src != store.ScopeTeam {
-		t.Errorf("AllowSource = %v, want team", src)
+	if got := e.AllowLists(); len(got) != 2 || got[0].Scope != store.ScopeOrg || got[1].Scope != store.ScopeTeam {
+		t.Errorf("AllowLists = %v, want the org's and the team's (the key is silent)", got)
 	}
 	if got, want := e.Deny(), []string{"key/bad", "org/bad", "team/bad"}; !slices.Equal(got, want) {
 		t.Errorf("Deny = %v, want %v", got, want)
@@ -217,7 +214,7 @@ func TestEngineNoPoliciesIsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	if e.Restricted() || len(e.Deny()) != 0 || len(e.RequiredMetadata()) != 0 {
-		t.Errorf("want the open policy, got allow=%v deny=%v required=%v", e.Allow(), e.Deny(), e.RequiredMetadata())
+		t.Errorf("want the open policy, got allow=%v deny=%v required=%v", e.AllowLists(), e.Deny(), e.RequiredMetadata())
 	}
 }
 
@@ -362,8 +359,8 @@ func TestEngineCachesPerSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(c.Allow(), []string{"b/*"}) {
-		t.Errorf("Allow after rebuild = %v, want [b/*]", c.Allow())
+	if !slices.Equal(c.AllowLists()[0].Patterns, []string{"b/*"}) {
+		t.Errorf("Allow after rebuild = %v, want [b/*]", c.AllowLists())
 	}
 	if eng.cur.Load().snap != s2 {
 		t.Error("cache did not move to the newer snapshot")
@@ -385,15 +382,15 @@ func TestEngineOlderSnapshotDoesNotRewindCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(e.Allow(), []string{"old/*"}) {
-		t.Errorf("older snapshot resolved to %v, want its own data [old/*]", e.Allow())
+	if !slices.Equal(e.AllowLists()[0].Patterns, []string{"old/*"}) {
+		t.Errorf("older snapshot resolved to %v, want its own data [old/*]", e.AllowLists())
 	}
 	if eng.cur.Load().snap != newer {
 		t.Error("an older snapshot moved the cache backwards")
 	}
 	e2, _ := eng.Resolve(newer, key(t, newer, f.teamKeyHash))
-	if !slices.Equal(e2.Allow(), []string{"new/*"}) {
-		t.Errorf("newer snapshot resolved to %v, want [new/*]", e2.Allow())
+	if !slices.Equal(e2.AllowLists()[0].Patterns, []string{"new/*"}) {
+		t.Errorf("newer snapshot resolved to %v, want [new/*]", e2.AllowLists())
 	}
 }
 
@@ -487,5 +484,50 @@ func TestResolveUncachedDoesNotCache(t *testing.T) {
 	}
 	if c := e.cur.Load(); c != nil {
 		t.Errorf("cache was created: %v", c)
+	}
+}
+
+func TestEngineCompleteness(t *testing.T) {
+	const full = `{"allow":["*"],"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":true}`
+	tests := []struct {
+		name, key string // "" = no key policy
+		budget    store.ScopeType
+		want      bool
+	}{
+		{"no policy", "", "", false},
+		{"all stated", full, "", true},
+		{"no allow", `{"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":true}`, "", false},
+		{"no rpm", `{"allow":["*"],"rate_limits":{"tpm":0},"unlimited_budget":true}`, "", false},
+		{"no tpm", `{"allow":["*"],"rate_limits":{"rpm":0},"unlimited_budget":true}`, "", false},
+		{"no budget statement", `{"allow":["*"],"rate_limits":{"rpm":0,"tpm":0}}`, "", false},
+		{"unlimited false", `{"allow":["*"],"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":false}`, "", false},
+		{"key budget", `{"allow":["*"],"rate_limits":{"rpm":0,"tpm":0}}`, store.ScopeKey, true},
+		{"team budget is not the key's", `{"allow":["*"],"rate_limits":{"rpm":0,"tpm":0}}`, store.ScopeTeam, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			// Wider scopes never complete a key.
+			f.setPolicy(t, store.ScopeOrg, f.orgID, full)
+			f.setPolicy(t, store.ScopeTeam, f.teamID, full)
+			if tc.key != "" {
+				f.setPolicy(t, store.ScopeKey, f.teamKeyID, tc.key)
+			}
+			if tc.budget != "" {
+				id := f.teamKeyID
+				if tc.budget == store.ScopeTeam {
+					id = f.teamID
+				}
+				f.setBudget(t, tc.budget, id, store.PeriodMonthly, 100, 0, time.Time{})
+			}
+			s := f.build(t)
+			e, err := NewEngine().Resolve(s, key(t, s, f.teamKeyHash))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if e.Complete() != tc.want {
+				t.Errorf("Complete = %v, want %v", e.Complete(), tc.want)
+			}
+		})
 	}
 }

@@ -18,6 +18,13 @@ import (
 
 const identityCallTimeout = 3 * time.Second
 
+// metadataClient reaches the metadata server directly, without proxy or
+// redirects.
+var metadataClient = &http.Client{
+	Transport:     &http.Transport{},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
 // impersonationURLEmail extracts the service account email from a
 // service_account_impersonation_url.
 var impersonationURLEmail = regexp.MustCompile(`/serviceAccounts/([^/:]+):generateAccessToken`)
@@ -135,7 +142,9 @@ func (a *Adapter) metadataEmail(ctx context.Context) string {
 		return ""
 	}
 	req.Header.Set("Metadata-Flavor", "Google")
-	resp, err := a.client.Do(req) //nolint:gosec // G704: see the request above
+	// Not a.client: the host's guard refuses the metadata address, and no
+	// credential is sent with this request.
+	resp, err := metadataClient.Do(req) //nolint:gosec // G704: see the request above
 	if err != nil {
 		return ""
 	}

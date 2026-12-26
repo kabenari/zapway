@@ -7,7 +7,10 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 
+	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/pkg/provider"
 )
@@ -92,6 +95,12 @@ func (a *api) createProvider(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := a.checkAddress(req.BaseURL); err != nil {
+		return err
+	}
+	if err := a.checkIdentity(store.Provider{Type: req.Type, BaseURL: req.BaseURL, Settings: settings}); err != nil {
+		return err
+	}
 	enabled := req.Enabled == nil || *req.Enabled
 	p, err := a.st.CreateProvider(r.Context(), store.Provider{
 		OrgID: principalFrom(r.Context()).User.OrgID, Slug: req.Slug, Type: req.Type, Name: name,
@@ -112,6 +121,14 @@ type providerPatchRequest struct {
 	BaseURL  *string         `json:"base_url"`
 	Settings json.RawMessage `json:"settings"`
 	Enabled  *bool           `json:"enabled"`
+	// Credentials re-enters secrets. It is required, for every stored
+	// credential, when the change moves where they are sent.
+	Credentials []providerSecret `json:"credentials"`
+}
+
+type providerSecret struct {
+	ID     string         `json:"id"`
+	Secret secrets.Secret `json:"secret"`
 }
 
 func (a *api) updateProvider(w http.ResponseWriter, r *http.Request) error {
@@ -129,6 +146,8 @@ func (a *api) updateProvider(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		before := a.destination(cur)
+		oldURL := cur.BaseURL
 		if req.Name != nil {
 			if *req.Name == "" || !validLabel(*req.Name, maxLabelLen) {
 				return badRequest("name must be 1-120 characters without control characters")
@@ -145,6 +164,22 @@ func (a *api) updateProvider(w http.ResponseWriter, r *http.Request) error {
 			cur.Enabled = *req.Enabled
 		}
 		if cur.Settings, err = a.validateProvider(cur.Type, cur.Slug, cur.BaseURL, cur.Settings); err != nil {
+			return err
+		}
+		// An unchanged address is not re-checked, so an old provider can still
+		// be renamed or disabled. Dialling is checked either way.
+		if cur.BaseURL != oldURL {
+			if err := a.checkAddress(cur.BaseURL); err != nil {
+				return err
+			}
+		}
+		// A row that predates the rule can still be renamed or disabled.
+		if before != a.destination(cur) || (req.Enabled != nil && *req.Enabled) {
+			if err := a.checkIdentity(cur); err != nil {
+				return err
+			}
+		}
+		if err := a.reenterCredentials(ctx, tx, cur.ID, before != a.destination(cur), req.Credentials); err != nil {
 			return err
 		}
 		out, err = tx.UpdateProvider(ctx, cur)
@@ -238,4 +273,118 @@ func (a *api) validateProvider(typ, slug, baseURL string, raw json.RawMessage) (
 		return nil, apiError{Status: http.StatusInternalServerError, Code: codeInternal, Message: "internal error", Err: err}
 	}
 	return raw, nil
+}
+
+// checkAddress refuses a base URL whose host is already known to be blocked.
+// Names are checked by resolved IP when a connection is made.
+func (a *api) checkAddress(baseURL string) error {
+	if baseURL == "" {
+		return nil
+	}
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return badRequest("base_url must be an absolute http(s) URL without credentials, query or fragment")
+	}
+	if err := a.guard.CheckHost(u.Hostname()); err != nil {
+		return apiError{Status: http.StatusBadRequest, Code: codeInvalidProviderCfg, Message: "base_url: " + err.Error(), Err: err}
+	}
+	return nil
+}
+
+// checkIdentity applies the vendor-domain rule for auth modes that send the
+// gateway's own cloud identity.
+func (a *api) checkIdentity(p store.Provider) error {
+	manifest, _ := a.reg.Manifest(p.Type)
+	var s struct {
+		AuthMode string `json:"auth_mode"`
+	}
+	_ = json.Unmarshal(p.Settings, &s) // validated on write
+	mode, ok := manifest.Mode(s.AuthMode)
+	if !ok {
+		return nil
+	}
+	if err := a.guard.CheckIdentity(p.Type, mode.ID, p.BaseURL); err != nil {
+		return apiError{Status: http.StatusBadRequest, Code: codeInvalidProviderCfg, Message: "base_url: " + err.Error(), Err: err}
+	}
+	return nil
+}
+
+// destination identifies where a provider's secrets are sent: the origin of the
+// base URL, the settings that select a host, and the auth mode, which decides
+// what the secret is sent as and to whom.
+func (a *api) destination(p store.Provider) string {
+	manifest, _ := a.reg.Manifest(p.Type)
+	base := p.BaseURL
+	if base == "" {
+		base = manifest.DefaultBaseURL
+	}
+	if u, err := url.Parse(base); err == nil && u.Host != "" {
+		scheme, host, port := strings.ToLower(u.Scheme), strings.TrimSuffix(strings.ToLower(u.Hostname()), "."), u.Port()
+		if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
+			port = ""
+		}
+		base = scheme + "://" + host + " " + port
+	}
+	var s struct {
+		AuthMode string `json:"auth_mode"`
+		Region   string `json:"region"`
+		Cloud    string `json:"cloud"`
+	}
+	_ = json.Unmarshal(p.Settings, &s) // validated on write
+	if mode, ok := manifest.Mode(s.AuthMode); ok {
+		s.AuthMode = mode.ID
+	}
+	if s.Cloud == "public" {
+		s.Cloud = ""
+	}
+	return strings.Join([]string{base, s.AuthMode, s.Region, s.Cloud}, "|")
+}
+
+// reenterCredentials stores the secrets sent with a provider change. When the
+// destination moved, every stored credential must be among them, so a saved
+// secret is never sent anywhere it was not typed in for.
+func (a *api) reenterCredentials(ctx context.Context, tx store.Store, providerID string, moved bool, in []providerSecret) error {
+	if !moved && len(in) == 0 {
+		return nil
+	}
+	stored, err := tx.ListCredentials(ctx, providerID)
+	if err != nil {
+		return mapStoreError(opRead, err)
+	}
+	given := make(map[string]secrets.Secret, len(in))
+	for _, c := range in {
+		if err := checkSecret(c.Secret); err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(stored, func(s store.ProviderCredential) bool { return s.ID == c.ID }) {
+			return invalidReference("credentials: id does not refer to a credential of this provider")
+		}
+		given[c.ID] = c.Secret
+	}
+	if moved && len(given) < len(stored) {
+		return apiError{Status: http.StatusConflict, Code: codeCredentialsRequired,
+			Message: "this change moves where stored credentials are sent: send a new secret for every credential in \"credentials\", or delete them first"}
+	}
+	for _, cur := range stored {
+		secret, ok := given[cur.ID]
+		if !ok {
+			continue
+		}
+		if a.cipher == nil {
+			return errNoMasterKey()
+		}
+		ct, err := a.cipher.Encrypt(secret, secrets.CredentialAAD(cur.ID))
+		if err != nil {
+			return apiError{Status: http.StatusInternalServerError, Code: codeInternal, Message: "internal error", Err: err}
+		}
+		ver, err := secrets.CiphertextKeyVersion(ct)
+		if err != nil {
+			return apiError{Status: http.StatusInternalServerError, Code: codeInternal, Message: "internal error", Err: err}
+		}
+		cur.Ciphertext, cur.KeyVersion = ct, ver
+		if _, err := tx.UpdateCredential(ctx, cur); err != nil {
+			return mapStoreError(opWrite, err)
+		}
+	}
+	return nil
 }

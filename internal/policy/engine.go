@@ -92,6 +92,7 @@ func resolve(c *cache, snap *snapshot.Snapshot, key *snapshot.Key) (*Effective, 
 	scopes = append(scopes, scopeRef{store.ScopeKey, key.ID})
 
 	bodies := make([]ScopedBody, 0, len(scopes))
+	complete := false
 	for _, s := range scopes {
 		p, ok := snap.Policy(s.scope, s.id)
 		if !ok {
@@ -103,6 +104,19 @@ func resolve(c *cache, snap *snapshot.Snapshot, key *snapshot.Key) (*Effective, 
 			return nil, fmt.Errorf("resolve %s policy %s: %w: %w", s.scope, s.id, ErrInvalidPolicy, err)
 		}
 		bodies = append(bodies, ScopedBody{Scope: s.scope, ID: s.id, Body: b})
+		if s.scope == store.ScopeKey {
+			complete = completeKey(snap, key, b)
+		}
 	}
-	return Merge(bodies...), nil
+	eff := Merge(bodies...)
+	eff.complete = complete
+	return eff, nil
+}
+
+// completeKey reports whether the key's own policy states every limit.
+func completeKey(snap *snapshot.Snapshot, key *snapshot.Key, b Body) bool {
+	if b.Allow == nil || b.RateLimits == nil || b.RateLimits.RPM == nil || b.RateLimits.TPM == nil {
+		return false
+	}
+	return (b.UnlimitedBudget != nil && *b.UnlimitedBudget) || len(snap.Budgets(store.ScopeKey, key.ID)) > 0
 }

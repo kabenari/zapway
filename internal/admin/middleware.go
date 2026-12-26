@@ -73,6 +73,7 @@ func (a *api) chain(next http.Handler) http.Handler {
 		trace := rand.Text()
 		w.Header().Set(headerTraceID, trace)
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		r = r.WithContext(context.WithValue(r.Context(), ctxTrace, trace))
 		sw := &statusWriter{ResponseWriter: w}
 		start := a.now()
@@ -87,6 +88,18 @@ func (a *api) chain(next http.Handler) http.Handler {
 				"status", sw.status, "duration_ms", a.now().Sub(start).Milliseconds())
 		}()
 		next.ServeHTTP(sw, r)
+	})
+}
+
+// singleAuthorization refuses a request with several Authorization headers: a
+// proxy and the gateway could disagree on which one counts.
+func singleAuthorization(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Header.Values("Authorization")) > 1 {
+			writeError(w, badRequest("only one Authorization header is allowed"))
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 

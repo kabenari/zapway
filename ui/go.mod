@@ -3,4 +3,4 @@
 // golangci-lint would otherwise pick up. Nothing here is Go code.
 module github.com/zapway/zapway/ui
 
-go 1.25
+go 1.26.12

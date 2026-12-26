@@ -12,38 +12,21 @@ func sb(scope store.ScopeType, b Body) ScopedBody {
 	return ScopedBody{Scope: scope, ID: string(scope) + "-1", Body: b}
 }
 
-func TestMergeAllowMostSpecificWins(t *testing.T) {
-	org := sb(store.ScopeOrg, Body{Allow: []string{"A"}})
-	team := sb(store.ScopeTeam, Body{Allow: []string{"B"}})
-	key := sb(store.ScopeKey, Body{Allow: []string{"C"}})
-	unsetTeam := sb(store.ScopeTeam, Body{})
-	unsetKey := sb(store.ScopeKey, Body{})
-
-	tests := []struct {
-		name       string
-		bodies     []ScopedBody
-		want       []string
-		wantSource store.ScopeType
-	}{
-		{"org only", []ScopedBody{org, unsetTeam, unsetKey}, []string{"A"}, store.ScopeOrg},
-		{"team overrides org", []ScopedBody{org, team, unsetKey}, []string{"B"}, store.ScopeTeam},
-		{"key overrides team and org", []ScopedBody{org, team, key}, []string{"C"}, store.ScopeKey},
-		{"key overrides org with no team", []ScopedBody{org, key}, []string{"C"}, store.ScopeKey},
+func TestMergeAllowNeedsEveryLevel(t *testing.T) {
+	org := sb(store.ScopeOrg, Body{Allow: []string{"a/*", "b/*"}})
+	team := sb(store.ScopeTeam, Body{Allow: []string{"a/*", "c/*"}})
+	key := sb(store.ScopeKey, Body{Allow: []string{"*"}})
+	e := Merge(org, team, key)
+	if err := e.CheckRequested("a/1"); err != nil {
+		t.Errorf("CheckRequested(a/1) = %v, want nil", err)
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			e := Merge(tc.bodies...)
-			if !e.Restricted() {
-				t.Fatal("want restricted")
-			}
-			if got := e.Allow(); !slices.Equal(got, tc.want) {
-				t.Errorf("Allow() = %v, want %v", got, tc.want)
-			}
-			src, ok := e.AllowSource()
-			if !ok || src != tc.wantSource {
-				t.Errorf("AllowSource() = %v, %v; want %v, true", src, ok, tc.wantSource)
-			}
-		})
+	for _, name := range []string{"b/1", "c/1", "d/1"} {
+		if err := e.CheckRequested(name); !errors.Is(err, ErrModelNotAllowed) {
+			t.Errorf("CheckRequested(%q) = %v, want ErrModelNotAllowed", name, err)
+		}
+	}
+	if got := e.AllowLists(); len(got) != 3 || got[0].Scope != store.ScopeOrg || got[2].Scope != store.ScopeKey {
+		t.Errorf("AllowLists = %v, want org, team, key", got)
 	}
 }
 
@@ -52,8 +35,8 @@ func TestMergeEmptyAllowAllowsNothing(t *testing.T) {
 	if !e.Restricted() {
 		t.Fatal("an empty allow list is a restriction")
 	}
-	if got := e.Allow(); got == nil || len(got) != 0 {
-		t.Errorf("Allow() = %#v, want non-nil empty", got)
+	if got := e.AllowLists(); len(got) != 2 || len(got[1].Patterns) != 0 {
+		t.Errorf("AllowLists() = %#v, want the empty team list", got)
 	}
 	for _, name := range []string{"A", "openai/gpt-5", "*", ""} {
 		if err := e.CheckRequested(name); !errors.Is(err, ErrModelNotAllowed) {
@@ -67,11 +50,8 @@ func TestMergeNoAllowAnywhereIsUnrestricted(t *testing.T) {
 	if e.Restricted() {
 		t.Error("Restricted() = true, want false")
 	}
-	if _, ok := e.AllowSource(); ok {
-		t.Error("AllowSource ok = true, want false")
-	}
-	if e.Allow() != nil {
-		t.Errorf("Allow() = %v, want nil", e.Allow())
+	if e.AllowLists() != nil {
+		t.Errorf("AllowLists() = %v, want nil", e.AllowLists())
 	}
 	if err := e.CheckRequested("anything/at-all"); err != nil {
 		t.Errorf("CheckRequested = %v, want nil", err)
@@ -145,7 +125,7 @@ func TestMergeDoesNotAliasInputs(t *testing.T) {
 	req := []string{"env"}
 	e := Merge(sb(store.ScopeKey, Body{Allow: allow, Deny: deny, RequiredMetadata: req}))
 	allow[0], deny[0], req[0] = "zzz", "zzz", "zzz"
-	if got := e.Allow(); !slices.Equal(got, []string{"a/*"}) {
+	if got := e.AllowLists()[0].Patterns; !slices.Equal(got, []string{"a/*"}) {
 		t.Errorf("Allow() = %v after input mutation", got)
 	}
 	if got := e.Deny(); !slices.Equal(got, []string{"a/x"}) {

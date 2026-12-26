@@ -72,6 +72,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change your own password
+         * @description Ends the user's other sessions and keeps the calling one. A wrong current password is 400 invalid_credentials.
+         */
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/provider-types": {
         parameters: {
             query?: never;
@@ -124,7 +144,10 @@ export interface paths {
         delete: operations["deleteProvider"];
         options?: never;
         head?: never;
-        /** Update a provider (slug and type are immutable) */
+        /**
+         * Update a provider (slug and type are immutable)
+         * @description A change to the base URL's origin, the auth mode, the region or the cloud moves where stored secrets are sent. It then needs a new secret for every stored credential in `credentials`, or it is refused with 409 credentials_required.
+         */
         patch: operations["updateProvider"];
         trace?: never;
     };
@@ -450,8 +473,33 @@ export interface paths {
         };
         /** Key-scope policy ({} when none) */
         get: operations["getKeyPolicy"];
-        /** Replace the key-scope policy ({} removes it) */
+        /**
+         * Replace the key-scope policy
+         * @description The body must set allow, rate_limits.rpm and rate_limits.tpm, and unlimited_budget true when the key has no budget.
+         */
         put: operations["putKeyPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/keys/{id}/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a key's model, rate and budget limits
+         * @description Saved in one transaction. Other policy fields and the key string stay. Budgets are replaced; spend recorded for a period that stays is kept.
+         */
+        put: operations["putKeyLimits"];
         post?: never;
         delete?: never;
         options?: never;
@@ -492,7 +540,10 @@ export interface paths {
         /** Set a budget limit (recorded spend is kept) */
         put: operations["putKeyBudget"];
         post?: never;
-        /** Remove a budget */
+        /**
+         * Remove a budget
+         * @description The last budget can be removed only when the key policy sets unlimited_budget.
+         */
         delete: operations["deleteKeyBudget"];
         options?: never;
         head?: never;
@@ -921,7 +972,7 @@ export interface components {
         Error: {
             error: {
                 /** @enum {string} */
-                code: "invalid_request" | "unknown_provider_type" | "invalid_provider_config" | "invalid_reference" | "unauthorized" | "invalid_credentials" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "in_use" | "master_key_not_configured" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "provider_request_failed" | "internal_error";
+                code: "invalid_request" | "unknown_provider_type" | "invalid_provider_config" | "invalid_reference" | "unauthorized" | "invalid_credentials" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "in_use" | "credentials_required" | "master_key_not_configured" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "provider_request_failed" | "internal_error";
                 message: string;
             };
         };
@@ -931,10 +982,19 @@ export interface components {
             password: string;
         };
         LoginResponse: {
-            token: string;
+            token?: string;
             /** Format: date-time */
             expires_at: string;
             user: components["schemas"]["User"];
+        };
+        PasswordChange: {
+            /** Format: password */
+            current_password: string;
+            /**
+             * Format: password
+             * @description 12 to 256 characters.
+             */
+            new_password: string;
         };
         User: {
             id: string;
@@ -1001,6 +1061,12 @@ export interface components {
                 [key: string]: unknown;
             };
             enabled?: boolean;
+            /** @description New secrets for stored credentials. */
+            credentials?: {
+                id: string;
+                /** Format: password */
+                secret: string;
+            }[];
         };
         ProviderList: {
             data: components["schemas"]["Provider"][];
@@ -1099,12 +1165,39 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+            /** @description False means the data plane refuses the key until its limits are set. */
+            has_limits: boolean;
         };
         KeyCreated: components["schemas"]["Key"] & {
             /** @description The plaintext virtual key (gw-...). Shown once. */
             key: string;
         };
+        KeyRateLimits: {
+            /** @description 0 means no limit. */
+            rpm: number;
+            /** @description 0 means no limit. */
+            tpm: number;
+        };
+        KeyBudget: {
+            /** @enum {string} */
+            period: "daily" | "weekly" | "monthly" | "total";
+            limit_usd: number;
+        };
+        /** @description Exactly one of budgets or unlimited_budget true is required. */
+        KeyLimits: {
+            /** @description Model slugs, aliases or globs. ["*"] allows any. */
+            allowed_models: string[];
+            rate_limits: components["schemas"]["KeyRateLimits"];
+            budgets?: components["schemas"]["KeyBudget"][];
+            unlimited_budget?: boolean;
+        };
+        /** @description Exactly one of budgets or unlimited_budget true is required. */
         KeyCreate: {
+            /** @description Model slugs, aliases or globs. ["*"] allows any. */
+            allowed_models: string[];
+            rate_limits: components["schemas"]["KeyRateLimits"];
+            budgets?: components["schemas"]["KeyBudget"][];
+            unlimited_budget?: boolean;
             name: string;
             team_id?: string;
             /** @description Defaults to the creating admin when neither team_id nor user_id is given. */
@@ -1115,9 +1208,9 @@ export interface components {
             };
             /**
              * Format: date-time
-             * @description Must be in the future.
+             * @description Must be in the future; null means never.
              */
-            expires_at?: string;
+            expires_at: string | null;
         };
         KeyPatch: {
             name?: string;
@@ -1238,6 +1331,8 @@ export interface components {
             rate_limits?: {
                 rpm?: number | null;
                 tpm?: number | null;
+                /** @description Requests in flight per key. Unset everywhere means 100; 0 means no limit. */
+                max_parallel?: number | null;
             } | null;
             budget_enforcement?: string | null;
             default_output_reservation?: number | null;
@@ -1245,6 +1340,10 @@ export interface components {
             tracing?: boolean | null;
             /** @description Keep no content. Any scope that says true wins and forces tracing off. */
             zero_retention?: boolean | null;
+            /** @description The key has no budget on purpose. Key scope only; rejected on org and team. */
+            unlimited_budget?: boolean | null;
+            /** @description Request fields forwarded beyond the gateway's known set; "*" permits any. Key scope only; rejected on org and team. */
+            extra_fields?: string[] | null;
         };
         Budget: {
             /** @enum {string} */
@@ -1367,7 +1466,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Logged in. Also sets the zw_session cookie. */
+            /** @description Logged in. Also sets the zw_session cookie. A browser (a request with an Origin or Sec-Fetch-Mode header) gets no token in the body. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1379,7 +1478,7 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             415: components["responses"]["Error"];
-            /** @description Too many failed logins. */
+            /** @description Too many failed logins from this address. An account under attack is not refused; its attempts are answered slowly. */
             429: {
                 headers: {
                     "Retry-After"?: number;
@@ -1433,6 +1532,34 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChange"];
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            429: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
@@ -1596,6 +1723,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
@@ -2431,6 +2559,38 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    putKeyLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyLimits"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Key"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     listKeyBudgets: {
         parameters: {
             query?: never;
@@ -2509,6 +2669,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

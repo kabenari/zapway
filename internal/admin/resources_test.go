@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -282,7 +283,7 @@ func TestCredentialCreateEncrypts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(row.Ciphertext, "v1:") || strings.Contains(row.Ciphertext, credSecret) || row.KeyVersion < 1 {
+	if !strings.HasPrefix(row.Ciphertext, "v"+strconv.Itoa(row.KeyVersion)+":") || strings.Contains(row.Ciphertext, credSecret) || row.KeyVersion < 1 {
 		t.Errorf("row = %v ciphertext=%q", row, row.Ciphertext)
 	}
 	pt, err := f.cipher.Decrypt(row.Ciphertext, secrets.CredentialAAD(row.ID))
@@ -547,7 +548,7 @@ func TestModelCrossOrgIs404(t *testing.T) {
 
 func TestKeyCreateReturnsPlaintextOnce(t *testing.T) {
 	f := newFx(t)
-	r := f.do("POST", apiBase+"/keys", map[string]any{"name": "ci"})
+	r := f.do("POST", apiBase+"/keys", keyBody("ci"))
 	id := f.must(r, 201)
 	var created struct {
 		Key    string `json:"key"`
@@ -624,14 +625,22 @@ func TestKeyValidation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := f.do("POST", apiBase+"/keys", tt.body)
+			var body any = tt.body
+			if m, ok := body.(map[string]any); ok {
+				full := keyBody("k", m) // complete limits, so only the case's fault is left
+				if _, named := m["name"]; !named {
+					delete(full, "name")
+				}
+				body = full
+			}
+			got := f.do("POST", apiBase+"/keys", body)
 			if got.Code != 400 || got.errCode(t) != tt.code {
 				t.Errorf("= %d %.200s, want 400 %s", got.Code, got.Body, tt.code)
 			}
 		})
 	}
 	future := f.clock.Now().Add(24 * time.Hour).Format(time.RFC3339)
-	if got := f.do("POST", apiBase+"/keys", map[string]any{"name": "ok", "expires_at": future, "metadata": map[string]string{"team": "x"}}); got.Code != 201 {
+	if got := f.do("POST", apiBase+"/keys", keyBody("ok", map[string]any{"expires_at": future, "metadata": map[string]string{"team": "x"}})); got.Code != 201 {
 		t.Errorf("valid key = %d %s", got.Code, got.Body)
 	}
 }
@@ -639,7 +648,7 @@ func TestKeyValidation(t *testing.T) {
 func TestKeyPatch(t *testing.T) {
 	f := newFx(t)
 	future := f.clock.Now().Add(24 * time.Hour).Format(time.RFC3339)
-	r := f.do("POST", apiBase+"/keys", map[string]any{"name": "p", "expires_at": future})
+	r := f.do("POST", apiBase+"/keys", keyBody("p", map[string]any{"expires_at": future}))
 	id := f.must(r, 201)
 	before, _ := f.st.GetVirtualKey(t.Context(), id)
 	cfg, err := f.st.CreateConfig(t.Context(), store.Config{OrgID: f.orgID, Name: "c1", Body: json.RawMessage(`{}`)})
@@ -725,7 +734,7 @@ func TestKeyCrossOrgIs404(t *testing.T) {
 			t.Error("foreign key appears in the list")
 		}
 	}
-	if got := f.do("POST", apiBase+"/keys", map[string]any{"name": "k"}); got.Code != 201 {
+	if got := f.do("POST", apiBase+"/keys", keyBody("k")); got.Code != 201 {
 		t.Fatalf("create = %d", got.Code)
 	}
 	if _, err := f.st.GetVirtualKey(t.Context(), o.keyID); err != nil {

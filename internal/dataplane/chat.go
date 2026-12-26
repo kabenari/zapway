@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -70,8 +71,13 @@ type call struct {
 	// ticket is the admission reservation. It is nil until Admit succeeds; a
 	// nil ticket's methods do nothing.
 	ticket *policy.Ticket
+	// release frees the key's parallel-request slot; nil until one is taken.
+	release func()
 	// clamp is the strict-mode output cap applied to every attempt; 0 for none.
 	clamp int
+	// contacted is true once an attempt has started, so a request that ends
+	// without usage still counts against the rate limits.
+	contacted bool
 	// source tags the usage event with where an in-process request came from
 	// (TagSource); "" for a request from the data-plane listener.
 	source string
@@ -99,10 +105,18 @@ func (h *chatHandler) serve(w http.ResponseWriter, r *http.Request) {
 
 // finish records the final status and emits the event and request-log fields.
 func (c *call) finish() {
-	// Release is a no-op after Settle. It refunds the reservation on every exit
-	// that had no usage: an upstream error before the first byte, a non-stream
-	// disconnect, a stream-open timeout, and a panic (finish is deferred).
-	c.ticket.Release()
+	if c.release != nil {
+		defer c.release()
+	}
+	// Both are no-ops after Settle. They cover every exit that had no usage: an
+	// upstream error before the first byte, a non-stream disconnect, a
+	// stream-open timeout, and a panic (finish is deferred). Once a provider was
+	// contacted only the money is refunded; the RPM and TPM charge stays.
+	if c.contacted {
+		c.ticket.Abandon()
+	} else {
+		c.ticket.Release()
+	}
 	c.ev.Status = c.w.status
 	if c.ev.Outcome == telemetry.OutcomeClientClosed {
 		c.ev.Status = 0
@@ -188,6 +202,7 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 		c.routeFailed(err, key.OrgID, req.Model)
 		return
 	}
+	req = c.filterChat(eff, req)
 	promptBytes := len(canonical.ViewFromChat(req).Text())
 
 	// Admission (D3): RPM and TPM buckets, then one budget reservation priced at
@@ -208,7 +223,7 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 	c.ticket = tk
 	if n := tk.ClampedOutput(); n > 0 {
 		c.clamp = n
-		c.w.Header().Set(headerWarning, "max_tokens_clamped")
+		c.w.Header().Add(headerWarning, "max_tokens_clamped")
 	}
 
 	// One attempt: the shallow copy carries the leaf's upstream id and the
@@ -256,6 +271,7 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 // previous attempt's, so the event, the cost and the log describe the leaf that
 // served (or the last one tried).
 func (c *call) bindLeaf(l *router.Leaf) {
+	c.contacted = true
 	c.ev.ProviderSlug, c.ev.Model = l.Provider.Slug, l.Model.Name
 	c.providerType, c.upstreamID = l.Provider.Type, l.Model.UpstreamID
 	c.rates, c.priced = c.h.pricing.Resolve(l.Provider.Type, l.Model.UpstreamID, l.Model.Pricing)
@@ -296,6 +312,9 @@ func readBody(body io.Reader) ([]byte, *apiError) {
 		if errors.As(err, &mbe) {
 			return nil, &apiError{Status: http.StatusRequestEntityTooLarge, Type: typeInvalidRequest, Code: "request_too_large", Message: "The request body is too large."}
 		}
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			return nil, &apiError{Status: http.StatusRequestTimeout, Type: typeInvalidRequest, Code: "request_timeout", Message: "The request body was not received in time.", Header: map[string]string{"Connection": "close"}}
+		}
 		e := errInvalidRequest("The request body could not be read.")
 		return nil, &e
 	}
@@ -321,14 +340,34 @@ func decodeChat(raw []byte) (*canonical.ChatRequest, *apiError) {
 		bad = "'model' is required."
 	case len(req.Messages) == 0:
 		bad = "'messages' must be a non-empty array."
-	case req.N != nil && *req.N < 1:
-		bad = "'n' must be at least 1."
+	default:
+		bad = chatLimitProblem(&req)
 	}
 	if bad != "" {
 		e := errInvalidRequest(bad)
 		return nil, &e
 	}
 	return &req, nil
+}
+
+// chatLimitProblem checks n and every output limit the request carries, not
+// only the one OutputLimit picks. It returns "" when all are in range.
+func chatLimitProblem(req *canonical.ChatRequest) string {
+	if req.N != nil && (*req.N < 1 || *req.N > policy.MaxChoices) {
+		return fmt.Sprintf("'n' must be between 1 and %d.", policy.MaxChoices)
+	}
+	if bad := outputLimitProblem("max_tokens", req.MaxTokens); bad != "" {
+		return bad
+	}
+	return outputLimitProblem("max_completion_tokens", req.MaxCompletionTokens)
+}
+
+// outputLimitProblem checks one output limit field; nil is unset.
+func outputLimitProblem(field string, v *int) string {
+	if v != nil && (*v < 1 || *v > policy.MaxOutputTokens) {
+		return fmt.Sprintf("'%s' must be between 1 and %d.", field, policy.MaxOutputTokens)
+	}
+	return ""
 }
 
 // parseMetadata parses the x-gw-metadata header: a JSON object of string

@@ -93,6 +93,8 @@ func TestDockerfileInvariants(t *testing.T) {
 			"USER 65532:65532",
 			`ENTRYPOINT ["/gateway"]`,
 			"ENV GW_DB_PATH=/data/zapway.db",
+			// The binary defaults to loopback; a published port needs all interfaces.
+			"GW_ADMIN_ADDR=:8081",
 		} {
 			if !strings.Contains(text, want) {
 				t.Errorf("Dockerfile lacks %q", want)
@@ -256,7 +258,8 @@ func TestComposeNoLiteralSecrets(t *testing.T) {
 	required := regexp.MustCompile(`^\$\{[A-Z_]+:\?`)
 	for svc, s := range c.Services {
 		for name, v := range s.Environment {
-			if secret.MatchString(name) && !required.MatchString(v) {
+			// An optional secret may default to empty: that commits no value.
+			if secret.MatchString(name) && !required.MatchString(v) && v != "${"+name+":-}" {
 				t.Errorf("%s: %s = %q: a secret must be a required ${VAR:?msg} with no default", svc, name, v)
 			}
 		}
@@ -429,6 +432,32 @@ func TestPublicFilesDoNotLinkToPrivateDocs(t *testing.T) {
 		}
 		if f == "../ee/LICENSE" && ignoredDocs.MatchString(body) {
 			t.Errorf("%s names a private document", f)
+		}
+	}
+}
+
+func TestWorkflowActionsArePinned(t *testing.T) {
+	files, err := filepath.Glob("../.github/workflows/*.y*ml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no workflows found: %v", err)
+	}
+	// A workflow of this repository ("./...") runs at the same commit.
+	pinned := regexp.MustCompile(`^(\./.+|[\w.-]+/[\w./-]+@[0-9a-f]{40})$`)
+	for _, f := range files {
+		var w workflow
+		if err := yaml.Unmarshal([]byte(read(t, f)), &w); err != nil {
+			t.Fatalf("parse %s: %v", f, err)
+		}
+		for name, job := range w.Jobs {
+			uses := []string{job.Uses}
+			for _, s := range job.Steps {
+				uses = append(uses, s.Uses)
+			}
+			for _, u := range uses {
+				if u != "" && !pinned.MatchString(u) {
+					t.Errorf("%s job %s: %q is not pinned by commit SHA", f, name, u)
+				}
+			}
 		}
 	}
 }

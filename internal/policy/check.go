@@ -28,7 +28,7 @@ func (e *MissingMetadataError) Is(target error) bool { return target == ErrMissi
 
 // CheckRequested applies the request-time checks to the name the caller sent.
 //
-//  1. allow: when Restricted, name must match an allow entry, else
+//  1. allow: name must match an entry of every scope's allow list, else
 //     ErrModelNotAllowed. Only the requested name is checked, so the targets
 //     of an allowed alias need no entry (D5).
 //  2. deny: a name matching a deny entry is ErrModelDenied. Checking the
@@ -36,8 +36,10 @@ func (e *MissingMetadataError) Is(target error) bool { return target == ErrMissi
 //
 // An allow failure takes precedence over a deny failure.
 func (e *Effective) CheckRequested(name string) error {
-	if e.restricted && !matchAny(e.allow, name) {
-		return ErrModelNotAllowed
+	for _, l := range e.allows {
+		if !matchAny(l.Patterns, name) {
+			return ErrModelNotAllowed
+		}
 	}
 	if matchAny(e.deny, name) {
 		return ErrModelDenied

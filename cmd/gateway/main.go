@@ -85,15 +85,19 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		cipher *secrets.Cipher // nil when the key is unset: the admin API refuses credential writes
 	)
 	if cfg.MasterKey.IsSet() {
-		c, err := secrets.NewCipher(cfg.MasterKey)
+		c, err := secrets.NewCipher(cfg.MasterKey, cfg.PreviousMasterKey)
 		if err != nil {
 			log.Error("cipher failed", "error", err)
 			return 1
 		}
 		dec, cipher = c, c
-		log.Info("master key loaded", "key_version", secrets.CurrentKeyVersion)
+		log.Info("master key loaded", "key_version", c.KeyVersion(), "previous_key", cfg.PreviousMasterKey.IsSet())
 	} else {
 		log.Warn("GW_MASTER_KEY is not set; provider credentials cannot be stored or decrypted")
+	}
+
+	if cfg.Reencrypt {
+		return runReencrypt(ctx, cfg, cipher, log)
 	}
 
 	// The price catalogue is loaded before the store opens: a bad override file
@@ -270,8 +274,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		Admitter:  adm,
 		Logger:    log,
 		Options: dataplane.Options{
-			RequestTimeout: cfg.RequestTimeout,
-			MaxBodyBytes:   cfg.MaxBodyBytes,
+			RequestTimeout:  cfg.RequestTimeout,
+			MaxBodyBytes:    cfg.MaxBodyBytes,
+			BodyReadTimeout: cfg.BodyReadTimeout,
 		},
 	}, admin.Deps{
 		Store:     st,

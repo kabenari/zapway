@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useLogout, useMe } from "@/api/queries";
+import { ChangePassword } from "@/components/ChangePassword";
 import { Button } from "@/components/ui/button";
 import { RoleNotice } from "@/pages/RoleNotice";
 
@@ -54,6 +55,7 @@ export function AppShell() {
         </nav>
         <div className="ml-auto flex items-center gap-3 text-sm">
           <span>{user?.email}</span>
+          <ChangePassword />
           <Button variant="outline" size="sm" onClick={signOut}>
             Sign out
           </Button>

@@ -56,6 +56,8 @@ func (c *call) runEmbeddings() {
 		return
 	}
 
+	req = c.filterEmbeddings(eff, req)
+
 	plan, err := c.h.router.Resolve(snap, key, req.Model, router.Input{
 		Tags: tags, Deny: eff, Check: c.h.checkLeaf(snap, provider.CapEmbeddings, false),
 	})

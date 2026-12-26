@@ -7,13 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/http"
 	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/zapway/zapway/internal/credpool"
 	"github.com/zapway/zapway/internal/snapshot"
@@ -171,6 +169,14 @@ func (t *targets) build(p *snapshot.Provider, fp string) *target {
 		t.logInitFailure(p, err)
 		return tg
 	}
+	// A row saved before this rule, or written another way, is refused here.
+	if mode, ok := tg.manifest.Mode(cfg.AuthMode); ok {
+		if err := t.opts.Guard.CheckIdentity(p.Type, mode.ID, cfg.BaseURL); err != nil {
+			tg.initErr = err
+			t.logInitFailure(p, err)
+			return tg
+		}
+	}
 	cfg.HTTPClient = &http.Client{Transport: tg.tr}
 	cfg.Logger = t.log.With("provider", p.Slug)
 	po := t.opts.CredentialPool
@@ -188,19 +194,14 @@ func (t *targets) logInitFailure(p *snapshot.Provider, err error) {
 }
 
 func (t *targets) transport() *http.Transport {
-	dialer := &net.Dialer{Timeout: t.opts.ConnectTimeout, KeepAlive: 30 * time.Second}
-	return &http.Transport{
-		Proxy:               http.ProxyFromEnvironment,
-		DialContext:         dialer.DialContext,
-		ForceAttemptHTTP2:   true,
-		TLSHandshakeTimeout: t.opts.ConnectTimeout,
-		// No ResponseHeaderTimeout: the router's per-attempt context is the one
-		// bound, so a config's request_timeout_ms above the server default is not
-		// cut short here.
-		MaxIdleConnsPerHost: t.opts.MaxIdleConnsPerHost,
-		MaxIdleConns:        4 * t.opts.MaxIdleConnsPerHost,
-		IdleConnTimeout:     90 * time.Second,
-	}
+	// Every new connection is checked against the address guard.
+	tr := t.opts.Guard.Transport(t.opts.ConnectTimeout)
+	// No ResponseHeaderTimeout: the router's per-attempt context is the one
+	// bound, so a config's request_timeout_ms above the server default is not
+	// cut short here.
+	tr.MaxIdleConnsPerHost = t.opts.MaxIdleConnsPerHost
+	tr.MaxIdleConns = 4 * t.opts.MaxIdleConnsPerHost
+	return tr
 }
 
 // buildConfig turns a snapshot provider into a provider.Config. It reads the
