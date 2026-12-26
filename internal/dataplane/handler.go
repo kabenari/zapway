@@ -187,6 +187,12 @@ func New(d Deps) *Gateway {
 	v1.HandleFunc("/v1/responses", methodNotAllowed(http.MethodPost))
 	v1.HandleFunc("POST /v1/embeddings", chat.serveEmbeddings)
 	v1.HandleFunc("/v1/embeddings", methodNotAllowed(http.MethodPost))
+	v1.HandleFunc("POST /v1/audio/speech", chat.serveSpeech)
+	v1.HandleFunc("/v1/audio/speech", methodNotAllowed(http.MethodPost))
+	v1.HandleFunc("POST /v1/audio/transcriptions", chat.serveTranscription)
+	v1.HandleFunc("/v1/audio/transcriptions", methodNotAllowed(http.MethodPost))
+	v1.HandleFunc("POST /v1/decisions", chat.serveDecision)
+	v1.HandleFunc("/v1/decisions", methodNotAllowed(http.MethodPost))
 	v1.HandleFunc("GET /v1/models", chat.serveModels) // HEAD is served by the same pattern
 	v1.HandleFunc("/v1/models", methodNotAllowed(http.MethodGet, http.MethodHead))
 	v1.HandleFunc("/v1/", func(w http.ResponseWriter, _ *http.Request) {

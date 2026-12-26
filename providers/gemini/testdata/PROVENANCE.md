@@ -49,3 +49,7 @@ to the executing agent.
 | `error_429_retry_after` | error | hand-written |
 | `error_500` | error | hand-written |
 | `error_503` | error | hand-written |
+
+The Decisions fixtures (`speech_basic`, `transcription_basic`, `decision_basic`
+where present) are also hand-written from the official documentation, never
+recorded.

@@ -11,6 +11,9 @@
 #   SMOKE_MESSAGES_MODELS   slugs for /v1/messages     (M2+)
 #   SMOKE_RESPONSES_MODELS  slugs for /v1/responses    (M2+)
 #   SMOKE_EMBED_MODELS      slugs for /v1/embeddings   (M1+)
+#   SMOKE_SPEECH_MODELS     slugs for /v1/audio/speech (WI-58); SMOKE_VOICE sets the voice
+#   SMOKE_TRANSCRIBE_MODELS slugs for /v1/audio/transcriptions; needs SMOKE_AUDIO_FILE
+#   SMOKE_DECISION_MODELS   slugs for /v1/decisions    (WI-59)
 #   SMOKE_DENIED_MODEL      a slug the operator already denied for GW_KEY; the models group asserts it is not listed (WI-22)
 #   SMOKE_DB          path of the gateway's SQLite file; enables the usage rollup check (needs sqlite3)
 #   GW_ADMIN_EMAIL, GW_ADMIN_PASSWORD   the bootstrap admin; enables the admin group (SKIP when unset).
@@ -19,7 +22,7 @@
 #   SMOKE_PRICED      set to 1 when the smoke models are priced: the chat group then expects x-gw-cost
 #                     and, with SMOKE_DB, the usage group expects cost_nanousd > 0 (WI-13)
 #   GW_METRICS_TOKEN  the gateway's scrape token, when it was started with one (WI-30)
-#   SMOKE_ONLY        comma list of groups: ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,usage
+#   SMOKE_ONLY        comma list of groups: ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,audio,decisions,usage
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env
@@ -27,7 +30,7 @@ need curl && need jq || { echo "curl and jq required"; exit 2; }
 
 GW_URL="${GW_URL:-http://localhost:8080}"
 GW_ADMIN_URL="${GW_ADMIN_URL:-http://localhost:8081}"
-ONLY="${SMOKE_ONLY:-ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,usage}"
+ONLY="${SMOKE_ONLY:-ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,audio,decisions,usage}"
 on() { [[ ",$ONLY," == *",$1,"* ]]; }
 # Every key states its limits (WI-41). These say "unlimited" for each.
 ANY_LIMITS='"allow":["*"],"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":true'
@@ -729,6 +732,36 @@ if on responses; then
     else fail "responses follow-up $m" "HTTP $HTTP_CODE: $(short_err)"; fi
     http POST "$GW_URL/v1/responses" "$(jq -c '.previous_response_id="resp_unknown"' <<<"$B")" "${AUTH[@]}"
     [[ "$HTTP_CODE" == 400 ]] && pass "responses unknown id $m" || fail "responses unknown id $m" "HTTP $HTTP_CODE: $(short_err)"
+  done
+fi
+
+if on audio; then
+  for m in $(split "${SMOKE_SPEECH_MODELS:-}"); do
+    section "Speech: $m"
+    out="$(mktemp)"
+    code="$(curl -sS -o "$out" -w '%{http_code}' "$GW_URL/v1/audio/speech" "${AUTH[@]}" -H 'Content-Type: application/json' \
+      -d "$(jq -nc --arg m "$m" --arg v "${SMOKE_VOICE:-alloy}" '{model:$m,input:"smoke test",voice:$v}')")"
+    [[ "$code" == 200 && -s "$out" ]] && pass "speech $m" "$(wc -c <"$out" | tr -d ' ') bytes" || fail "speech $m" "HTTP $code"
+    rm -f "$out"
+  done
+  for m in $(split "${SMOKE_TRANSCRIBE_MODELS:-}"); do
+    section "Transcription: $m"
+    out="$(mktemp)"
+    code="$(curl -sS -o "$out" -w '%{http_code}' "$GW_URL/v1/audio/transcriptions" "${AUTH[@]}" \
+      -F "model=$m" -F "file=@${SMOKE_AUDIO_FILE:-}")"
+    [[ "$code" == 200 ]] && jq -e '.text | type == "string"' "$out" >/dev/null 2>&1 \
+      && pass "transcription $m" || fail "transcription $m" "HTTP $code"
+    rm -f "$out"
+  done
+fi
+
+if on decisions; then
+  for m in $(split "${SMOKE_DECISION_MODELS:-}"); do
+    section "Decisions: $m"
+    http POST "$GW_URL/v1/decisions" "$(jq -nc --arg m "$m" '{model:$m,input:"The parcel arrived broken.",questions:[{type:"predicate",name:"damaged",instructions:"Is something damaged?"}]}')" "${AUTH[@]}"
+    if [[ "$HTTP_CODE" == 200 ]] && jq -e '.answers[0].probability | type == "number"' <<<"$HTTP_BODY" >/dev/null 2>&1; then
+      pass "decisions $m" "${HTTP_MS}ms"
+    else fail "decisions $m" "HTTP $HTTP_CODE: $(short_err)"; fi
   done
 fi
 

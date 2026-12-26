@@ -15,6 +15,8 @@ const (
 	keyInput  = "input_per_mtok"
 	keyOutput = "output_per_mtok"
 	keyCached = "cached_input_per_mtok"
+	keyMinute = "per_minute"
+	keyMChar  = "per_million_characters"
 )
 
 // usdToNano converts USD per Mtok to nano-USD per Mtok.
@@ -35,7 +37,8 @@ func checkUSD(usd float64) string {
 
 // ParseModelOverride parses a models.pricing_override JSON object.
 // Allowed keys: input_per_mtok, output_per_mtok, cached_input_per_mtok (USD per
-// Mtok, numbers). {} is valid and means "no override". Unknown keys, non-numbers,
+// Mtok), per_minute (USD per minute of audio) and per_million_characters (USD
+// per 1M characters), all numbers. {} is valid and means "no override". Unknown keys, non-numbers,
 // negatives, NaN, Inf and values above 1e6 are errors that name the key and
 // never echo the value.
 func ParseModelOverride(raw json.RawMessage) (Rates, error) {
@@ -54,6 +57,10 @@ func ParseModelOverride(raw json.RawMessage) (Rates, error) {
 			dst, flag = &r.Output, setOutput
 		case keyCached:
 			dst, flag = &r.CachedInput, setCached
+		case keyMinute:
+			dst, flag = &r.PerMinute, setMinute
+		case keyMChar:
+			dst, flag = &r.PerMChar, setChar
 		default:
 			return Rates{}, fmt.Errorf("%w: pricing_override has an unknown key", ErrInvalid)
 		}

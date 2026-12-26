@@ -304,6 +304,18 @@ func failOpen(rules []Rule) bool {
 	return !slices.ContainsFunc(rules, func(r Rule) bool { return !r.failOpen })
 }
 
+// OpaqueInput is the verdict for a request whose content no rule can read,
+// such as audio: ErrUnreadable unless every input rule allows that.
+func (s *Set) OpaqueInput() (Report, error) {
+	if !s.HasInput() {
+		return Report{}, nil
+	}
+	if !failOpen(s.in) {
+		return Report{}, ErrUnreadable
+	}
+	return Report{Skipped: true}, nil
+}
+
 // Hit is one rule's matches in one request or reply.
 type Hit struct {
 	Rule   string

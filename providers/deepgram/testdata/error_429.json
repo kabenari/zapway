@@ -1,0 +1,37 @@
+{
+  "name": "error_429",
+  "kind": "error",
+  "call": "speech",
+  "request": {
+    "model": "",
+    "messages": null
+  },
+  "speech": {
+    "model": "test-model",
+    "input": "Hello there.",
+    "voice": "alloy"
+  },
+  "upstream": {
+    "status": 429,
+    "headers": {
+      "Content-Type": "application/json",
+      "Retry-After": "2"
+    },
+    "body": {
+      "err_code": "rate_limited",
+      "err_msg": "Synthetic failure."
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/speak"
+  },
+  "expect": {
+    "error": {
+      "kind": "quota",
+      "status": 429,
+      "code": "rate_limited",
+      "retry_after_ms": 2000
+    }
+  }
+}

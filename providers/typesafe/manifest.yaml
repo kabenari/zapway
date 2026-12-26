@@ -1,0 +1,11 @@
+id: typesafe
+name: TypeSafe
+docs_url: https://docs.typesafe.ai/api/system-one
+default_base_url: https://api.typesafe.ai
+base_url_required: false
+capabilities: [decisions]
+auth_modes:
+  - id: api_key
+    name: API key
+    fields:
+      - {name: api_key, label: API key, type: string, required: true, secret: true, help: "Sent as a Bearer token."}

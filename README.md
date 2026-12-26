@@ -13,7 +13,8 @@ A self-hosted, OpenAI-compatible AI gateway in one Go binary, with its own admin
 - **Providers behind one slug.** `azure-prod/gpt-5`, `bedrock/claude-sonnet`,
   `ollama/llama3.2`. Apps do not change code when you swap models.
 - **OpenAI-compatible.** `POST /v1/chat/completions` (with streaming),
-  `POST /v1/embeddings` and `GET /v1/models`.
+  `POST /v1/embeddings`, audio (`/v1/audio/speech`,
+  `/v1/audio/transcriptions`), `POST /v1/decisions` and `GET /v1/models`.
 - **Governance in the open-source core.** Virtual keys, allow and deny lists,
   budgets, and request and token rate limits.
 - **Private by default.** Prompts and responses are not stored.
@@ -506,6 +507,26 @@ the internet: once a day the gateway downloads the public
 the project's GitHub advisories, and matches them locally. Nothing about the
 installation is sent. A failed download keeps the last copy and the page shows
 its age.
+
+### Audio and decisions
+
+- `POST /v1/audio/speech` and `POST /v1/audio/transcriptions` take OpenAI's
+  format. Providers: `openai`, `elevenlabs`, `deepgram`. Audio is streamed out
+  as it arrives and is never stored; request logging does not apply to audio.
+- Set a model price with `per_million_characters` (speech) or `per_minute`
+  (transcription). Under a budget a model without one is refused.
+- ElevenLabs takes a voice ID as `voice`; OpenAI voice names use the provider's
+  default voice ID. A Deepgram voice is part of the model name, so `voice` is
+  ignored and the reply carries `x-gw-warning: voice_ignored`.
+- Transcription returns `json`, `text` or `verbose_json`. The upload is limited
+  by `GW_MAX_BODY_BYTES` (20 MiB by default).
+- Input guardrails cannot read audio, so a transcription is refused unless every
+  input rule says `on_error: allow`.
+- `POST /v1/decisions` takes OpenAI's format and serves `openai`, `gemini` and
+  `typesafe`. Gemini takes text and inline images, TypeSafe text only; what a
+  provider cannot take is refused. Price decision models by input token, with
+  `output_per_mtok: 0` where output is free.
+- None of these adapters has been run against the live service.
 
 ### First admin and the admin API
 

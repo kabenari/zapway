@@ -31,11 +31,13 @@ const (
 	CapTranscription   Capability = "transcription"
 	CapRerank          Capability = "rerank"
 	CapBatch           Capability = "batch"
+	CapSpeech          Capability = "speech"
+	CapDecisions       Capability = "decisions"
 )
 
 var knownCapabilities = []Capability{
 	CapChat, CapStream, CapTools, CapVision, CapJSONSchema, CapReasoning, CapEmbeddings,
-	CapResponses, CapMessages, CapImageGeneration, CapTranscription, CapRerank, CapBatch,
+	CapResponses, CapMessages, CapImageGeneration, CapTranscription, CapRerank, CapBatch, CapSpeech, CapDecisions,
 }
 
 // Manifest describes a provider type. It is loaded from manifest.yaml, and the
@@ -127,8 +129,9 @@ func (m Manifest) Validate() error {
 		}
 		seenCap[c] = true
 	}
-	if len(m.Capabilities) > 0 && !seenCap[CapChat] {
-		bad("capabilities must include %q", CapChat)
+	if len(m.Capabilities) > 0 && !seenCap[CapChat] && !seenCap[CapSpeech] &&
+		!seenCap[CapTranscription] && !seenCap[CapDecisions] {
+		bad("capabilities must include %q, %q, %q or %q", CapChat, CapSpeech, CapTranscription, CapDecisions)
 	}
 
 	if len(m.AuthModes) == 0 {

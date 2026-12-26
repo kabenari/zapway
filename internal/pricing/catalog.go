@@ -72,6 +72,8 @@ type fileModel struct {
 	Input     *float64 `yaml:"input_per_mtok"`
 	Output    *float64 `yaml:"output_per_mtok"`
 	Cached    *float64 `yaml:"cached_input_per_mtok"`
+	Minute    *float64 `yaml:"per_minute"`
+	MChar     *float64 `yaml:"per_million_characters"`
 	Context   int      `yaml:"context_window"`
 	MaxOutput int      `yaml:"max_output_tokens"`
 	Modality  []string `yaml:"modalities"`
@@ -132,6 +134,8 @@ func toEntry(m fileModel, full bool) (Entry, error) {
 		{keyInput, m.Input, &r.Input, setInput},
 		{keyOutput, m.Output, &r.Output, setOutput},
 		{keyCached, m.Cached, &r.CachedInput, setCached},
+		{keyMinute, m.Minute, &r.PerMinute, setMinute},
+		{keyMChar, m.MChar, &r.PerMChar, setChar},
 	} {
 		if p.v == nil {
 			continue
@@ -142,8 +146,9 @@ func toEntry(m fileModel, full bool) (Entry, error) {
 		*p.dst = usdToNano(*p.v)
 		r.set |= p.flag
 	}
-	if full && !r.Priced() {
-		return Entry{}, fmt.Errorf("%w: %s: input_per_mtok and output_per_mtok are required", ErrInvalid, name)
+	audio := r.set&(setMinute|setChar) != 0 && r.set&(setInput|setOutput|setCached) == 0
+	if full && !r.Priced() && !audio {
+		return Entry{}, fmt.Errorf("%w: %s: input_per_mtok and output_per_mtok, or an audio price, are required", ErrInvalid, name)
 	}
 	if r.set&setCached != 0 && r.set&setInput != 0 && r.CachedInput > r.Input {
 		return Entry{}, fmt.Errorf("%w: %s: %s must not exceed %s", ErrInvalid, name, keyCached, keyInput)
@@ -249,7 +254,7 @@ func (c *Catalog) WithOverrides(es []Entry) *Catalog {
 			continue
 		}
 		n.put(o)
-		if !o.Rates.Priced() {
+		if !o.Rates.Priced() && o.Rates.set&(setMinute|setChar) == 0 {
 			n.warnings = append(n.warnings, fmt.Sprintf(
 				"pricing override for %s/%s sets only some prices and the model is not in the catalogue; it stays unpriced", o.Provider, o.ID))
 		}
