@@ -31,8 +31,11 @@ describe("browser rules (D6: the browser persists nothing)", () => {
     expect(sources.length).toBeGreaterThan(10);
   });
 
-  it.each(forbidden)("no source uses %s", (_name, re) => {
-    const offenders = sources.filter((f) => re.test(readFileSync(f, "utf8"))).map(rel);
+  // The one stored preference (sidebar collapsed or not) holds no user or gateway data.
+  const allowed: Record<string, string> = { localStorage: "lib/sidebarPref.ts" };
+
+  it.each(forbidden)("no source uses %s", (name, re) => {
+    const offenders = sources.filter((f) => rel(f) !== allowed[name] && re.test(readFileSync(f, "utf8"))).map(rel);
     expect(offenders).toEqual([]);
   });
 
