@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/zapway/zapway/internal/admin"
+	"github.com/zapway/zapway/internal/alerts"
 	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/dataplane"
 	"github.com/zapway/zapway/internal/policy"
@@ -235,6 +236,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 			log.Error("admission shutdown failed", "error", err)
 		}
 	}()
+
+	// Budget alerts read the spend the flusher writes, on their own goroutine.
+	// Deferred after the admitter and the store, so it stops before both.
+	if cfg.Alerts != nil {
+		al := alerts.New(alerts.Options{Store: st, Senders: cfg.Alerts.senders, Refusals: adm, Logger: log})
+		al.Start(context.WithoutCancel(ctx))
+		defer al.Stop()
+		log.Info("budget alerts enabled", "channels", len(cfg.Alerts.senders))
+	}
 
 	// Metrics and traces are read off the same events as usage, in front of the
 	// pipeline. Spans are flushed after g.shutdown has drained the listeners.

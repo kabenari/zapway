@@ -146,6 +146,7 @@ func (a *api) routes() []route {
 		{http.MethodPost, "/model-deployments", "createModelDeployment", accAdmin, a.createDeployment},
 		{http.MethodPatch, "/model-deployments/{id}", "updateModelDeployment", accAdmin, a.updateDeployment},
 		{http.MethodDelete, "/model-deployments/{id}", "deleteModelDeployment", accAdmin, a.deleteDeployment},
+		{http.MethodPost, "/apply", "apply", accAdmin, a.apply},
 		{http.MethodGet, "/analytics/usage", "getUsageAnalytics", accRead, a.getUsageAnalytics},
 		{http.MethodGet, "/analytics/usage.csv", "exportUsageCSV", accRead, a.exportUsageCSV},
 		{http.MethodGet, "/analytics/budgets", "listBudgetStatus", accRead, a.listBudgetStatus},

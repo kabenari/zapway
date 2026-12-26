@@ -26,7 +26,7 @@ usage analytics with CSV export; and an admin UI with a playground.
 
 Not built yet: the Anthropic Messages and OpenAI Responses endpoints, OIDC login
 and roles, Postgres and Redis, request-body tracing, circuit breakers,
-caching, guardrails, budget alerts, an audit log and GitOps `apply`.
+caching, guardrails, an audit log and GitOps `apply`.
 
 On Kubernetes, use the [Helm chart](deploy/helm/zapway/README.md).
 
@@ -366,6 +366,29 @@ budget requirement; a provider one does not.
 When a provider budget is spent, requests move to the config's other
 deployments, and get 429 when there is none. A shared budget cannot be deleted
 while a key uses it, nor a provider while a budget names it.
+
+#### Budget alerts
+
+Every budget (key, service account, team, organisation, shared and provider) can
+raise an alert at 50%, 80% and 100% of its limit, once per threshold per period.
+Alerts are on when at least one channel is set, through the environment only:
+
+| Variable | Channel |
+|---|---|
+| `GW_ALERT_WEBHOOK_URL` | JSON `POST` with `text`, `threshold`, `scope`, `name`, `period`, `limit_usd`, `spent_usd` and `reset_at` |
+| `GW_ALERT_SLACK_WEBHOOK_URL` | Slack incoming webhook |
+| `GW_ALERT_SMTP_ADDR` | email through this `host:port` (465 is implicit TLS, otherwise STARTTLS) |
+| `GW_ALERT_SMTP_USERNAME`, `GW_ALERT_SMTP_PASSWORD` | SMTP login (`PLAIN`), only over TLS |
+| `GW_ALERT_EMAIL_FROM`, `GW_ALERT_EMAIL_TO` | sender, and recipients separated by commas |
+
+A private or loopback webhook or mail server must be listed in
+`GW_ALLOWED_PRIVATE_HOSTS`. Budgets are checked every 10 seconds, away from the
+request path. When several thresholds are crossed at once, one alert names the
+highest. Strict enforcement refuses requests before spend reaches the limit, so
+a budget that is at least 80% spent and refuses one counts as 100%. An alert is
+retried while every channel fails; once one channel has it, it is not repeated.
+A `total` budget alerts once per threshold ever, also after its limit is raised.
+When first turned on, budgets already past a threshold alert once.
 
 #### Service accounts
 

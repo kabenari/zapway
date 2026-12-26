@@ -187,6 +187,7 @@ var suite = []testCase{
 	{"delete team removes its policy and budgets", scopeCleanupTeam},
 	{"delete key removes its policy and budgets", scopeCleanupKey},
 	{"a shared budget or its provider in use is not deleted", sharedBudgets},
+	{"a budget alert is claimed once until released", budgetAlerts},
 	{"delete org removes its policy and budgets", scopeCleanupOrg},
 	{"delete org with children fails and keeps its policy", deleteOrgWithChildren},
 
@@ -1254,4 +1255,28 @@ func auditPageAndPrune(t *testing.T, e *env) {
 		t.Fatal(err)
 	}
 	eq(t, "after prune", len(must(e.s.ListAuditEvents(e.ctx, store.AuditFilter{}))), 2)
+}
+
+func budgetAlerts(t *testing.T, e *env) {
+	a := store.BudgetAlert{ScopeType: store.ScopeKey, ScopeID: "key_x", Period: store.PeriodDaily,
+		ResetAt: time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC), Threshold: 50}
+	claim := func(a store.BudgetAlert, want bool) {
+		t.Helper()
+		got, err := e.s.ClaimBudgetAlert(e.ctx, a)
+		if err != nil || got != want {
+			t.Fatalf("ClaimBudgetAlert(%+v) = %v, %v, want %v", a, got, err, want)
+		}
+	}
+	claim(a, true)
+	claim(a, false)
+	other := a
+	other.Threshold = 80
+	claim(other, true)
+	other = a
+	other.ResetAt = a.ResetAt.AddDate(0, 0, 1)
+	claim(other, true)
+	if err := e.s.ReleaseBudgetAlert(e.ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	claim(a, true)
 }

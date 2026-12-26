@@ -42,6 +42,7 @@ tags:
   - name: analytics
   - name: logs
   - name: audit
+  - name: gitops
 paths:
   /openapi.yaml:
     get:
@@ -767,6 +768,41 @@ paths:
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /apply:
+    post:
+      operationId: apply
+      x-roles: [admin]
+      tags: [gitops]
+      summary: Apply a YAML or JSON bundle of configuration
+      description: >-
+        Creates or updates what differs, in one transaction, under the rules of the
+        normal routes. It never deletes. Omitted fields are left as they are.
+      parameters:
+        - name: dry_run
+          in: query
+          required: false
+          description: Report what would change and write nothing.
+          schema: {type: boolean}
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema: {$ref: "#/components/schemas/ApplyBundle"}
+          application/json:
+            schema: {$ref: "#/components/schemas/ApplyBundle"}
+      responses:
+        "200":
+          description: The changes made, empty when nothing differed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ApplyResult"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "413": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
   /shared-budgets:
     get:
@@ -1978,6 +2014,39 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
   schemas:
+    ApplyBundle:
+      type: object
+      additionalProperties: false
+      description: >-
+        org: policy, budgets. teams: slug, name, policy, budgets. providers: slug,
+        type, name, base_url, settings, enabled, credentials (label, secret, weight,
+        enabled), models (name, upstream_id, pricing_override, capabilities,
+        enabled). configs: name, body. model_deployments: name, deployments.
+        aliases: name, config. service_accounts: team, name, disabled, policy,
+        budgets. shared_budgets: name, provider, budgets (period, limit_usd).
+      properties:
+        org: {type: object}
+        teams: {type: array, items: {type: object}}
+        providers: {type: array, items: {type: object}}
+        configs: {type: array, items: {type: object}}
+        model_deployments: {type: array, items: {type: object}}
+        aliases: {type: array, items: {type: object}}
+        service_accounts: {type: array, items: {type: object}}
+        shared_budgets: {type: array, items: {type: object}}
+    ApplyResult:
+      type: object
+      required: [dry_run, changes]
+      properties:
+        dry_run: {type: boolean}
+        changes:
+          type: array
+          items:
+            type: object
+            required: [kind, name, action]
+            properties:
+              kind: {type: string}
+              name: {type: string}
+              action: {type: string, enum: [create, update]}
     UserAccount:
       type: object
       required: [id, org_id, email, name, role, disabled, created_at, updated_at, last_login_at]

@@ -312,6 +312,15 @@ type BudgetSpend struct {
 	ResetAt      time.Time // zero = none
 }
 
+// BudgetAlert names one alert: a threshold of one budget in one period.
+type BudgetAlert struct {
+	ScopeType ScopeType
+	ScopeID   string
+	Period    Period
+	ResetAt   time.Time // end of the period; zero for a total budget
+	Threshold int       // percent of the limit
+}
+
 // AuditEvent records one administrative action. Detail must never hold
 // secrets or request/response bodies.
 type AuditEvent struct {

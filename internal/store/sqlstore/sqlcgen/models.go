@@ -42,6 +42,15 @@ type Budget struct {
 	UpdatedAt    int64
 }
 
+type BudgetAlert struct {
+	ScopeType string
+	ScopeID   string
+	Period    string
+	ResetAt   int64
+	Threshold int64
+	FiredAt   int64
+}
+
 type Config struct {
 	ID        string
 	OrgID     string

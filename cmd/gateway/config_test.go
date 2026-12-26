@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -388,5 +389,23 @@ func TestParseConfigRequestLog(t *testing.T) {
 		if err == nil && (cfg.LogDatabaseURL.Reveal() != tc.wantDSN || cfg.LogRetention != time.Duration(tc.days)*24*time.Hour) {
 			t.Errorf("%v: retention %v, dsn matches %v", tc.env, cfg.LogRetention, cfg.LogDatabaseURL.Reveal() == tc.wantDSN)
 		}
+	}
+}
+
+func TestAlertChannelSettings(t *testing.T) {
+	parse := func(env map[string]string) (config, error) {
+		cfg, _, err := parseConfig(nil, func(k string) string { return env[k] }, io.Discard)
+		return cfg, err
+	}
+	cfg, err := parse(map[string]string{"GW_ALERT_WEBHOOK_URL": "https://hooks.example.test/x"})
+	if err != nil || cfg.Alerts == nil || len(cfg.Alerts.senders) != 1 {
+		t.Fatalf("parseConfig = %+v, %v", cfg.Alerts, err)
+	}
+	if _, err := parse(map[string]string{"GW_ALERT_WEBHOOK_URL": "http://127.0.0.1/x"}); err == nil {
+		t.Fatal("an unlisted loopback webhook was accepted")
+	}
+	cfg, err = parse(map[string]string{"GW_ALERT_WEBHOOK_URL": "http://127.0.0.1/x", "GW_ALLOWED_PRIVATE_HOSTS": "127.0.0.1"})
+	if err != nil || cfg.Alerts == nil || len(cfg.Alerts.senders) != 1 {
+		t.Fatalf("listed loopback webhook: %+v, %v", cfg.Alerts, err)
 	}
 }

@@ -235,6 +235,7 @@ admin_smoke() {
   admin_wi54
   admin_wi55
   admin_wi56
+  admin_wi40
 
   # WI-23: group sums must add up to the totals, whatever traffic the gateway has.
   http GET "$A/analytics/usage?group_by=team,model&limit=1000" "" "$AH"
@@ -258,6 +259,15 @@ admin_smoke() {
   [[ -n "$id_k" ]] && http DELETE "$A/keys/$id_k" "" "$AH"
   [[ -n "$id_p" ]] && http DELETE "$A/providers/$id_p" "" "$AH"
   http POST "$A/auth/logout" "" "$AH"
+}
+
+# WI-40: a dry run reports the change and writes nothing.
+admin_wi40() {
+  local b
+  b="$(jq -nc --arg s "apply-$slug" '{teams:[{slug:$s}]}')"
+  http POST "$A/apply?dry_run=true" "$b" "$AH"
+  if [[ "$HTTP_CODE" == 200 ]] && jq -e '.dry_run and (.changes | length) == 1' <<<"$HTTP_BODY" >/dev/null; then pass "apply dry run"
+  else fail "apply dry run" "HTTP $HTTP_CODE: $(short_err)"; fi
 }
 
 admin_create_chain() {

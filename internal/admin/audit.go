@@ -114,6 +114,7 @@ var auditedOps = map[string]auditOp{
 var auditExempt = map[string]bool{
 	"runPlayground":  true, // spends; its cost is in usage
 	"testConnection": true,
+	"apply":          true, // records one event per change, through the routes it calls
 }
 
 // auditSafeFields are the request fields whose values an event may hold. Any
