@@ -49,6 +49,8 @@ type Deps struct {
 	Metrics http.Handler
 	// Logs reads the request log; nil means this deployment has no sink.
 	Logs LogReader
+	// Security reports on the security checks; nil means they are off.
+	Security SecurityChecks
 	// Sleep waits out a login delay; tests only. Nil means a real timer.
 	Sleep func(context.Context, time.Duration) error
 	// Guard decides which provider addresses are accepted and dialled. Nil
@@ -95,6 +97,7 @@ type api struct {
 	playground PlaygroundRunner
 	publicURL  string
 	logs       LogReader
+	security   SecurityChecks
 }
 
 // NewHandler returns the admin-plane handler.
@@ -112,7 +115,7 @@ func NewHandler(d Deps) http.Handler {
 	}
 	a := &api{st: d.Store, cipher: d.Cipher, reg: d.Providers, sessions: d.Sessions,
 		hasher: d.Hasher, throttle: d.Throttle, log: d.Logger, maxBody: d.Options.MaxBodyBytes, now: d.Now}
-	a.playground, a.publicURL, a.logs = d.Playground, d.PublicURL, d.Logs
+	a.playground, a.publicURL, a.logs, a.security = d.Playground, d.PublicURL, d.Logs, d.Security
 	a.pricing = d.Pricing
 	if a.guard = d.Guard; a.guard == nil {
 		a.guard = defaultGuard

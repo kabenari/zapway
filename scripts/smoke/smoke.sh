@@ -226,6 +226,16 @@ admin_wi65() {
   [[ "$HTTP_CODE" == 204 ]] && pass "delete policy" || fail "delete policy" "HTTP $HTTP_CODE: $(short_err)"
 }
 
+# WI-48: the security findings endpoint. Read-only. Reads AH and A from
+# admin_smoke.
+admin_wi48() {
+  http GET "$A/security/findings" "" "$AH"
+  jq -e '.data | type == "array"' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "security findings listed" || fail "security findings listed" "HTTP $HTTP_CODE: $(short_err)"
+  # WI-49: read only, so a smoke run never starts a download.
+  http GET "$A/security/advisories" "" "$AH"
+  jq -e '(.enabled | type == "boolean") and .components > 0' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "advisory status listed" || fail "advisory status listed" "HTTP $HTTP_CODE: $(short_err)"
+}
+
 # WI-10: drives the admin API end to end. Everything it creates is deleted at the
 # end. The data plane picks up admin writes after the next snapshot publish, so
 # the data-plane calls retry for up to 5 seconds (20 x 250ms).
@@ -262,6 +272,7 @@ admin_smoke() {
   admin_wi55
   admin_wi56
   admin_wi40
+  admin_wi48
 
   # WI-23: group sums must add up to the totals, whatever traffic the gateway has.
   http GET "$A/analytics/usage?group_by=team,model&limit=1000" "" "$AH"
@@ -411,7 +422,9 @@ admin_wi41() {
   [[ "$HTTP_CODE" == 400 && "$(jq -r '.error.code // empty' <<<"$HTTP_BODY" 2>/dev/null)" == content_blocked ]] \
     && pass "guardrail blocks the request" || fail "guardrail blocks the request" "HTTP $HTTP_CODE: $(short_err)"
   http PUT "$A/keys/$id4/limits" '{"allowed_models":["*"],"rate_limits":{"rpm":1,"tpm":0},"unlimited_budget":true}' "$AH"
-  sleep 1
+  # Earlier failures may have opened the circuit (30s), and a request with no
+  # target is refused before it counts against the rate limit.
+  sleep 31
   http POST "$GW_URL/v1/chat/completions" "$b" "authorization: Bearer $key4"
   http POST "$GW_URL/v1/chat/completions" "$b" "authorization: Bearer $key4"
   [[ "$HTTP_CODE" == 429 ]] && pass "rpm 1: the second call → 429" || fail "rpm 1: the second call → 429" "HTTP $HTTP_CODE"

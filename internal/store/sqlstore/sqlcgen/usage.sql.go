@@ -9,6 +9,66 @@ import (
 	"context"
 )
 
+const listHourlyUsage = `-- name: ListHourlyUsage :many
+SELECT
+    CAST(bucket_start - bucket_start % 3600 AS BIGINT) AS hour,
+    key_id, provider, model, status,
+    CAST(SUM(requests) AS BIGINT) AS requests,
+    CAST(SUM(cost_nanousd) AS BIGINT) AS cost_nanousd
+FROM usage_rollups
+WHERE granularity = 'minute' AND tag = '' AND key_id <> ''
+  AND bucket_start >= ?1
+  AND bucket_start < ?2
+GROUP BY 1, key_id, provider, model, status
+ORDER BY 1, key_id, provider, model, status
+`
+
+type ListHourlyUsageParams struct {
+	FromTs int64
+	ToTs   int64
+}
+
+type ListHourlyUsageRow struct {
+	Hour        int64
+	KeyID       string
+	Provider    string
+	Model       string
+	Status      int64
+	Requests    int64
+	CostNanousd int64
+}
+
+func (q *Queries) ListHourlyUsage(ctx context.Context, arg ListHourlyUsageParams) ([]ListHourlyUsageRow, error) {
+	rows, err := q.db.QueryContext(ctx, listHourlyUsage, arg.FromTs, arg.ToTs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHourlyUsageRow
+	for rows.Next() {
+		var i ListHourlyUsageRow
+		if err := rows.Scan(
+			&i.Hour,
+			&i.KeyID,
+			&i.Provider,
+			&i.Model,
+			&i.Status,
+			&i.Requests,
+			&i.CostNanousd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUsageRollups = `-- name: ListUsageRollups :many
 SELECT granularity, bucket_start, key_id, user_id, team_id, provider, model, status, tag, requests, cache_hits, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_ms_sum, lat_le_50ms, lat_le_100ms, lat_le_250ms, lat_le_500ms, lat_le_1s, lat_le_2500ms, lat_le_5s, lat_le_10s, lat_le_30s, lat_gt_30s, limit_rejections FROM usage_rollups
 WHERE (?1 = '' OR granularity = ?1)

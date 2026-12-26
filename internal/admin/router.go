@@ -171,6 +171,11 @@ func (a *api) routes() []route {
 		{http.MethodGet, "/logs/{trace_id}", "getLog", accAdmin, a.getLog},
 		// Events carry emails and addresses: admins only.
 		{http.MethodGet, "/audit", "listAuditEvents", accAdmin, a.listAuditEvents},
+		// Findings name keys and their spend: org-wide reads.
+		{http.MethodGet, "/security/findings", "listSecurityFindings", accRead, a.listSecurityFindings},
+		{http.MethodPatch, "/security/findings/{id}", "updateSecurityFinding", accAdmin, a.updateSecurityFinding},
+		{http.MethodGet, "/security/advisories", "getAdvisories", accRead, a.getAdvisories},
+		{http.MethodPut, "/security/advisories", "putAdvisories", accAdmin, a.putAdvisories},
 		{http.MethodGet, "/playground/info", "getPlaygroundInfo", accAll, a.getPlaygroundInfo},
 		{http.MethodPost, "/playground/run", "runPlayground", accUse, a.runPlayground},
 		{http.MethodPost, "/playground/embed", "runPlaygroundEmbedding", accUse, a.runPlaygroundEmbedding},

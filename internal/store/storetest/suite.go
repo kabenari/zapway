@@ -189,6 +189,9 @@ var suite = []testCase{
 	{"a shared budget or its provider in use is not deleted", sharedBudgets},
 	{"a budget alert is claimed once until released", budgetAlerts},
 	{"response affinities are upserted, listed, pruned and deleted", responseAffinities},
+	{"security findings are deduplicated, resolved, dismissed and pruned", securityFindings},
+	{"hourly usage sums total rows by hour", hourlyUsage},
+	{"an advisory feed is saved and replaced", advisoryFeeds},
 	{"delete org removes its policy and budgets", scopeCleanupOrg},
 	{"delete org with children fails and keeps its policy", deleteOrgWithChildren},
 
@@ -1280,6 +1283,89 @@ func budgetAlerts(t *testing.T, e *env) {
 		t.Fatal(err)
 	}
 	claim(a, true)
+}
+
+func securityFindings(t *testing.T, e *env) {
+	f := store.SecurityFinding{OrgID: "org_x", DedupKey: "k1", Kind: "cost_spike", Severity: store.SeverityLow,
+		Title: "one", LastSeen: epoch}
+	save := func() {
+		t.Helper()
+		if err := e.s.SaveSecurityFinding(e.ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(status store.FindingStatus) []store.SecurityFinding {
+		t.Helper()
+		return must(e.s.ListSecurityFindings(e.ctx, "org_x", status, 10))
+	}
+	save()
+	id := list("")[0].ID
+	f.Title, f.LastSeen = "two", epoch.Add(time.Hour)
+	save()
+	got := list(store.FindingOpen)
+	eq(t, "rows", len(got), 1)
+	eq(t, "title", got[0].Title, "two")
+	eq(t, "id kept", got[0].ID, id)
+	eq(t, "first seen kept", got[0].FirstSeen, epoch)
+
+	if err := e.s.ResolveSecurityFinding(e.ctx, "org_x", id); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "resolved", len(list(store.FindingResolved)), 1)
+	save()
+	eq(t, "reopened", len(list(store.FindingOpen)), 1)
+	if err := e.s.SetSecurityFindingStatus(e.ctx, "org_x", id, store.FindingDismissed); err != nil {
+		t.Fatal(err)
+	}
+	save()
+	if err := e.s.ResolveSecurityFinding(e.ctx, "org_x", id); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "stays dismissed", len(list(store.FindingDismissed)), 1)
+	if err := e.s.SetSecurityFindingStatus(e.ctx, "other", id, store.FindingOpen); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("another org's finding: %v", err)
+	}
+	if err := e.s.PruneSecurityFindings(e.ctx, epoch.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "pruned", len(list("")), 0)
+}
+
+func advisoryFeeds(t *testing.T, e *env) {
+	f := store.AdvisoryFeed{Source: "osv-go", AttemptedAt: epoch.Truncate(time.Millisecond), Error: "down"}
+	save := func() store.AdvisoryFeed {
+		t.Helper()
+		if err := e.s.SaveAdvisoryFeed(e.ctx, f); err != nil {
+			t.Fatal(err)
+		}
+		got := must(e.s.ListAdvisoryFeeds(e.ctx))
+		eq(t, "rows", len(got), 1)
+		return got[0]
+	}
+	got := save()
+	eq(t, "never fetched", got.FetchedAt.IsZero(), true)
+	eq(t, "empty list", string(got.Advisories), "[]")
+	f.FetchedAt, f.Error, f.Advisories = f.AttemptedAt, "", []byte(`[{"id":"x"}]`)
+	got = save()
+	eq(t, "fetched", got.FetchedAt, f.FetchedAt)
+	eq(t, "advisories", string(got.Advisories), `[{"id":"x"}]`)
+}
+
+func hourlyUsage(t *testing.T, e *env) {
+	row := func(at time.Duration, tag string) store.UsageRollup {
+		return store.UsageRollup{Granularity: store.GranularityMinute, BucketStart: epoch.Truncate(time.Hour).Add(at),
+			KeyID: "key_x", Provider: "p", Model: "m", Status: 200, Tag: tag, Requests: 2, CostNanoUSD: 5}
+	}
+	other := row(time.Minute, "")
+	other.TeamID = "team_x"
+	if err := e.s.UpsertUsageRollups(e.ctx, []store.UsageRollup{row(0, ""), other, row(0, "a=b"), row(time.Hour, "")}); err != nil {
+		t.Fatal(err)
+	}
+	from := epoch.Truncate(time.Hour)
+	got := must(e.s.ListHourlyUsage(e.ctx, from, from.Add(2*time.Hour)))
+	eq(t, "rows", len(got), 2)
+	eq(t, "first", got[0], store.HourlyUsage{Hour: from, KeyID: "key_x", Provider: "p", Model: "m", Status: 200, Requests: 4, CostNanoUSD: 10})
+	eq(t, "second hour", got[1].Hour, from.Add(time.Hour))
 }
 
 func responseAffinities(t *testing.T, e *env) {
