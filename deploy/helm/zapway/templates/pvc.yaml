@@ -1,0 +1,17 @@
+{{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "zapway.fullname" . }}-data
+  labels: {{- include "zapway.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep # uninstalling must not delete the database
+spec:
+  accessModes: [{{ .Values.persistence.accessMode | quote }}]
+  {{- with .Values.persistence.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.size | quote }}
+{{- end }}

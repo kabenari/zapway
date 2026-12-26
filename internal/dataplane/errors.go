@@ -68,7 +68,16 @@ type anthropicDetail struct {
 // Responses share one envelope; Anthropic Messages has its own.
 func (e apiError) bodyFor(surface canonical.Surface) []byte {
 	if surface == canonical.SurfaceMessages {
-		b, _ := json.Marshal(anthropicBody{Type: "error", Error: anthropicDetail{Type: e.Type, Message: e.Message}})
+		typ := e.Type
+		switch e.Status {
+		case http.StatusNotFound:
+			typ = "not_found_error"
+		case http.StatusRequestEntityTooLarge:
+			typ = "request_too_large"
+		case http.StatusGatewayTimeout:
+			typ = "timeout_error"
+		}
+		b, _ := json.Marshal(anthropicBody{Type: "error", Error: anthropicDetail{Type: typ, Message: e.Message}})
 		return b
 	}
 	return e.body()
@@ -153,6 +162,9 @@ func quotaError(surface canonical.Surface, err error) apiError {
 	}
 	if anthropic {
 		e.Type, e.Code = typeRateLimit, ""
+		if e.Header[headerBudgetExhausted] != "" {
+			e.Header["x-should-retry"] = "false" // retrying cannot refill a budget
+		}
 	}
 	return e
 }

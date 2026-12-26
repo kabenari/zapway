@@ -1,0 +1,16 @@
+zapway is installed as {{ include "zapway.fullname" . }}.
+
+Admin UI (never exposed by the chart):
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "zapway.fullname" . }}-admin 8081:{{ .Values.adminService.port }}
+
+then open http://localhost:8081/.
+{{- if .Values.networkPolicy.enabled }}
+
+NetworkPolicies are on. Port 8080 accepts only networkPolicy.ingress.data.from,
+and your cluster's network plugin must enforce NetworkPolicy.
+{{- end }}
+{{- if gt (int .Values.replicaCount) 1 }}
+
+WARNING: budgets and rate limits are counted per replica.
+{{- end }}

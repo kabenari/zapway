@@ -41,6 +41,7 @@ tags:
   - name: aliases
   - name: analytics
   - name: logs
+  - name: audit
 paths:
   /openapi.yaml:
     get:
@@ -1043,6 +1044,34 @@ paths:
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /audit:
+    get:
+      operationId: listAuditEvents
+      x-roles: [admin]
+      tags: [audit]
+      summary: Admin action history, newest first
+      description: >-
+        One event per successful admin write, login and logout, and per wrong
+        password. Events are kept for 90 days.
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 100}}
+        - {name: after, in: query, description: next_after of the page before, schema: {type: string}}
+        - {name: action, in: query, description: for example key.create, schema: {type: string}}
+        - {name: actor_id, in: query, schema: {type: string}}
+        - {name: resource_type, in: query, schema: {type: string}}
+        - {name: resource_id, in: query, schema: {type: string}}
+        - {name: since, in: query, description: inclusive, schema: {type: string, format: date-time}}
+        - {name: until, in: query, description: exclusive, schema: {type: string, format: date-time}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AuditList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
   /keys/{id}/policy:
     parameters:
@@ -2712,6 +2741,33 @@ components:
         tags: {type: object, additionalProperties: {type: string}}
         request: {type: string}
         response: {type: string}
+    AuditEvent:
+      type: object
+      required: [id, time, actor_type, actor_id, action, resource_type, resource_id, ip, detail]
+      properties:
+        id: {type: string}
+        time: {type: string, format: date-time}
+        actor_type: {type: string, enum: [user, anonymous, system]}
+        actor_id: {type: string, description: "empty when a login matched no user"}
+        action: {type: string}
+        resource_type: {type: string}
+        resource_id: {type: string}
+        ip: {type: string, description: the peer address}
+        detail:
+          type: object
+          description: >-
+            actor_email, params (other ids in the path), fields (names of the
+            fields sent), changes (values of non-secret fields), created and
+            outcome ("failed"). Never a secret or a password.
+          additionalProperties: true
+    AuditList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/AuditEvent"}
+        next_after: {type: [string, "null"]}
     LogList:
       type: object
       required: [data, next_after, sink_configured]
@@ -2755,6 +2811,34 @@ components:
           type: [array, "null"]
           items: {type: string}
           description: Request fields forwarded beyond the gateway's known set; "*" permits any. Key scope only; rejected on org and team.
+        guardrails:
+          type: [array, "null"]
+          maxItems: 32
+          items: {$ref: "#/components/schemas/Guardrail"}
+          description: Content rules. The rules of every scope apply together; no scope removes another's.
+    Guardrail:
+      type: object
+      required: [type, action]
+      additionalProperties: false
+      properties:
+        type: {type: string, enum: [regex, pii, blocked_words, max_tokens]}
+        action:
+          type: string
+          enum: [block, redact, audit]
+          description: max_tokens cannot redact. A block on a streamed reply ends the stream.
+        "on": {type: string, enum: [input, output, both], description: Default both.}
+        buffer: {type: string, enum: [full], description: Release nothing of a stream until it has all been checked.}
+        on_error:
+          type: string
+          enum: [block, allow]
+          description: What happens to content the rule cannot read. Default block.
+        pattern: {type: string, maxLength: 512, description: "regex: an RE2 expression."}
+        words: {type: array, items: {type: string}, description: "blocked_words: whole words, any case."}
+        entities:
+          type: array
+          items: {type: string, enum: [email, credit_card, ssn, phone, ip_address]}
+          description: "pii: default all."
+        limit: {type: integer, minimum: 1, maximum: 10000000, description: "max_tokens: estimated tokens of text."}
     Budget:
       type: object
       required: [period, limit_usd, spent_usd, reset_at]

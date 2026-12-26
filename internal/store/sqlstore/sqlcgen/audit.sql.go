@@ -10,9 +10,9 @@ import (
 )
 
 const appendAuditEvent = `-- name: AppendAuditEvent :one
-INSERT INTO audit_events (id, ts, actor_type, actor_id, action, resource_type, resource_id, detail, ip)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, ts, actor_type, actor_id, "action", resource_type, resource_id, detail, ip
+INSERT INTO audit_events (id, ts, actor_type, actor_id, action, resource_type, resource_id, detail, ip, org_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, ts, actor_type, actor_id, "action", resource_type, resource_id, detail, ip, org_id
 `
 
 type AppendAuditEventParams struct {
@@ -25,6 +25,7 @@ type AppendAuditEventParams struct {
 	ResourceID   string
 	Detail       string
 	Ip           string
+	OrgID        string
 }
 
 func (q *Queries) AppendAuditEvent(ctx context.Context, arg AppendAuditEventParams) (AuditEvent, error) {
@@ -38,6 +39,7 @@ func (q *Queries) AppendAuditEvent(ctx context.Context, arg AppendAuditEventPara
 		arg.ResourceID,
 		arg.Detail,
 		arg.Ip,
+		arg.OrgID,
 	)
 	var i AuditEvent
 	err := row.Scan(
@@ -50,34 +52,58 @@ func (q *Queries) AppendAuditEvent(ctx context.Context, arg AppendAuditEventPara
 		&i.ResourceID,
 		&i.Detail,
 		&i.Ip,
+		&i.OrgID,
 	)
 	return i, err
 }
 
+const deleteAuditEventsBefore = `-- name: DeleteAuditEventsBefore :exec
+DELETE FROM audit_events WHERE ts < ?1
+`
+
+func (q *Queries) DeleteAuditEventsBefore(ctx context.Context, before int64) error {
+	_, err := q.db.ExecContext(ctx, deleteAuditEventsBefore, before)
+	return err
+}
+
 const listAuditEvents = `-- name: ListAuditEvents :many
-SELECT id, ts, actor_type, actor_id, "action", resource_type, resource_id, detail, ip FROM audit_events
+SELECT id, ts, actor_type, actor_id, "action", resource_type, resource_id, detail, ip, org_id FROM audit_events
 WHERE ts >= ?1
   AND ts < ?2
-  AND (?3 = '' OR actor_id = ?3)
-  AND (?4 = '' OR action = ?4)
+  AND (?3 = '' OR org_id = ?3)
+  AND (?4 = '' OR actor_id = ?4)
+  AND (?5 = '' OR action = ?5)
+  AND (?6 = '' OR resource_type = ?6)
+  AND (?7 = '' OR resource_id = ?7)
+  AND (ts < ?8 OR (ts = ?8 AND id < ?9))
 ORDER BY ts DESC, id DESC
-LIMIT ?5
+LIMIT ?10
 `
 
 type ListAuditEventsParams struct {
-	Since   int64
-	Until   int64
-	ActorID interface{}
-	Action  interface{}
-	MaxRows int64
+	Since        int64
+	Until        int64
+	OrgID        interface{}
+	ActorID      interface{}
+	Action       interface{}
+	ResourceType interface{}
+	ResourceID   interface{}
+	CursorTs     int64
+	CursorID     string
+	MaxRows      int64
 }
 
 func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]AuditEvent, error) {
 	rows, err := q.db.QueryContext(ctx, listAuditEvents,
 		arg.Since,
 		arg.Until,
+		arg.OrgID,
 		arg.ActorID,
 		arg.Action,
+		arg.ResourceType,
+		arg.ResourceID,
+		arg.CursorTs,
+		arg.CursorID,
 		arg.MaxRows,
 	)
 	if err != nil {
@@ -97,6 +123,7 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 			&i.ResourceID,
 			&i.Detail,
 			&i.Ip,
+			&i.OrgID,
 		); err != nil {
 			return nil, err
 		}

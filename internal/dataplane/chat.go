@@ -16,7 +16,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/zapway/zapway/internal/cache"
 	"github.com/zapway/zapway/internal/canonical"
+	"github.com/zapway/zapway/internal/guardrails"
 	"github.com/zapway/zapway/internal/policy"
 	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/router"
@@ -43,6 +45,7 @@ type chatHandler struct {
 	policy  *policy.Engine
 	router  *router.Router
 	adm     *policy.Admitter
+	cache   *cache.Memory
 	log     *slog.Logger
 	// unpriced dedupes the "model has no price" warning, one per
 	// (provider type, upstream id). Its keys are bounded by the models in the
@@ -85,6 +88,13 @@ type call struct {
 	// reqBody is the request as received, held only then.
 	capture bool
 	reqBody []byte
+	// guard is the key's content rules, nil for none; verdict is the strongest
+	// thing they did, for the usage event.
+	guard   *guardrails.Set
+	verdict string
+	// cacheAt is where the reply is to be cached; nil means nowhere.
+	cacheAt  *cache.Key
+	cacheTTL time.Duration
 }
 
 // serve handles one chat completion request: authenticate, decode, resolve a
@@ -122,6 +132,7 @@ func (c *call) finish() {
 		c.ev.Status = 0
 	}
 	c.ev.Latency = c.h.now().Sub(c.start)
+	c.tagVerdict()
 	if c.source != "" {
 		// Added after routing, so config conditions never see it. The request's
 		// map is not mutated.
@@ -175,7 +186,10 @@ func (c *call) run() {
 		c.reject(*apiErr)
 		return
 	}
-	c.keepRequest(raw)
+	raw, ok = c.guardInput(eff, raw)
+	if !ok {
+		return
+	}
 	req, apiErr := decodeChat(raw)
 	if apiErr != nil {
 		c.reject(*apiErr)
@@ -232,6 +246,9 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 	if n := tk.ClampedOutput(); n > 0 {
 		c.clamp = n
 		c.w.Header().Add(headerWarning, "max_tokens_clamped")
+	}
+	if !req.Stream && c.serveCachedChat(snap, key, eff, plan, req) {
+		return
 	}
 
 	// One attempt: the shallow copy carries the leaf's upstream id and the
@@ -457,6 +474,11 @@ func (c *call) nonStream(l *router.Leaf, resp *canonical.ChatResponse, req *cano
 	// Usage is settled before the headers go out so x-gw-cost can carry the
 	// cost. Streams cannot do this: their headers precede the body.
 	c.setUsage(u, src)
+	c.storeReply(l, body)
+	body, ok := c.guardOutput(body)
+	if !ok {
+		return
+	}
 	h := c.w.Header()
 	h.Set("Content-Type", "application/json")
 	h.Set(headerProvider, l.Provider.Slug)
@@ -534,10 +556,13 @@ func (c *call) stream(res *router.Result, plan *router.Plan, st canonical.Stream
 	wantUsage := req.StreamOptions != nil && req.StreamOptions.IncludeUsage
 	wroteFirst := false
 
-	// send writes one SSE frame and flushes it. A write error means the
-	// client is gone.
-	send := func(payload []byte) bool {
-		if _, err := c.w.Write(append(append([]byte("data: "), payload...), '\n', '\n')); err != nil {
+	// write sends bytes and flushes them. A write error means the client is
+	// gone.
+	write := func(b []byte) bool {
+		if len(b) == 0 {
+			return true
+		}
+		if _, err := c.w.Write(b); err != nil {
 			return false
 		}
 		if err := rc.Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
@@ -548,6 +573,28 @@ func (c *call) stream(res *router.Result, plan *router.Plan, st canonical.Stream
 			c.ev.TTFB = c.h.now().Sub(c.start)
 		}
 		return true
+	}
+	frame := func(payload []byte) []byte {
+		return append(append([]byte("data: "), payload...), '\n', '\n')
+	}
+	guard := c.guard.NewStream(c.ev.Surface, "chatcmpl-"+c.ev.TraceID, req.Model)
+	defer c.noteStream(guard) // bound now: guard is cleared once it has closed
+	// send writes one SSE frame, through the guardrails when there are any.
+	send := func(payload []byte) bool {
+		if guard == nil {
+			return write(frame(payload))
+		}
+		return write(guard.Write(frame(payload)))
+	}
+	// fail sends what is held, then an error frame.
+	fail := func(payload []byte) {
+		if guard != nil {
+			write(guard.Close())
+			if guard.Terminated() {
+				return
+			}
+		}
+		write(frame(payload))
 	}
 	settle := func() {
 		c.setUsage(tally.resolve(promptBytes))
@@ -580,7 +627,7 @@ func (c *call) stream(res *router.Result, plan *router.Plan, st canonical.Stream
 			}
 			c.ev.Outcome = telemetry.OutcomeStreamError
 			settle()
-			send(ae.body())
+			fail(ae.body())
 			return
 		}
 		tally.observe(ev)
@@ -595,9 +642,20 @@ func (c *call) stream(res *router.Result, plan *router.Plan, st canonical.Stream
 			closed()
 			return
 		}
+		if guard != nil && guard.Terminated() {
+			break
+		}
 	}
 
 	settle()
+	if guard != nil {
+		// Release what is held: the usage chunk and [DONE] come after it.
+		if !write(guard.Close()) {
+			closed()
+			return
+		}
+		guard, send = nil, func(payload []byte) bool { return write(frame(payload)) }
+	}
 	if wantUsage {
 		// The usage chunk is always last, right before [DONE].
 		payload, err := enc.UsageChunk(c.ev.Usage)

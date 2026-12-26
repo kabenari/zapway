@@ -209,22 +209,30 @@ func (rn *run) loadBalance(n *rnode) (bool, error) {
 	if len(cands) == 0 {
 		return false, errSkipped
 	}
-	x := rn.r.rnd() * sum
-	pick, acc := cands[len(cands)-1], 0.0
-	for _, k := range cands {
-		acc += k.n.weight
-		if acc > x {
-			pick = k
-			break
+	for {
+		x := rn.r.rnd() * sum
+		pick, acc := len(cands)-1, 0.0
+		for i, k := range cands {
+			acc += k.n.weight
+			if acc > x {
+				pick = i
+				break
+			}
 		}
+		ok, err := rn.exec(cands[pick])
+		// Nothing was tried (another request took the probe): pick again.
+		if !errors.Is(err, errSkipped) || len(cands) == 1 {
+			return ok, err
+		}
+		sum -= cands[pick].n.weight
+		cands = slices.Delete(cands, pick, pick+1)
 	}
-	return rn.exec(pick)
 }
 
 // leaf makes up to 1+attempts tries against one leaf.
 func (rn *run) leaf(n *rnode) (bool, error) {
 	l := n.leaf
-	if !rn.r.health.Allow(l) {
+	if !rn.r.health.Admit(l) {
 		return false, errSkipped
 	}
 	rp := n.n.retry
@@ -251,7 +259,8 @@ func (rn *run) leaf(n *rnode) (bool, error) {
 		if ok {
 			return true, nil
 		}
-		if rn.ctx.Err() != nil || try == rp.attempts || !retryEligible(err, rp.onStatus) {
+		// A circuit that this failure opened, or left open, ends the retries.
+		if rn.ctx.Err() != nil || try == rp.attempts || !retryEligible(err, rp.onStatus) || !rn.r.health.Allow(l) {
 			return false, err
 		}
 	}

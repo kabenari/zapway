@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zapway/zapway/internal/cache"
+	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/credpool"
 	"github.com/zapway/zapway/internal/health"
 	"github.com/zapway/zapway/internal/netguard"
@@ -87,7 +89,7 @@ type Deps struct {
 	// with no spend writer, which admits everything while no limits or budgets
 	// are configured.
 	Admitter *policy.Admitter
-	// Health is the circuit-breaker seam (WI-35). nil allows every target.
+	// Health is the circuit breaker. nil means a router.Breaker.
 	Health  router.Health
 	Logger  *slog.Logger
 	Options Options
@@ -143,6 +145,9 @@ func New(d Deps) *Gateway {
 	if d.Admitter == nil {
 		d.Admitter = policy.NewAdmitter(policy.AdmitterOptions{Now: d.Now})
 	}
+	if d.Health == nil {
+		d.Health = router.NewBreaker(router.BreakerOptions{Now: d.Now, Logger: d.Logger})
+	}
 	opts := d.Options.withDefaults()
 	if opts.CredentialPool.Now == nil {
 		opts.CredentialPool.Now = d.Now
@@ -159,11 +164,16 @@ func New(d Deps) *Gateway {
 		policy:  policy.NewEngine(),
 		router:  router.New(router.Options{Health: d.Health, DefaultTimeout: opts.RequestTimeout, Logger: d.Logger}),
 		adm:     d.Admitter,
+		cache:   cache.NewMemory(cache.Options{Now: d.Now}),
 	}
 
 	v1 := http.NewServeMux()
 	v1.HandleFunc("POST /v1/chat/completions", chat.serve)
 	v1.HandleFunc("/v1/chat/completions", methodNotAllowed(http.MethodPost))
+	v1.HandleFunc("POST /v1/messages", chat.serveSurface(surfaceIngress{surface: canonical.SurfaceMessages, translator: messagesTranslator{}}))
+	v1.HandleFunc("/v1/messages", methodNotAllowed(http.MethodPost))
+	v1.HandleFunc("POST /v1/messages/count_tokens", chat.serveCountTokens)
+	v1.HandleFunc("/v1/messages/count_tokens", methodNotAllowed(http.MethodPost))
 	v1.HandleFunc("POST /v1/embeddings", chat.serveEmbeddings)
 	v1.HandleFunc("/v1/embeddings", methodNotAllowed(http.MethodPost))
 	v1.HandleFunc("GET /v1/models", chat.serveModels) // HEAD is served by the same pattern

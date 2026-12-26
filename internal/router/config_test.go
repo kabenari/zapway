@@ -171,3 +171,28 @@ func FuzzParse(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, b []byte) { _, _ = Parse(b) })
 }
+
+func TestParseCache(t *testing.T) {
+	for body, want := range map[string]Cache{
+		`{}`:                {},
+		`{"ttl_s":5}`:       {},
+		`{"mode":"simple"}`: {TTL: 600 * time.Second, Scope: CacheScopeKey},
+		`{"mode":"simple","ttl_s":999999999999,"scope":"org"}`: {TTL: 24 * time.Hour, Scope: CacheScopeOrg},
+	} {
+		c, err := Parse(json.RawMessage(`{"model":"a/m","cache":` + body + `}`))
+		if err != nil || c.cache != want {
+			t.Errorf("%s: %v %+v", body, err, c)
+		}
+	}
+	for _, body := range []string{
+		`{"model":"a/m","cache":{"mode":"semantic"}}`,
+		`{"model":"a/m","cache":{"mode":"simple","scope":"all"}}`,
+		`{"model":"a/m","cache":{"mode":"simple","ttl_s":0}}`,
+		`{"model":"a/m","cache":true}`,
+		`{"targets":[{"model":"a/m","cache":{"mode":"simple"}}]}`,
+	} {
+		if err := Validate(json.RawMessage(body)); !errors.Is(err, ErrInvalidConfig) {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+}

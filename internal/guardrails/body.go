@@ -1,0 +1,333 @@
+package guardrails
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"slices"
+	"strings"
+
+	"github.com/zapway/zapway/internal/canonical"
+)
+
+// Errors of Input and Output. Both mean the content must not go on.
+var (
+	// ErrNotJSON means the body is not one JSON object.
+	ErrNotJSON = errors.New("guardrails: the body is not a JSON object")
+	// ErrUnreadable means a rule cannot read the content and does not allow that.
+	ErrUnreadable = errors.New("guardrails: the content cannot be read")
+)
+
+// walker applies the rules of one direction to a decoded JSON value.
+type walker struct {
+	rules   []Rule
+	rep     Report
+	bytes   int // text seen, for max_tokens
+	changed bool
+}
+
+// check runs the rules on one piece of text and returns it, redacted. When
+// fixed is true the text cannot be changed, so a match to redact blocks.
+func (w *walker) check(s string, fixed bool) string {
+	w.bytes += len(s)
+	for i := range w.rules {
+		r := &w.rules[i]
+		if r.Action == Redact {
+			continue
+		}
+		for _, f := range r.find {
+			if n := len(f.spans(s)); n > 0 {
+				w.rep.add(r, r.Action, n)
+			}
+		}
+	}
+	spans := redactions(w.rules, s, &w.rep)
+	if len(spans) == 0 {
+		return s
+	}
+	if fixed {
+		for i := range w.rules {
+			if w.rules[i].Action == Redact {
+				w.rep.add(&w.rules[i], Block, 0)
+				break
+			}
+		}
+		return s
+	}
+	w.changed = true
+	return apply(s, 0, len(s), spans)
+}
+
+// sizes applies the max_tokens rules to all the text seen.
+func (w *walker) sizes() {
+	tokens := (w.bytes*10 + 34) / 35
+	for i := range w.rules {
+		if r := &w.rules[i]; r.limit > 0 && tokens > r.limit {
+			w.rep.add(r, r.Action, 1)
+		}
+	}
+}
+
+// skipped reports whether a string under key is structure rather than content:
+// an enum, an opaque provider token or an encoded file.
+func skipped(parent string, obj map[string]any, key, val string) bool {
+	switch key {
+	case "type", "role", "signature", "encrypted_content", "media_type",
+		// Ids pair a tool call with its result; a rewrite would break that.
+		"id", "tool_use_id", "tool_call_id", "call_id":
+		return true
+	case "data":
+		t, _ := obj["type"].(string)
+		return t == "base64" || t == "redacted_thinking" || parent == "input_audio"
+	case "url", "image_url", "file_data":
+		return strings.HasPrefix(val, "data:")
+	}
+	return false
+}
+
+// value walks v, found under key. free is true inside a tool's own data, where
+// every string, number and key is content.
+func (w *walker) value(v any, key string, free bool) any {
+	switch t := v.(type) {
+	case string:
+		if key == "arguments" {
+			if out, ok := w.arguments(t); ok {
+				return out
+			}
+		}
+		return w.check(t, false)
+	case json.Number:
+		// Outside tool data a number is a parameter, not content.
+		if !free {
+			return t
+		}
+		if out := w.check(t.String(), false); out != t.String() {
+			return out
+		}
+		return t
+	case []any:
+		for i := range t {
+			t[i] = w.value(t[i], key, free)
+		}
+		return t
+	case map[string]any:
+		w.object(t, key, free)
+		return t
+	}
+	return v
+}
+
+func (w *walker) object(t map[string]any, parent string, free bool) {
+	typ, _ := t["type"].(string)
+	for k, v := range t {
+		if free {
+			w.check(k, true)
+			t[k] = w.value(v, k, true)
+			continue
+		}
+		if s, ok := v.(string); ok {
+			if skipped(parent, t, k, s) {
+				continue
+			}
+			// Changing signed thinking would break its signature.
+			if k == "thinking" && typ == "thinking" && t["signature"] != nil && t["signature"] != "" {
+				w.check(s, true)
+				continue
+			}
+		}
+		t[k] = w.value(v, k, k == "input" && strings.HasSuffix(typ, "tool_use"))
+	}
+}
+
+// arguments checks a tool call's arguments as the JSON they hold, so escapes
+// cannot hide a match and a redaction cannot break the document.
+func (w *walker) arguments(s string) (string, bool) {
+	v, err := decode([]byte(s))
+	if err != nil {
+		return "", false
+	}
+	switch v.(type) {
+	case map[string]any, []any:
+	default:
+		return "", false
+	}
+	before := w.changed
+	w.changed = false
+	v = w.value(v, "", true)
+	changed := w.changed
+	w.changed = before || changed
+	if !changed {
+		return s, true
+	}
+	out, err := encode(v)
+	if err != nil {
+		return "", false
+	}
+	return string(out), true
+}
+
+// decode reads exactly one JSON value, keeping numbers as written.
+func decode(b []byte) (any, error) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, ErrNotJSON
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, ErrNotJSON
+	}
+	return v, nil
+}
+
+func encode(v any) ([]byte, error) {
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(out.Bytes(), "\n"), nil
+}
+
+// Input checks a request body of surface s and returns the body to use from
+// here on: redacted, and re-encoded so that the checked document is the one
+// forwarded (no duplicate keys). A Block hit means the request must be refused.
+func (s *Set) Input(surface canonical.Surface, body []byte) ([]byte, Report, error) {
+	if !s.HasInput() {
+		return body, Report{}, nil
+	}
+	v, err := decode(body)
+	if err != nil {
+		return nil, Report{}, err
+	}
+	top, ok := v.(map[string]any)
+	if !ok {
+		return nil, Report{}, ErrNotJSON
+	}
+	// Token ids are text the rules cannot read.
+	if surface == canonical.SurfaceEmbeddings && hasNumber(top["input"]) {
+		if !failOpen(s.in) {
+			return nil, Report{}, ErrUnreadable
+		}
+		return body, Report{Skipped: true}, nil
+	}
+	w := &walker{rules: s.in}
+	for k, x := range top {
+		if k != "model" {
+			if str, ok := x.(string); !ok || !skipped("", top, k, str) {
+				top[k] = w.value(x, k, false)
+			}
+		}
+	}
+	w.sizes()
+	out, err := encode(top)
+	if err != nil {
+		return nil, Report{}, ErrNotJSON
+	}
+	return out, w.rep, nil
+}
+
+func hasNumber(v any) bool {
+	switch t := v.(type) {
+	case json.Number:
+		return true
+	case []any:
+		return slices.ContainsFunc(t, hasNumber)
+	}
+	return false
+}
+
+// Output checks a complete reply of surface s. A Block hit returns a reply with
+// no content that says the filter stopped it.
+func (s *Set) Output(surface canonical.Surface, body []byte) ([]byte, Report, error) {
+	if !s.HasOutput() {
+		return body, Report{}, nil
+	}
+	unreadable := func() ([]byte, Report, error) {
+		if failOpen(s.out) {
+			return body, Report{Skipped: true}, nil
+		}
+		return nil, Report{}, ErrUnreadable
+	}
+	v, err := decode(body)
+	top, ok := v.(map[string]any)
+	if err != nil || !ok {
+		return unreadable()
+	}
+	w := &walker{rules: s.out}
+	var meta []string
+	switch surface {
+	case canonical.SurfaceChatCompletions:
+		meta = []string{"id", "object", "created", "model", "usage", "system_fingerprint", "service_tier", "choices"}
+		choices, ok := top["choices"].([]any)
+		if !ok && top["choices"] != nil {
+			return unreadable()
+		}
+		for _, c := range choices {
+			choice, ok := c.(map[string]any)
+			if !ok {
+				return unreadable()
+			}
+			// Log probabilities repeat the text token by token.
+			if choice["logprobs"] != nil && slices.ContainsFunc(s.out, func(r Rule) bool { return r.Action != Audit }) {
+				delete(choice, "logprobs")
+				w.changed = true
+			}
+			for k, x := range choice {
+				if k != "index" && k != "finish_reason" && k != "logprobs" {
+					choice[k] = w.value(x, k, false)
+				}
+			}
+		}
+	case canonical.SurfaceMessages:
+		meta = []string{"id", "type", "role", "model", "usage", "stop_reason"}
+	default:
+		return unreadable()
+	}
+	for k, x := range top {
+		if !slices.Contains(meta, k) {
+			top[k] = w.value(x, k, false)
+		}
+	}
+	w.sizes()
+	if w.rep.Has(Block) {
+		out, err := encode(blocked(surface, top))
+		if err != nil {
+			return unreadable()
+		}
+		return out, w.rep, nil
+	}
+	if !w.changed {
+		return body, w.rep, nil
+	}
+	out, err := encode(top)
+	if err != nil {
+		return unreadable()
+	}
+	return out, w.rep, nil
+}
+
+// blocked is top with every content field replaced.
+func blocked(surface canonical.Surface, top map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, k := range []string{"id", "object", "created", "model", "usage", "type", "role"} {
+		if v, ok := top[k]; ok {
+			out[k] = v
+		}
+	}
+	if surface == canonical.SurfaceMessages {
+		out["content"], out["stop_reason"], out["stop_sequence"] = []any{}, "refusal", nil
+		return out
+	}
+	choices, _ := top["choices"].([]any)
+	list := make([]any, 0, len(choices))
+	for _, c := range choices {
+		choice, _ := c.(map[string]any)
+		list = append(list, map[string]any{"index": choice["index"], "finish_reason": string(canonical.FinishContentFilter),
+			"message": map[string]any{"role": "assistant", "content": nil}})
+	}
+	out["choices"] = list
+	return out
+}

@@ -45,7 +45,10 @@ func (c *call) runEmbeddings() {
 		c.reject(*apiErr)
 		return
 	}
-	c.keepRequest(raw)
+	raw, ok = c.guardInput(eff, raw)
+	if !ok {
+		return
+	}
 	req, apiErr := decodeEmbeddings(raw)
 	if apiErr != nil {
 		c.reject(*apiErr)

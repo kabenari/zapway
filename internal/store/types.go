@@ -316,6 +316,7 @@ type BudgetSpend struct {
 // secrets or request/response bodies.
 type AuditEvent struct {
 	ID           string
+	OrgID        string
 	TS           time.Time
 	ActorType    string
 	ActorID      string
@@ -329,11 +330,18 @@ type AuditEvent struct {
 // AuditFilter selects audit events. Zero fields match everything. Events are
 // returned newest first.
 type AuditFilter struct {
+	OrgID        string
+	ResourceType string
+	ResourceID   string
+	// BeforeTS and BeforeID page past an event: only older ones are returned.
+	BeforeTS time.Time
+	BeforeID string
+
 	Since   time.Time // inclusive
 	Until   time.Time // exclusive
 	ActorID string
 	Action  string
-	Limit   int // default 100 when zero, capped at 1000
+	Limit   int // default 100 when zero, capped at 1001
 }
 
 // RollupFilter selects usage rollups. An empty Granularity matches all. A zero

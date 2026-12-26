@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/zapway/zapway/internal/auth"
@@ -82,6 +83,8 @@ type api struct {
 	// userWrites serialises user changes, so two admins cannot demote each
 	// other past the last-admin check.
 	userWrites sync.Mutex
+	// auditPruned is when old audit events were last removed (Unix ns).
+	auditPruned atomic.Int64
 
 	sleep func(context.Context, time.Duration) error
 

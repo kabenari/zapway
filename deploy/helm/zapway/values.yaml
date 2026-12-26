@@ -1,0 +1,97 @@
+# See README.md for what each setting means and why the defaults are strict.
+
+# Budgets and rate limits are counted per replica: keep this at 1.
+replicaCount: 1
+
+image:
+  repository: ghcr.io/zapway/zapway
+  tag: "" # defaults to the chart's appVersion
+  digest: "" # sha256:...; overrides tag
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# REQUIRED. The chart never creates secrets. The Secret must hold GW_MASTER_KEY
+# and may hold GW_MASTER_KEY_PREVIOUS, GW_ADMIN_EMAIL, GW_ADMIN_PASSWORD,
+# GW_DATABASE_URL, GW_LOG_DATABASE_URL and GW_METRICS_TOKEN.
+secret:
+  existingSecret: ""
+
+config:
+  # Private or loopback provider hosts the gateway may call (names, IPs, CIDRs).
+  allowedPrivateHosts: []
+  # Hosts besides the cloud vendor's that may receive cloud identity tokens.
+  allowedIdentityHosts: []
+  # URL clients use for the data plane, e.g. https://ai.example.com
+  publicURL: ""
+
+# Extra environment variables (GW_LOG_LEVEL, OTEL_*, ...). No secrets here.
+extraEnv: []
+
+persistence:
+  enabled: true # the SQLite database; turn off when GW_DATABASE_URL is set
+  size: 5Gi
+  storageClassName: ""
+  accessMode: ReadWriteOnce
+  existingClaim: ""
+
+serviceAccount:
+  annotations: {} # for EKS IRSA or GKE Workload Identity
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# The data-plane Service. The admin Service is always a ClusterIP.
+service:
+  type: ClusterIP
+  port: 8080
+  annotations: {}
+
+adminService:
+  port: 8081
+
+# Routes to the data plane only.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: [] # - ai.example.com
+  tls: [] # - {secretName: ai-tls, hosts: [ai.example.com]}
+
+networkPolicy:
+  enabled: true
+  ingress:
+    data:
+      # Who may reach port 8080. An empty list means nobody.
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+    admin:
+      # Who may reach port 8081. An empty list means nobody; kubectl
+      # port-forward still works.
+      from: []
+  egress:
+    dns:
+      to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+    # Providers: these TCP ports on public addresses.
+    providerPorts: [443]
+    # Node-local credential endpoints, only for the cloud identity auth modes.
+    cloudIdentity:
+      aws: false # EC2 instance profile or EKS Pod Identity
+      google: false # GKE Workload Identity or the GCE metadata server
+    # Raw NetworkPolicy egress rules: database, Ollama, OTEL collector, proxy.
+    extra: []

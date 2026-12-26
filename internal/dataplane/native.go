@@ -168,8 +168,7 @@ func forwardedHeader(h http.Header) http.Header {
 	return out
 }
 
-// serveSurface returns the handler of one non-canonical ingress. WI-32 and
-// WI-33 register it.
+// serveSurface returns the handler of one non-canonical ingress.
 func (h *chatHandler) serveSurface(in surfaceIngress) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c := &call{h: h, w: asStatusWriter(w), r: r, ri: reqInfoFrom(r.Context()), start: h.now()}
@@ -195,7 +194,10 @@ func (c *call) runSurface(in surfaceIngress) {
 		c.reject(*apiErr)
 		return
 	}
-	c.keepRequest(body)
+	body, ok = c.guardInput(eff, body)
+	if !ok {
+		return
+	}
 	req, apiErr := parseSurfaceRequest(in.surface, body)
 	if apiErr != nil {
 		c.reject(*apiErr)
@@ -224,6 +226,19 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 		return
 	}
 	promptBytes := len(view.Text())
+	messages := in.surface == canonical.SurfaceMessages
+	if messages {
+		promptBytes += toolBytes(req.body)
+		typ, err := deniedTool(eff, req.body)
+		if err != nil {
+			c.reject(errInvalidRequest("The request body has an unsupported shape."))
+			return
+		}
+		if typ != "" {
+			c.reject(toolError(typ))
+			return
+		}
+	}
 
 	// chat is the translated request; nil means translated targets are skipped.
 	var chat *canonical.ChatRequest
@@ -305,6 +320,19 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 		c.w.Header().Add(headerWarning, "max_tokens_clamped")
 	}
 	header := forwardedHeader(c.r.Header)
+	if messages {
+		if body, err = c.restrictBetas(eff, header, body); err == nil && c.clamp > 0 {
+			body, err = clampThinking(body, c.clamp)
+		}
+		if err != nil {
+			c.reject(errInvalidRequest("The request body has an unsupported shape."))
+			return
+		}
+	}
+
+	if !req.stream && c.serveCachedSurface(snap, key, eff, plan, in.surface, body, header) {
+		return
+	}
 
 	// Only the winning attempt's variables are read, chosen by native.
 	var (
@@ -395,6 +423,13 @@ func (c *call) nativeReply(l *router.Leaf, resp *provider.NativeResponse, prompt
 
 // writeReply writes a JSON reply after usage is settled.
 func (c *call) writeReply(l *router.Leaf, status int, body []byte) {
+	if status == http.StatusOK {
+		c.storeReply(l, body)
+	}
+	body, ok := c.guardOutput(body)
+	if !ok {
+		return
+	}
 	h := c.w.Header()
 	h.Set("Content-Type", "application/json")
 	h.Set(headerProvider, l.Provider.Slug)
@@ -478,6 +513,8 @@ func (c *call) relayNative(res *router.Result, plan *router.Plan, st provider.Na
 	reset, stop, fired := idleWatch(plan.IdleTimeout(), res.Cancel)
 	defer stop()
 	send := c.startSSE(res.Leaf)
+	guard := c.guard.NewStream(c.ev.Surface, c.fallbackID(c.ev.Surface), c.ri.model)
+	defer c.noteStream(guard)
 
 	tap := sseTap{surface: c.ev.Surface}
 	// settle charges what the adapter reported. A stream that did not finish
@@ -513,8 +550,18 @@ func (c *call) relayNative(res *router.Result, plan *router.Plan, st provider.Na
 		var n int
 		n, rerr = st.Read(buf)
 		tap.write(buf[:n])
-		if !send(buf[:n]) {
+		out := buf[:n]
+		if guard != nil {
+			out = guard.Write(out)
+		}
+		if !send(out) {
 			closed()
+			return
+		}
+		if guard != nil && guard.Terminated() {
+			// The filter has ended the reply; the upstream is not read further.
+			settle()
+			c.ev.Outcome = telemetry.OutcomeOK
 			return
 		}
 	}
@@ -523,6 +570,16 @@ func (c *call) relayNative(res *router.Result, plan *router.Plan, st provider.Na
 		return
 	}
 	settle()
+	if guard != nil {
+		if !send(guard.Close()) {
+			c.ev.Outcome = telemetry.OutcomeClientClosed
+			return
+		}
+		if guard.Terminated() {
+			c.ev.Outcome = telemetry.OutcomeOK
+			return
+		}
+	}
 	switch {
 	case tap.failed: // the upstream's own error event already reached the client
 		c.ev.Outcome, c.ev.ErrorKind = telemetry.OutcomeStreamError, "upstream"
@@ -533,7 +590,8 @@ func (c *call) relayNative(res *router.Result, plan *router.Plan, st provider.Na
 			rerr = io.ErrUnexpectedEOF
 		}
 		frame := c.streamFailure(rerr, fired.Load())
-		if !tap.atBoundary() {
+		// A filtered stream only ever sent whole events.
+		if guard == nil && !tap.atBoundary() {
 			frame = append([]byte("\n\n"), frame...)
 		}
 		send(frame)
@@ -547,7 +605,27 @@ func (c *call) relayTranslated(res *router.Result, plan *router.Plan, st canonic
 	defer func() { _ = st.Close() }()
 	reset, stop, fired := idleWatch(plan.IdleTimeout(), res.Cancel)
 	defer stop()
-	send := c.startSSE(res.Leaf)
+	write := c.startSSE(res.Leaf)
+	guard := c.guard.NewStream(c.ev.Surface, c.fallbackID(c.ev.Surface), c.ri.model)
+	defer c.noteStream(guard)
+	send := func(b []byte) bool {
+		if guard != nil {
+			b = guard.Write(b)
+		}
+		return write(b)
+	}
+	// finish sends what is held, then last, unless the filter ended the reply.
+	finish := func(last []byte) bool {
+		if guard != nil {
+			if !write(guard.Close()) {
+				return false
+			}
+			if guard.Terminated() {
+				return true
+			}
+		}
+		return write(last)
+	}
 
 	var tally usageTally
 	settle := func() { c.setUsage(tally.resolve(promptBytes)) }
@@ -572,7 +650,7 @@ func (c *call) relayTranslated(res *router.Result, plan *router.Plan, st canonic
 			}
 			frame := c.streamFailure(err, fired.Load())
 			settle()
-			send(frame)
+			finish(frame)
 			return
 		}
 		tally.observe(ev)
@@ -585,6 +663,11 @@ func (c *call) relayTranslated(res *router.Result, plan *router.Plan, st canonic
 			closed()
 			return
 		}
+		if guard != nil && guard.Terminated() {
+			settle()
+			c.ev.Outcome = telemetry.OutcomeOK
+			return
+		}
 	}
 	settle()
 	out, err := enc.End(c.ev.Usage)
@@ -592,7 +675,8 @@ func (c *call) relayTranslated(res *router.Result, plan *router.Plan, st canonic
 		encodeFailed()
 		return
 	}
-	if !send(out) {
+	// The closing frames go through the filter, which releases held text first.
+	if !send(out) || !finish(nil) {
 		closed()
 		return
 	}

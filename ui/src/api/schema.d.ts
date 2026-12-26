@@ -599,6 +599,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin action history, newest first
+         * @description One event per successful admin write, login and logout, and per wrong password. Events are kept for 90 days.
+         */
+        get: operations["listAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/keys/{id}/policy": {
         parameters: {
             query?: never;
@@ -1650,6 +1670,28 @@ export interface components {
             request: string;
             response: string;
         };
+        AuditEvent: {
+            id: string;
+            /** Format: date-time */
+            time: string;
+            /** @enum {string} */
+            actor_type: "user" | "anonymous" | "system";
+            /** @description empty when a login matched no user */
+            actor_id: string;
+            action: string;
+            resource_type: string;
+            resource_id: string;
+            /** @description the peer address */
+            ip: string;
+            /** @description actor_email, params (other ids in the path), fields (names of the fields sent), changes (values of non-secret fields), created and outcome ("failed"). Never a secret or a password. */
+            detail: {
+                [key: string]: unknown;
+            };
+        };
+        AuditList: {
+            data: components["schemas"]["AuditEvent"][];
+            next_after: string | null;
+        };
         LogList: {
             data: components["schemas"]["LogEntry"][];
             next_after: string | null;
@@ -1675,6 +1717,40 @@ export interface components {
             unlimited_budget?: boolean | null;
             /** @description Request fields forwarded beyond the gateway's known set; "*" permits any. Key scope only; rejected on org and team. */
             extra_fields?: string[] | null;
+            /** @description Content rules. The rules of every scope apply together; no scope removes another's. */
+            guardrails?: components["schemas"]["Guardrail"][] | null;
+        };
+        Guardrail: {
+            /** @enum {string} */
+            type: "regex" | "pii" | "blocked_words" | "max_tokens";
+            /**
+             * @description max_tokens cannot redact. A block on a streamed reply ends the stream.
+             * @enum {string}
+             */
+            action: "block" | "redact" | "audit";
+            /**
+             * @description Default both.
+             * @enum {string}
+             */
+            on?: "input" | "output" | "both";
+            /**
+             * @description Release nothing of a stream until it has all been checked.
+             * @enum {string}
+             */
+            buffer?: "full";
+            /**
+             * @description What happens to content the rule cannot read. Default block.
+             * @enum {string}
+             */
+            on_error?: "block" | "allow";
+            /** @description regex: an RE2 expression. */
+            pattern?: string;
+            /** @description blocked_words: whole words, any case. */
+            words?: string[];
+            /** @description pii: default all. */
+            entities?: ("email" | "credit_card" | "ssn" | "phone" | "ip_address")[];
+            /** @description max_tokens: estimated tokens of text. */
+            limit?: number;
         };
         Budget: {
             /** @enum {string} */
@@ -3232,6 +3308,43 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listAuditEvents: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description next_after of the page before */
+                after?: string;
+                /** @description for example key.create */
+                action?: string;
+                actor_id?: string;
+                resource_type?: string;
+                resource_id?: string;
+                /** @description inclusive */
+                since?: string;
+                /** @description exclusive */
+                until?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

@@ -23,6 +23,7 @@ type ctxKey int
 const (
 	ctxTrace ctxKey = iota
 	ctxPrincipal
+	ctxAudit
 )
 
 // principal is the authenticated admin user of a request.

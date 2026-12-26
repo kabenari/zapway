@@ -304,7 +304,7 @@ func TestMessagesBodyRewrite(t *testing.T) {
 	in := `{"model":"claude-x","stream":true,"max_tokens":10,` +
 		`"messages":[{"role":"assistant","content":[{"type":"thinking","thinking":"hm","signature":"SIG/+=abc"}]},{"role":"user","content":[{"type":"text","text":"hi","cache_control":{"type":"ephemeral"}}]}],` +
 		`"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":2}],"anthropic_beta":["existing-beta"]}`
-	h := http.Header{"Anthropic-Beta": []string{"beta-a, beta-b", "existing-beta"}, "X-Api-Key": []string{"leak"}}
+	h := http.Header{"Anthropic-Beta": []string{"effort-2025-11-24, context-1m-2025-08-07", "existing-beta"}, "X-Api-Key": []string{"leak"}}
 	out, err := rewriteMessagesBody([]byte(in), h)
 	if err != nil {
 		t.Fatal(err)
@@ -323,7 +323,7 @@ func TestMessagesBodyRewrite(t *testing.T) {
 	if string(got["anthropic_version"]) != `"bedrock-2023-05-31"` {
 		t.Errorf("anthropic_version = %s", got["anthropic_version"])
 	}
-	if string(got["anthropic_beta"]) != `["existing-beta","beta-a","beta-b"]` {
+	if string(got["anthropic_beta"]) != `["existing-beta","effort-2025-11-24","context-1m-2025-08-07"]` {
 		t.Errorf("anthropic_beta = %s", got["anthropic_beta"])
 	}
 	for _, k := range []string{"max_tokens", "messages", "tools"} {
@@ -361,7 +361,7 @@ func TestMessagesSendsFilteredRequest(t *testing.T) {
 	res, err := a.Messages(context.Background(), &provider.NativeRequest{
 		Model:  "us.anthropic.claude-test-v1:0",
 		Body:   []byte(`{"model":"x","max_tokens":1,"messages":[]}`),
-		Header: http.Header{"Anthropic-Beta": []string{"b1"}, "Authorization": []string{"Bearer client"}, "X-Gw-Foo": []string{"1"}},
+		Header: http.Header{"Anthropic-Beta": []string{"effort-2025-11-24"}, "Authorization": []string{"Bearer client"}, "X-Gw-Foo": []string{"1"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -382,7 +382,7 @@ func TestMessagesSendsFilteredRequest(t *testing.T) {
 	if c.Header.Get("X-Gw-Foo") != "" || c.Header.Get("Anthropic-Beta") != "" {
 		t.Errorf("client headers forwarded: %v", c.Header)
 	}
-	if !strings.Contains(string(c.Body), `"anthropic_beta":["b1"]`) {
+	if !strings.Contains(string(c.Body), `"anthropic_beta":["effort-2025-11-24"]`) {
 		t.Errorf("beta not in body: %s", c.Body)
 	}
 }

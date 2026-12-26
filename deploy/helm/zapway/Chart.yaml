@@ -1,0 +1,7 @@
+apiVersion: v2
+name: zapway
+description: Self-hosted, OpenAI-compatible AI gateway
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.25.0-0"

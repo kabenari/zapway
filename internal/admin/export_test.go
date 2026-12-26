@@ -28,3 +28,16 @@ func Routes() []RouteInfo {
 
 // APIPrefix is the path prefix of every route.
 const APIPrefix = apiPrefix
+
+// AuditedOperations and AuditExemptOperations name the routes that do and do
+// not leave an audit event.
+func AuditedOperations() map[string]string {
+	out := map[string]string{}
+	for id, op := range auditedOps {
+		out[id] = op.action
+	}
+	return out
+}
+
+// AuditExemptOperations returns the non-GET routes that change nothing.
+func AuditExemptOperations() map[string]bool { return auditExempt }

@@ -14,7 +14,32 @@ import (
 	"github.com/zapway/zapway/providers/internal/nativesse"
 )
 
-var _ provider.MessagesNative = (*Adapter)(nil)
+var (
+	_ provider.MessagesNative       = (*Adapter)(nil)
+	_ provider.MessagesTokenCounter = (*Adapter)(nil)
+)
+
+// CountMessagesTokens asks the token counting endpoint.
+func (a *Adapter) CountMessagesTokens(ctx context.Context, req *provider.NativeRequest) (int, error) {
+	body, err := nativesse.Rewrite(req.Body, func(f map[string]json.RawMessage) {
+		f["model"] = nativesse.String(req.Model)
+	})
+	if err != nil {
+		return 0, err
+	}
+	resp, _, err := a.sendWith(ctx, http.MethodPost, "/v1/messages/count_tokens", body, "application/json", a.nativeHeaders(req.Header))
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var out struct {
+		InputTokens *int `json:"input_tokens"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxSuccessBody)).Decode(&out); err != nil || out.InputTokens == nil {
+		return 0, gwerr.Wrap(gwerr.KindUpstream, errors.New("unreadable token count"))
+	}
+	return *out.InputTokens, nil
+}
 
 // nativeHeaders are the only client headers forwarded: anthropic-version
 // replaces the configured one, and anthropic-beta is added to the configured

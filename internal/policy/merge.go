@@ -3,6 +3,7 @@ package policy
 import (
 	"slices"
 
+	"github.com/zapway/zapway/internal/guardrails"
 	"github.com/zapway/zapway/internal/store"
 )
 
@@ -36,6 +37,8 @@ type Effective struct {
 	parallel    int64    // tightest positive value; 0 = none set
 	anyParallel bool     // some scope said 0
 	extraFields []string // the key's own, never widened by another scope
+
+	guardrails *guardrails.Set // every scope's rules; nil when there are none
 }
 
 // Enforcement is the budget enforcement mode.
@@ -59,6 +62,7 @@ const (
 // bodies it returns the open policy: everything allowed, nothing required.
 func Merge(bodies ...ScopedBody) *Effective {
 	e := &Effective{}
+	var rules []guardrails.Rule
 	for _, sb := range bodies {
 		if sb.Body.Allow != nil {
 			e.allows = append(e.allows, AllowList{Scope: sb.Scope, Patterns: slices.Clone(sb.Body.Allow)})
@@ -90,9 +94,14 @@ func Merge(bodies ...ScopedBody) *Effective {
 		if sb.Scope == store.ScopeKey {
 			e.extraFields = append(e.extraFields, sb.Body.ExtraFields...)
 		}
+		for _, r := range sb.Body.Guardrails {
+			r.ID = string(sb.Scope) + "/" + r.ID
+			rules = append(rules, r)
+		}
 		e.deny = append(e.deny, sb.Body.Deny...)
 		e.required = append(e.required, sb.Body.RequiredMetadata...)
 	}
+	e.guardrails = guardrails.NewSet(rules)
 	e.deny = sortedUnique(e.deny)
 	e.required = sortedUnique(e.required)
 	return e
@@ -160,6 +169,9 @@ func (e *Effective) MaxParallel() int64 {
 func (e *Effective) AllowsField(name string) bool {
 	return slices.Contains(e.extraFields, "*") || slices.Contains(e.extraFields, name)
 }
+
+// Guardrails is the content rules of every scope; nil when there are none.
+func (e *Effective) Guardrails() *guardrails.Set { return e.guardrails }
 
 // Enforcement is the budget enforcement mode; soft unless a scope says strict.
 func (e *Effective) Enforcement() Enforcement {

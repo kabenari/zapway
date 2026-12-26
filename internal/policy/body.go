@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 	"unicode/utf8"
+
+	"github.com/zapway/zapway/internal/guardrails"
 )
 
 // Limits enforced by Parse.
@@ -56,6 +58,8 @@ type Body struct {
 	// ExtraFields lists request fields, beyond the gateway's known set, that
 	// are forwarded to providers; "*" permits any. Read at key scope only.
 	ExtraFields []string `json:"extra_fields"`
+	// Guardrails are the content rules of this scope; every scope's apply.
+	Guardrails []guardrails.Rule `json:"guardrails"`
 }
 
 // RateLimits are per-key limits: RPM and TPM per minute, MaxParallel on
@@ -121,6 +125,17 @@ func Parse(raw json.RawMessage) (Body, error) {
 			return Body{}, err
 		}
 		b.RateLimits = rl
+	}
+	if v, ok := fields["guardrails"]; ok {
+		rules, err := guardrails.Parse(v)
+		if err != nil {
+			var ge *guardrails.Error
+			if errors.As(err, &ge) {
+				return Body{}, &BodyError{Field: "guardrails", Index: ge.Index, Reason: ge.Reason}
+			}
+			return Body{}, &BodyError{Field: "guardrails", Index: -1, Reason: "invalid"}
+		}
+		b.Guardrails = rules
 	}
 	if v, ok := fields["budget_enforcement"]; ok && !isNull(v) {
 		var s string

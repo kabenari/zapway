@@ -376,6 +376,7 @@ func TestRouteStrictClampAppliesToEveryAttempt(t *testing.T) {
 type downHealth struct{ down map[string]bool }
 
 func (h downHealth) Allow(l *router.Leaf) bool { return !h.down[l.Slug] }
+func (h downHealth) Admit(l *router.Leaf) bool { return h.Allow(l) }
 func (downHealth) Report(*router.Leaf, error)  {}
 
 func TestRouteCircuitOpenIs503NoAvailableTarget(t *testing.T) {

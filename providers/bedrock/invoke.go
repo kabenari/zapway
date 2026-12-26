@@ -20,6 +20,15 @@ import (
 // bedrockAnthropicVersion is the anthropic_version Bedrock requires in the body.
 const bedrockAnthropicVersion = "bedrock-2023-05-31"
 
+// invokeBetas are the beta families InvokeModel accepts.
+var invokeBetas = []string{"computer-use-", "token-efficient-tools-", "interleaved-thinking-", "output-128k-",
+	"dev-full-thinking-", "context-1m-", "context-management-", "effort-", "tool-examples-",
+	"tool-search-tool-", "fine-grained-tool-streaming-"}
+
+func invokeAccepts(beta string) bool {
+	return slices.ContainsFunc(invokeBetas, func(p string) bool { return strings.HasPrefix(beta, p) })
+}
+
 // rewriteMessagesBody turns an Anthropic Messages body into an InvokeModel
 // body. It edits only top-level keys and keeps every other field byte for byte
 // (apart from insignificant whitespace), so thinking signatures, cache_control
@@ -27,7 +36,8 @@ const bedrockAnthropicVersion = "bedrock-2023-05-31"
 //   - model and stream are removed (the URL and the endpoint carry them);
 //   - anthropic_version is set to bedrock-2023-05-31 when absent;
 //   - anthropic-beta header values are moved into the anthropic_beta array,
-//     because Bedrock takes betas in the body.
+//     because Bedrock takes betas in the body. Values InvokeModel does not
+//     accept are left out: it fails the whole call with "invalid beta flag".
 func rewriteMessagesBody(body []byte, h http.Header) ([]byte, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(body, &fields); err != nil || fields == nil {
@@ -46,7 +56,7 @@ func rewriteMessagesBody(body []byte, h http.Header) ([]byte, error) {
 	}
 	for _, v := range h.Values("anthropic-beta") {
 		for b := range strings.SplitSeq(v, ",") {
-			if b = strings.TrimSpace(b); b != "" && !slices.Contains(betas, b) {
+			if b = strings.TrimSpace(b); invokeAccepts(b) && !slices.Contains(betas, b) {
 				betas = append(betas, b)
 			}
 		}
