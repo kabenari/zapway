@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -74,8 +75,9 @@ func TestNoPlaintextInCiphertext(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(ct, "v1:") {
-			t.Errorf("ciphertext lacks the v1: header")
+		header := "v" + strconv.Itoa(c.KeyVersion()) + ":"
+		if !strings.HasPrefix(ct, header) {
+			t.Errorf("ciphertext lacks the %s header", header)
 		}
 		for name, form := range map[string]string{
 			"plain":     plain,
@@ -87,7 +89,7 @@ func TestNoPlaintextInCiphertext(t *testing.T) {
 				t.Errorf("ciphertext contains the %s form of the plaintext", name)
 			}
 		}
-		raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(ct, "v1:"))
+		raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(ct, header))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -120,14 +122,15 @@ func TestDecryptRejectsTampering(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(good, "v1:"))
+	header := "v" + strconv.Itoa(c.KeyVersion()) + ":"
+	body, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(good, header))
 	if err != nil {
 		t.Fatal(err)
 	}
 	flip := func(i int) string {
 		b := bytes.Clone(body)
 		b[i] ^= 0x01
-		return "v1:" + base64.RawURLEncoding.EncodeToString(b)
+		return header + base64.RawURLEncoding.EncodeToString(b)
 	}
 
 	tests := []struct {
@@ -138,16 +141,16 @@ func TestDecryptRejectsTampering(t *testing.T) {
 		{name: "flipped byte in nonce", in: flip(0), want: secrets.ErrDecrypt},
 		{name: "flipped byte in body", in: flip(14), want: secrets.ErrDecrypt},
 		{name: "flipped byte in tag", in: flip(len(body) - 1), want: secrets.ErrDecrypt},
-		{name: "truncated to less than nonce and tag", in: "v1:" + base64.RawURLEncoding.EncodeToString(body[:20]), want: secrets.ErrInvalidCiphertext},
-		{name: "truncated tag fails authentication", in: "v1:" + base64.RawURLEncoding.EncodeToString(body[:len(body)-1]), want: secrets.ErrDecrypt},
-		{name: "bad base64", in: "v1:!!!not-base64!!!", want: secrets.ErrInvalidCiphertext},
-		{name: "missing colon", in: "v1" + strings.TrimPrefix(good, "v1:"), want: secrets.ErrInvalidCiphertext},
-		{name: "missing v", in: "1:" + strings.TrimPrefix(good, "v1:"), want: secrets.ErrInvalidCiphertext},
+		{name: "truncated to less than nonce and tag", in: header + base64.RawURLEncoding.EncodeToString(body[:20]), want: secrets.ErrInvalidCiphertext},
+		{name: "truncated tag fails authentication", in: header + base64.RawURLEncoding.EncodeToString(body[:len(body)-1]), want: secrets.ErrDecrypt},
+		{name: "bad base64", in: header + "!!!not-base64!!!", want: secrets.ErrInvalidCiphertext},
+		{name: "missing colon", in: strings.TrimSuffix(header, ":") + strings.TrimPrefix(good, header), want: secrets.ErrInvalidCiphertext},
+		{name: "missing v", in: "1:" + strings.TrimPrefix(good, header), want: secrets.ErrInvalidCiphertext},
 		{name: "empty string", in: "", want: secrets.ErrInvalidCiphertext},
-		{name: "non-numeric version", in: "vx:" + strings.TrimPrefix(good, "v1:"), want: secrets.ErrInvalidCiphertext},
-		{name: "version 0", in: "v0:" + strings.TrimPrefix(good, "v1:"), want: secrets.ErrInvalidCiphertext},
-		{name: "unknown key version", in: "v2:" + strings.TrimPrefix(good, "v1:"), want: secrets.ErrUnknownKeyVersion},
-		{name: "over-long input", in: "v1:" + strings.Repeat("A", 200_000), want: secrets.ErrInvalidCiphertext},
+		{name: "non-numeric version", in: "vx:" + strings.TrimPrefix(good, header), want: secrets.ErrInvalidCiphertext},
+		{name: "version 0", in: "v0:" + strings.TrimPrefix(good, header), want: secrets.ErrInvalidCiphertext},
+		{name: "unknown key version", in: "v2:" + strings.TrimPrefix(good, header), want: secrets.ErrUnknownKeyVersion},
+		{name: "over-long input", in: header + strings.Repeat("A", 200_000), want: secrets.ErrInvalidCiphertext},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -180,8 +183,13 @@ func TestDecryptWrongKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := oc.Decrypt(ct, nil); !errors.Is(err, secrets.ErrDecrypt) {
-		t.Errorf("err = %v, want ErrDecrypt", err)
+	if _, err := oc.Decrypt(ct, nil); !errors.Is(err, secrets.ErrUnknownKeyVersion) {
+		t.Errorf("err = %v, want ErrUnknownKeyVersion", err)
+	}
+	// A legacy header names no key, so the failure is authentication.
+	_, body, _ := strings.Cut(ct, ":")
+	if _, err := oc.Decrypt("v1:"+body, nil); !errors.Is(err, secrets.ErrDecrypt) {
+		t.Errorf("legacy header: err = %v, want ErrDecrypt", err)
 	}
 }
 
@@ -292,8 +300,9 @@ func TestNewCipherUnsetKey(t *testing.T) {
 }
 
 func TestCipherKeyVersion(t *testing.T) {
-	if got := testCipher(t).KeyVersion(); got != secrets.CurrentKeyVersion {
-		t.Errorf("KeyVersion = %d, want %d", got, secrets.CurrentKeyVersion)
+	got := testCipher(t).KeyVersion()
+	if got <= secrets.LegacyKeyVersion || got != testCipher(t).KeyVersion() {
+		t.Errorf("KeyVersion = %d, want a stable identifier above %d", got, secrets.LegacyKeyVersion)
 	}
 }
 

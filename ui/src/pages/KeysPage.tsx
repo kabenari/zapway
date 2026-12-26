@@ -3,6 +3,7 @@ import { type Key, useCreateKey, useDeleteKey, useKeys, useMe, useUpdateKey } fr
 import { useConfigs } from "@/api/wi24Queries";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice } from "@/components/ErrorNotice";
+import { emptyLimits, KeyLimitsFields, NoLimit, readLimits } from "@/components/KeyLimits";
 import { KeySettings } from "@/components/KeySettings";
 import { SecretOnce } from "@/components/SecretOnce";
 import { Alert } from "@/components/ui/alert";
@@ -37,6 +38,11 @@ function KeyRow({ k, me, now }: { k: Key; me: string | undefined; now: number })
       <TD>{k.user_id === null ? "" : k.user_id === me ? "you" : k.user_id}</TD>
       <TD>
         <Badge tone={tone[status]}>{status}</Badge>
+        {!k.has_limits && (
+          <Badge tone="red" className="ml-1">
+            No limits: refused
+          </Badge>
+        )}
       </TD>
       <TD>{fmt(k.expires_at)}</TD>
       <TD>{fmt(k.created_at)}</TD>
@@ -75,6 +81,8 @@ function CreateKeyDialog() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [expiry, setExpiry] = useState("");
+  const [neverExpires, setNeverExpires] = useState(false);
+  const [limits, setLimits] = useState(emptyLimits);
   const [problem, setProblem] = useState<string>();
   // The plaintext lives only here. Closing the dialog drops it.
   const [plaintext, setPlaintext] = useState<string>();
@@ -90,20 +98,25 @@ function CreateKeyDialog() {
     const n = name.trim();
     if (n === "") return setProblem("Enter a name.");
     if (n.length > 120) return setProblem("The name is at most 120 characters.");
-    let expires_at: string | undefined;
-    if (expiry !== "") {
+    const body = readLimits(limits);
+    if (typeof body === "string") return setProblem(body);
+    let expires_at: string | null = null;
+    if (!neverExpires) {
+      if (expiry === "") return setProblem("Expiry: pick a date, or tick No limit.");
       const t = new Date(expiry);
       if (Number.isNaN(t.getTime())) return setProblem("The expiry is not a valid date.");
       expires_at = t.toISOString();
     }
     create.mutate(
-      { name: n, ...(expires_at ? { expires_at } : {}), ...(configId ? { config_id: configId } : {}) },
+      { name: n, ...body, expires_at, ...(configId ? { config_id: configId } : {}) },
       {
         onSuccess: (k) => {
           setPlaintext(k.key);
           setOpen(false);
           setName("");
           setExpiry("");
+          setNeverExpires(false);
+          setLimits(emptyLimits);
           setConfigId("");
         },
       },
@@ -125,7 +138,7 @@ function CreateKeyDialog() {
         <DialogTrigger asChild>
           <Button>Create key</Button>
         </DialogTrigger>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogTitle>Create key</DialogTitle>
           <DialogDescription>The key is shown once, right after it is created.</DialogDescription>
           <form noValidate onSubmit={submit} className="space-y-3">
@@ -134,9 +147,17 @@ function CreateKeyDialog() {
               <Input id="k-name" value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="k-expiry">Expires (optional)</Label>
-              <Input id="k-expiry" type="datetime-local" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+              <Label htmlFor="k-expiry">Expires</Label>
+              <Input
+                id="k-expiry"
+                type="datetime-local"
+                disabled={neverExpires}
+                value={expiry}
+                onChange={(e) => setExpiry(e.target.value)}
+              />
+              <NoLimit what="expiry" checked={neverExpires} onChange={setNeverExpires} />
             </div>
+            <KeyLimitsFields value={limits} onChange={setLimits} />
             {(configs.data?.length ?? 0) > 0 && (
               <div className="space-y-1">
                 <Label htmlFor="k-config">Routing config (optional)</Label>

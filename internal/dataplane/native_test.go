@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/store"
@@ -52,7 +53,7 @@ func surfaceServer(e *env, tr surfaceTranslator) *httptest.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/messages", g.chat.serveSurface(surfaceIngress{surface: canonical.SurfaceMessages, translator: tr}))
 	mux.HandleFunc("/v1/responses", g.chat.serveSurface(surfaceIngress{surface: canonical.SurfaceResponses, translator: tr}))
-	srv := httptest.NewServer(chain(mux, g.chat.log, g.chat.now, 1<<20))
+	srv := httptest.NewServer(chain(mux, g.chat.log, g.chat.now, 1<<20, time.Minute))
 	e.t.Cleanup(srv.Close)
 	return srv
 }
@@ -171,6 +172,7 @@ func TestSurfaceNativeForwardsBodyAndHidesClientKey(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, messageReply)
 	})
+	e.keyPolicy(`{"extra_fields":["future_field"]}`)
 	r := e.doPath(surfaceServer(e, nil), http.MethodPost, "/v1/messages",
 		strings.Replace(signedBody, `"mixed"`, `"nat/m"`, 1), "anthropic-beta", "some-beta", "x-gw-metadata", `{"a":"b"}`)
 	_ = readAll(t, r.Body)

@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -35,7 +36,8 @@ const MaxSecretSize = 64 << 10
 const (
 	// credentialInfo is the HKDF info label. It is part of the stored-data
 	// contract: changing it makes existing ciphertexts undecryptable.
-	credentialInfo = "zapway/credentials/v1" //nolint:gosec // HKDF context label, not a credential
+	credentialInfo = "zapway/credentials/v1"        //nolint:gosec // HKDF context label, not a credential
+	keyVersionInfo = "zapway/master-key-version/v1" // also part of the stored-data contract
 	aadPrefix      = "zapway/provider_credential/v1\x00"
 	nonceSize      = 12
 	tagSize        = 16
@@ -47,34 +49,75 @@ const (
 // Cipher encrypts and decrypts secrets with AES-256-GCM. It is safe for
 // concurrent use.
 type Cipher struct {
-	aead    cipher.AEAD
+	keys []versionedAEAD // keys[0] is the current key, the only one that encrypts
+	rand io.Reader
+}
+
+type versionedAEAD struct {
 	version int
-	rand    io.Reader
+	aead    cipher.AEAD
 }
 
 // NewCipher derives the credential subkey with HKDF-SHA256 and builds the AEAD.
-// It returns ErrMasterKeyMissing for an unset key.
-func NewCipher(mk MasterKey) (*Cipher, error) {
-	if !mk.IsSet() {
+// It returns ErrMasterKeyMissing for an unset current key. Previous keys only
+// decrypt, so values written before a rotation stay readable; unset ones are
+// ignored.
+func NewCipher(current MasterKey, previous ...MasterKey) (*Cipher, error) {
+	if !current.IsSet() {
 		return nil, ErrMasterKeyMissing
+	}
+	c := &Cipher{rand: rand.Reader}
+	for _, mk := range append([]MasterKey{current}, previous...) {
+		if !mk.IsSet() {
+			continue
+		}
+		k, err := deriveAEAD(mk)
+		if err != nil {
+			return nil, err
+		}
+		c.keys = append(c.keys, k)
+	}
+	return c, nil
+}
+
+// keyVersion is the identifier of a master key, derived from the key itself so
+// an operator has no number to keep in step. It is at least 2 (1 is
+// LegacyKeyVersion) and fits a 32-bit signed column.
+func keyVersion(mk MasterKey) (int, error) {
+	b, err := hkdf.Key(sha256.New, mk.b[:], nil, keyVersionInfo, 4)
+	if err != nil {
+		return 0, fmt.Errorf("secrets: derive key version: %w", err)
+	}
+	v := int(binary.BigEndian.Uint32(b) & 0x7fffffff)
+	if v <= LegacyKeyVersion {
+		v += 2
+	}
+	return v, nil
+}
+
+func deriveAEAD(mk MasterKey) (versionedAEAD, error) {
+	var none versionedAEAD
+	version, err := keyVersion(mk)
+	if err != nil {
+		return none, err
 	}
 	sub, err := hkdf.Key(sha256.New, mk.b[:], nil, credentialInfo, 32)
 	if err != nil {
-		return nil, fmt.Errorf("secrets: derive key: %w", err)
+		return none, fmt.Errorf("secrets: derive key: %w", err)
 	}
 	block, err := aes.NewCipher(sub)
 	if err != nil {
-		return nil, fmt.Errorf("secrets: new cipher: %w", err)
+		return none, fmt.Errorf("secrets: new cipher: %w", err)
 	}
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, fmt.Errorf("secrets: new gcm: %w", err)
+		return none, fmt.Errorf("secrets: new gcm: %w", err)
 	}
-	return &Cipher{aead: aead, version: CurrentKeyVersion, rand: rand.Reader}, nil
+	return versionedAEAD{version: version, aead: aead}, nil
 }
 
 // KeyVersion returns the version stamped into new ciphertexts.
-func (c *Cipher) KeyVersion() int { return c.version }
+func (c *Cipher) KeyVersion() int { return c.keys[0].version }
 
 // Encrypt returns "v<keyversion>:<base64url-no-pad(nonce(12) || sealed)>". A
 // fresh random nonce is drawn for every call. aad is authenticated but not
@@ -91,11 +134,12 @@ func (c *Cipher) Encrypt(plaintext Secret, aad []byte) (string, error) {
 	if _, err := io.ReadFull(c.rand, nonce); err != nil {
 		return "", fmt.Errorf("secrets: encrypt: read nonce: %w", err)
 	}
-	sealed := c.aead.Seal(nonce, nonce, []byte(pt), aad)
-	return "v" + strconv.Itoa(c.version) + ":" + base64.RawURLEncoding.EncodeToString(sealed), nil
+	sealed := c.keys[0].aead.Seal(nonce, nonce, []byte(pt), aad)
+	return "v" + strconv.Itoa(c.keys[0].version) + ":" + base64.RawURLEncoding.EncodeToString(sealed), nil
 }
 
-// Decrypt reverses Encrypt. Failures wrap ErrInvalidCiphertext,
+// Decrypt reverses Encrypt with whichever configured key wrote the value. A
+// LegacyKeyVersion value names no key, so each one is tried. Failures wrap ErrInvalidCiphertext,
 // ErrUnknownKeyVersion or ErrDecrypt and never include plaintext, key material
 // or the ciphertext.
 func (c *Cipher) Decrypt(ciphertext string, aad []byte) (Secret, error) {
@@ -106,7 +150,13 @@ func (c *Cipher) Decrypt(ciphertext string, aad []byte) (Secret, error) {
 	if err != nil {
 		return Secret{}, fmt.Errorf("secrets: decrypt: %w", err)
 	}
-	if v != c.version {
+	var candidates []cipher.AEAD
+	for _, k := range c.keys {
+		if v == LegacyKeyVersion || v == k.version {
+			candidates = append(candidates, k.aead)
+		}
+	}
+	if len(candidates) == 0 {
 		return Secret{}, fmt.Errorf("secrets: decrypt: %w: version %d", ErrUnknownKeyVersion, v)
 	}
 	_, body, _ := strings.Cut(ciphertext, ":")
@@ -114,11 +164,12 @@ func (c *Cipher) Decrypt(ciphertext string, aad []byte) (Secret, error) {
 	if err != nil || len(raw) < nonceSize+tagSize {
 		return Secret{}, fmt.Errorf("secrets: decrypt: %w", ErrInvalidCiphertext)
 	}
-	pt, err := c.aead.Open(nil, raw[:nonceSize], raw[nonceSize:], aad)
-	if err != nil {
-		return Secret{}, fmt.Errorf("secrets: decrypt: %w", ErrDecrypt)
+	for _, aead := range candidates {
+		if pt, err := aead.Open(nil, raw[:nonceSize], raw[nonceSize:], aad); err == nil {
+			return NewSecret(string(pt)), nil
+		}
 	}
-	return NewSecret(string(pt)), nil
+	return Secret{}, fmt.Errorf("secrets: decrypt: %w", ErrDecrypt)
 }
 
 // CiphertextKeyVersion parses only the "v<N>:" header, so callers can set
@@ -146,7 +197,7 @@ func CiphertextKeyVersion(ciphertext string) (int, error) {
 func CredentialAAD(credentialID string) []byte { return []byte(aadPrefix + credentialID) }
 
 // String prints only the key version.
-func (c *Cipher) String() string { return "Cipher{key_version:" + strconv.Itoa(c.version) + "}" }
+func (c *Cipher) String() string { return "Cipher{key_version:" + strconv.Itoa(c.KeyVersion()) + "}" }
 
 // GoString prints only the key version.
 func (c *Cipher) GoString() string { return c.String() }
@@ -156,5 +207,5 @@ func (c *Cipher) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(c.String())
 
 // LogValue prints only the key version.
 func (c *Cipher) LogValue() slog.Value {
-	return slog.GroupValue(slog.Int("key_version", c.version))
+	return slog.GroupValue(slog.Int("key_version", c.KeyVersion()))
 }

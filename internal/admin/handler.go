@@ -3,6 +3,7 @@
 package admin
 
 import (
+	"context"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/health"
+	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/pkg/provider"
@@ -43,6 +45,11 @@ type Deps struct {
 	Metrics http.Handler
 	// Logs reads the request log; nil means this deployment has no sink.
 	Logs LogReader
+	// Sleep waits out a login delay; tests only. Nil means a real timer.
+	Sleep func(context.Context, time.Duration) error
+	// Guard decides which provider addresses are accepted and dialled. Nil
+	// means one that allows no private or loopback host.
+	Guard *netguard.Guard
 }
 
 // Options are the admin tunables. Zero values mean the default.
@@ -52,8 +59,16 @@ type Options struct {
 	MaxBodyBytes int64
 }
 
+// defaultGuard is used when Deps.Guard is nil. Tests replace it so they can
+// reach loopback fakes.
+var defaultGuard = &netguard.Guard{}
+
+const upstreamConnectTimeout = 10 * time.Second
+
 // api holds the resolved dependencies shared by every handler.
 type api struct {
+	guard    *netguard.Guard
+	upstream *http.Client // guarded; every adapter call the admin API makes
 	st       store.Store
 	cipher   *secrets.Cipher
 	reg      *provider.Registry
@@ -68,6 +83,8 @@ type api struct {
 	// other past the last-admin check.
 	userWrites sync.Mutex
 
+	sleep func(context.Context, time.Duration) error
+
 	playground PlaygroundRunner
 	publicURL  string
 	logs       LogReader
@@ -81,7 +98,7 @@ func NewHandler(d Deps) http.Handler {
 	mux := http.NewServeMux()
 	health.Register(mux, d.Ready)
 	if d.Metrics != nil {
-		mux.Handle("GET /metrics", d.Metrics) // admin plane only; it guards itself
+		mux.Handle("GET /metrics", singleAuthorization(d.Metrics)) // admin plane only; it guards itself
 	}
 	if d.Store == nil {
 		return mux
@@ -89,6 +106,13 @@ func NewHandler(d Deps) http.Handler {
 	a := &api{st: d.Store, cipher: d.Cipher, reg: d.Providers, sessions: d.Sessions,
 		hasher: d.Hasher, throttle: d.Throttle, log: d.Logger, maxBody: d.Options.MaxBodyBytes, now: d.Now}
 	a.playground, a.publicURL, a.logs = d.Playground, d.PublicURL, d.Logs
+	if a.guard = d.Guard; a.guard == nil {
+		a.guard = defaultGuard
+	}
+	if a.sleep = d.Sleep; a.sleep == nil {
+		a.sleep = sleepContext
+	}
+	a.upstream = &http.Client{Transport: a.guard.Transport(upstreamConnectTimeout)}
 	if a.reg == nil {
 		a.reg = provider.Default()
 	}
@@ -110,7 +134,7 @@ func NewHandler(d Deps) http.Handler {
 	if a.now == nil {
 		a.now = time.Now
 	}
-	mux.Handle("/api/", a.chain(a.apiMux()))
+	mux.Handle("/api/", a.chain(singleAuthorization(a.apiMux())))
 	ui := d.UI
 	if ui == nil {
 		ui = embeddedUI()
@@ -121,4 +145,15 @@ func NewHandler(d Deps) http.Handler {
 	}
 	mux.Handle("/", uh)
 	return mux
+}
+
+func sleepContext(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }

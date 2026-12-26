@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -101,8 +103,8 @@ func asStatusWriter(w http.ResponseWriter) *statusWriter {
 
 // chain wraps h with the data-plane middleware, outermost first:
 // recoverPanic, traceID, requestLog, bodyLimit.
-func chain(h http.Handler, log *slog.Logger, now func() time.Time, maxBody int64) http.Handler {
-	h = bodyLimit(h, maxBody)
+func chain(h http.Handler, log *slog.Logger, now func() time.Time, maxBody int64, bodyTimeout time.Duration) http.Handler {
+	h = bodyLimit(h, maxBody, bodyTimeout)
 	h = requestLog(h, log, now)
 	h = traceID(h)
 	h = recoverPanic(h, log)
@@ -186,10 +188,34 @@ func requestLog(next http.Handler, log *slog.Logger, now func() time.Time) http.
 	})
 }
 
-// bodyLimit caps the request body.
-func bodyLimit(next http.Handler, max int64) http.Handler {
+// bodyLimit caps the request body and the time it may take to arrive. The
+// deadline is on the connection's reads only and is lifted once the body is in,
+// so it never cuts a response. A request without a body gets none: the server
+// is already reading to detect a disconnect, and a deadline would fire on that.
+func bodyLimit(next http.Handler, max int64, timeout time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength != 0 {
+			rc := http.NewResponseController(w)
+			// Writers without deadlines (test recorders) are read as before.
+			if rc.SetReadDeadline(time.Now().Add(timeout)) == nil {
+				r.Body = &deadlineBody{ReadCloser: r.Body, rc: rc}
+			}
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, max)
 		next.ServeHTTP(w, r)
 	})
+}
+
+// deadlineBody clears the read deadline when the body has been read in full.
+type deadlineBody struct {
+	io.ReadCloser
+	rc *http.ResponseController
+}
+
+func (b *deadlineBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if errors.Is(err, io.EOF) {
+		_ = b.rc.SetReadDeadline(time.Time{})
+	}
+	return n, err
 }

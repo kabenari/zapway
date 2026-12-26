@@ -135,6 +135,16 @@ export function useLogin() {
   });
 }
 
+/** useChangePassword keeps nothing: gcTime 0 drops the request variables (the passwords) with the observer. */
+export function useChangePassword() {
+  const api = useApi();
+  return useMutation({
+    gcTime: 0,
+    mutationFn: async (body: { current_password: string; new_password: string }) =>
+      unwrapVoid(await api.POST("/auth/password", { body })),
+  });
+}
+
 export function useLogout() {
   const api = useApi();
   return useMutation({ mutationFn: async () => unwrapVoid(await api.POST("/auth/logout")) });

@@ -245,7 +245,9 @@ func (r *tokenResolver) adcSource(ctx context.Context) (*cachedSource, error) {
 	if r.adcSrc != nil {
 		return r.adcSrc, nil
 	}
-	lctx, cancel := context.WithTimeout(r.oauthContext(context.Background()), tokenCallTimeout)
+	// ADC comes from the host's environment and may use the metadata server,
+	// which the guarded client refuses, so it keeps the library's own client.
+	lctx, cancel := context.WithTimeout(context.Background(), tokenCallTimeout)
 	defer cancel()
 	creds, err := r.loadADC(lctx, cloudPlatformScope)
 	if err != nil {

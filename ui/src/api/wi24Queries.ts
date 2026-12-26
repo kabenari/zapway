@@ -127,13 +127,12 @@ export function useKeyBudgets(id: string) {
   });
 }
 
-/** KeySettingsChange is everything the key settings dialog saves. */
+/** KeySettingsChange is everything the key settings dialog saves. policy is set when a non-limit field changed. */
 export interface KeySettingsChange {
   id: string;
   configId?: string | null;
-  policy: KeyPolicy;
-  setBudgets: { period: Period; limit_usd: number }[];
-  removeBudgets: Period[];
+  limits: components["schemas"]["KeyLimits"];
+  policy?: KeyPolicy;
 }
 
 export function useSaveKeySettings() {
@@ -145,18 +144,9 @@ export function useSaveKeySettings() {
       if (v.configId !== undefined) {
         unwrap(await api.PATCH("/keys/{id}", { params: { path }, body: { config_id: v.configId } }));
       }
-      unwrap(await api.PUT("/keys/{id}/policy", { params: { path }, body: v.policy }));
-      for (const b of v.setBudgets) {
-        unwrap(
-          await api.PUT("/keys/{id}/budgets/{period}", {
-            params: { path: { id: v.id, period: b.period } },
-            body: { limit_usd: b.limit_usd },
-          }),
-        );
-      }
-      for (const period of v.removeBudgets) {
-        unwrapVoid(await api.DELETE("/keys/{id}/budgets/{period}", { params: { path: { id: v.id, period } } }));
-      }
+      // Limits first: they are saved in one transaction, and the policy route refuses a key without them.
+      unwrap(await api.PUT("/keys/{id}/limits", { params: { path }, body: v.limits }));
+      if (v.policy) unwrap(await api.PUT("/keys/{id}/policy", { params: { path }, body: v.policy }));
     },
     onSettled: (_d, _e, v) =>
       Promise.all(["keys", "key-policy", "key-budgets"].map((k) => qc.invalidateQueries({ queryKey: k === "keys" ? [k] : [k, v.id] }))),

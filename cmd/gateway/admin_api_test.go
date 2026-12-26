@@ -83,7 +83,7 @@ func TestGatewayServesAdminAPI(t *testing.T) {
 	}
 	token := body[strings.Index(body, "zws_"):]
 	token = token[:strings.IndexByte(token, '"')]
-	if code, body := call("POST", "/api/v1/keys", token, `{"name":"wired"}`); code != 201 || !strings.Contains(body, `"key":"gw-`) {
+	if code, body := call("POST", "/api/v1/keys", token, `{"name":"wired","allowed_models":["*"],"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":true,"expires_at":null}`); code != 201 || !strings.Contains(body, `"key":"gw-`) {
 		t.Errorf("create key = %d %s", code, body)
 	}
 }

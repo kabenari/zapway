@@ -154,8 +154,12 @@ func (a *api) listKeys(w http.ResponseWriter, r *http.Request) error {
 		}
 		items = slices.DeleteFunc(items, func(k store.VirtualKey) bool { return !ownKey(k, u.ID, teams) })
 	}
+	complete, err := completeKeys(ctx, a.st)
+	if err != nil {
+		return err
+	}
 	page, err := paginate(items, func(k store.VirtualKey) string { return k.ID }, r.URL.Query(),
-		func(k store.VirtualKey) any { return toKeyDTO(k) })
+		func(k store.VirtualKey) any { return toKeyDTO(k, complete[k.ID]) })
 	if err != nil {
 		return err
 	}
@@ -163,25 +167,57 @@ func (a *api) listKeys(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// completeKeys returns the ids of the keys that state every limit, from one
+// read of each table.
+func completeKeys(ctx context.Context, st store.Store) (map[string]bool, error) {
+	budgets, err := st.ListBudgets(ctx)
+	if err != nil {
+		return nil, mapStoreError(opRead, err)
+	}
+	budgeted := map[string]bool{}
+	for _, b := range budgets {
+		if b.ScopeType == store.ScopeKey {
+			budgeted[b.ScopeID] = true
+		}
+	}
+	policies, err := st.ListPolicies(ctx)
+	if err != nil {
+		return nil, mapStoreError(opRead, err)
+	}
+	out := map[string]bool{}
+	for _, p := range policies {
+		if p.ScopeType == store.ScopeKey {
+			out[p.ScopeID] = hasLimits(p.Body, budgeted[p.ScopeID])
+		}
+	}
+	return out, nil
+}
+
 func (a *api) getKey(w http.ResponseWriter, r *http.Request) error {
 	k, err := a.orgKey(r.Context(), a.st, r.PathValue("id"))
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, toKeyDTO(k))
+	out, err := keyResponse(r.Context(), a.st, k)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, out)
 	return nil
 }
 
 type keyCreateRequest struct {
-	Name      string          `json:"name"`
-	TeamID    *string         `json:"team_id"`
-	UserID    *string         `json:"user_id"`
-	ConfigID  *string         `json:"config_id"`
-	Metadata  json.RawMessage `json:"metadata"`
-	ExpiresAt *time.Time      `json:"expires_at"`
+	Name     string          `json:"name"`
+	TeamID   *string         `json:"team_id"`
+	UserID   *string         `json:"user_id"`
+	ConfigID *string         `json:"config_id"`
+	Metadata json.RawMessage `json:"metadata"`
+	// ExpiresAt must be present; null means the key never expires.
+	ExpiresAt nullable[time.Time] `json:"expires_at"`
+	limitsInput
 }
 
-// createKey makes a virtual key. The response is the only place the plaintext
+// createKey makes a virtual key with its limits, all in one transaction. The response is the only place the plaintext
 // key ever appears; the store gets the hash and display prefix only.
 func (a *api) createKey(w http.ResponseWriter, r *http.Request) error {
 	var req keyCreateRequest
@@ -198,12 +234,19 @@ func (a *api) createKey(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	limits, err := req.check()
+	if err != nil {
+		return err
+	}
+	if !req.ExpiresAt.Set {
+		return badRequest("expires_at is required: null means the key never expires")
+	}
 	var expires time.Time
-	if req.ExpiresAt != nil {
-		if err := a.checkFuture(*req.ExpiresAt); err != nil {
+	if req.ExpiresAt.Value != nil {
+		if err := a.checkFuture(*req.ExpiresAt.Value); err != nil {
 			return err
 		}
-		expires = req.ExpiresAt.UTC()
+		expires = req.ExpiresAt.Value.UTC()
 	}
 	ctx := r.Context()
 	actor := principalFrom(ctx).User
@@ -217,14 +260,22 @@ func (a *api) createKey(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return apiError{Status: http.StatusInternalServerError, Code: codeInternal, Message: "internal error", Err: err}
 	}
-	k, err := a.st.CreateVirtualKey(ctx, store.VirtualKey{
-		OrgID: actor.OrgID, Name: req.Name, KeyHash: gen.Hash, KeyPrefix: gen.Prefix,
-		UserID: req.UserID, TeamID: req.TeamID, ConfigID: req.ConfigID, Metadata: meta, ExpiresAt: expires,
+	var k store.VirtualKey
+	err = a.st.InTx(ctx, func(tx store.Store) error {
+		var err error
+		k, err = tx.CreateVirtualKey(ctx, store.VirtualKey{
+			OrgID: actor.OrgID, Name: req.Name, KeyHash: gen.Hash, KeyPrefix: gen.Prefix,
+			UserID: req.UserID, TeamID: req.TeamID, ConfigID: req.ConfigID, Metadata: meta, ExpiresAt: expires,
+		})
+		if err != nil {
+			return mapStoreError(opWrite, err)
+		}
+		return limits.save(ctx, tx, k.ID)
 	})
 	if err != nil {
-		return mapStoreError(opWrite, err)
+		return err
 	}
-	writeJSON(w, http.StatusCreated, keyCreatedDTO{keyDTO: toKeyDTO(k), Key: gen.Plaintext.Reveal()})
+	writeJSON(w, http.StatusCreated, keyCreatedDTO{keyDTO: toKeyDTO(k, true), Key: gen.Plaintext.Reveal()})
 	return nil
 }
 
@@ -263,7 +314,7 @@ func (a *api) updateKey(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	ctx := r.Context()
-	var out store.VirtualKey
+	var out keyDTO
 	err := a.st.InTx(ctx, func(tx store.Store) error {
 		cur, err := a.orgKey(ctx, tx, r.PathValue("id"))
 		if err != nil {
@@ -299,16 +350,17 @@ func (a *api) updateKey(w http.ResponseWriter, r *http.Request) error {
 		if err := a.checkOwners(ctx, tx, ptrIf(req.TeamID), ptrIf(req.UserID), ptrIf(req.ConfigID)); err != nil {
 			return err
 		}
-		out, err = tx.UpdateVirtualKey(ctx, cur)
+		updated, err := tx.UpdateVirtualKey(ctx, cur)
 		if err != nil {
 			return mapStoreError(opWrite, err)
 		}
-		return nil
+		out, err = keyResponse(ctx, tx, updated)
+		return err
 	})
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, toKeyDTO(out))
+	writeJSON(w, http.StatusOK, out)
 	return nil
 }
 

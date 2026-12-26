@@ -11,6 +11,7 @@ import (
 
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/snapshot"
+	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/internal/store/sqlite"
 )
 
@@ -56,6 +57,9 @@ func TestSeedCreatesRoutableKey(t *testing.T) {
 	k, ok := snap.Key(secrets.HashKey(key))
 	if !ok || k.Disabled {
 		t.Fatal("printed key does not authenticate")
+	}
+	if _, err := st.GetPolicy(ctx, store.ScopeKey, k.ID); err != nil {
+		t.Errorf("seed key has no limits, so the data plane refuses it: %v", err)
 	}
 	m, p, ok := snap.Model(k.OrgID, slug)
 	if !ok || m.UpstreamID != "llama3.2" || p.Slug != "ollama" || p.BaseURL != "http://localhost:11434/v1" {

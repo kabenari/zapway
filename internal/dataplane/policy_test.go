@@ -22,7 +22,7 @@ func polReq(t *testing.T, e *env, model string, hdr ...string) (status int, code
 	return status, code, body
 }
 
-func TestChatPolicyNoPolicyIsOpen(t *testing.T) {
+func TestChatPolicyNoOrgOrTeamPolicyIsOpen(t *testing.T) {
 	e, up := newChatEnv(t, okChat, envOpts{})
 	status, code, body := polReq(t, e, "mock/gpt-test")
 	if status != http.StatusOK {
@@ -165,22 +165,6 @@ func TestChatPolicyDenyNestedSlug(t *testing.T) {
 	status, code, body := polReq(t, e, "huggingface/meta-llama/Llama-3.1-8B")
 	if status != http.StatusForbidden || code != "model_denied" {
 		t.Errorf("status = %d code = %q body = %s, want 403 model_denied", status, code, body)
-	}
-}
-
-func TestChatPolicyKeyAllowOverridesOrgAllow(t *testing.T) {
-	e, _ := newChatEnv(t, okChat, envOpts{})
-	e.setPolicy(store.ScopeOrg, e.orgID, `{"allow":["local/*"]}`)
-
-	if status, code, _ := polReq(t, e, "mock/gpt-test"); status != http.StatusForbidden || code != "model_not_allowed" {
-		t.Fatalf("org allow only: status = %d code = %q, want 403 model_not_allowed", status, code)
-	}
-	e.setPolicy(store.ScopeKey, e.keyID, `{"allow":["mock/*"]}`)
-	if status, code, body := polReq(t, e, "mock/gpt-test"); status != http.StatusOK {
-		t.Errorf("key allow: status = %d code = %q body = %s, want 200 (most specific wins)", status, code, body)
-	}
-	if status, code, _ := polReq(t, e, "local/llama"); status != http.StatusForbidden || code != "model_not_allowed" {
-		t.Errorf("org-allowed model under key allow: status = %d code = %q, want 403 model_not_allowed", status, code)
 	}
 }
 

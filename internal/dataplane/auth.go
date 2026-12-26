@@ -36,6 +36,18 @@ func authenticate(snap *snapshot.Snapshot, h http.Header, now time.Time) (*snaps
 	return k, true
 }
 
+// singleAuthorization refuses a request with several Authorization headers: a
+// proxy and the gateway could disagree on which one counts.
+func singleAuthorization(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Header.Values("Authorization")) > 1 {
+			writeError(w, errInvalidRequest("Only one Authorization header is allowed."))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // writeUnauthorized writes the uniform 401.
 func writeUnauthorized(w http.ResponseWriter) {
 	w.Header().Set("WWW-Authenticate", "Bearer")

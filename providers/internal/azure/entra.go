@@ -71,7 +71,9 @@ type authorizer struct {
 func newAuthorizer(mode string, s settings, f TokenCredentialFactory, httpClient *http.Client) (*authorizer, error) {
 	ci := clouds[s.Cloud]
 	co := azcore.ClientOptions{Retry: policy.RetryOptions{MaxRetries: -1}} // the router owns retries
-	if httpClient != nil {
+	// Managed identity talks to the platform's own link-local endpoint, which
+	// the host's guarded client refuses. No user-set URL is involved.
+	if httpClient != nil && mode != modeEntraManagedIdn {
 		co.Transport = httpClient
 	}
 	a := &authorizer{

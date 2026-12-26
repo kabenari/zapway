@@ -163,9 +163,11 @@ func (r *credResolver) chainProvider(ctx context.Context) (aws.CredentialsProvid
 	if r.chain != nil {
 		return r.chain, nil
 	}
+	// The default chain keeps the SDK's own HTTP client: it reads the instance
+	// or container metadata endpoints, which the guarded client refuses, from
+	// the environment and never from provider settings.
 	opts := append([]func(*config.LoadOptions) error{
 		config.WithRegion(r.region),
-		config.WithHTTPClient(r.client),
 	}, r.loadOpts...)
 	cfg, err := config.LoadDefaultConfig(ctx, opts...)
 	if err != nil {

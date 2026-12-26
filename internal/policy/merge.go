@@ -13,20 +13,29 @@ type ScopedBody struct {
 	Body  Body
 }
 
+// AllowList is the allow list one scope set.
+type AllowList struct {
+	Scope    store.ScopeType
+	Patterns []string // empty allows nothing
+}
+
 // Effective is the merged, immutable policy for one key. It is safe for
 // concurrent use. Callers must not mutate returned slices.
 type Effective struct {
-	allow      []string
-	restricted bool
-	allowFrom  store.ScopeType
-	deny       []string
-	required   []string
+	allows   []AllowList // a name must match every one
+	deny     []string
+	required []string
+	complete bool // the key states every limit; set by the Engine
 
 	rpm, tpm    int64 // 0 = unlimited
 	enforcement Enforcement
 	reservation int // 0 = unset, use DefaultOutputReservation
 
 	tracing, zeroRetention bool
+
+	parallel    int64    // tightest positive value; 0 = none set
+	anyParallel bool     // some scope said 0
+	extraFields []string // the key's own, never widened by another scope
 }
 
 // Enforcement is the budget enforcement mode.
@@ -45,30 +54,32 @@ const (
 )
 
 // Merge combines bodies ordered least specific first (org, team, key) into an
-// Effective policy. It does no I/O and never fails: bodies are already parsed.
-// With no bodies it returns the open policy: everything allowed, nothing
-// required.
+// Effective policy. Limits combine to the strictest, so no scope can widen
+// another. It does no I/O and never fails: bodies are already parsed. With no
+// bodies it returns the open policy: everything allowed, nothing required.
 func Merge(bodies ...ScopedBody) *Effective {
 	e := &Effective{}
 	for _, sb := range bodies {
 		if sb.Body.Allow != nil {
-			e.allow = slices.Clone(sb.Body.Allow)
-			e.restricted = true
-			e.allowFrom = sb.Scope
+			e.allows = append(e.allows, AllowList{Scope: sb.Scope, Patterns: slices.Clone(sb.Body.Allow)})
 		}
 		if rl := sb.Body.RateLimits; rl != nil {
 			if rl.RPM != nil {
-				e.rpm = *rl.RPM
+				e.rpm = tighter(e.rpm, *rl.RPM)
 			}
 			if rl.TPM != nil {
-				e.tpm = *rl.TPM
+				e.tpm = tighter(e.tpm, *rl.TPM)
+			}
+			if rl.MaxParallel != nil {
+				e.parallel = tighter(e.parallel, *rl.MaxParallel)
+				e.anyParallel = e.anyParallel || *rl.MaxParallel == 0
 			}
 		}
-		if sb.Body.BudgetEnforcement != "" {
-			e.enforcement = Enforcement(sb.Body.BudgetEnforcement)
+		if m := Enforcement(sb.Body.BudgetEnforcement); m != "" && e.enforcement != EnforceStrict {
+			e.enforcement = m
 		}
 		if sb.Body.DefaultOutputReservation != nil {
-			e.reservation = *sb.Body.DefaultOutputReservation
+			e.reservation = max(e.reservation, *sb.Body.DefaultOutputReservation)
 		}
 		if sb.Body.Tracing != nil {
 			e.tracing = *sb.Body.Tracing
@@ -76,12 +87,23 @@ func Merge(bodies ...ScopedBody) *Effective {
 		if sb.Body.ZeroRetention != nil && *sb.Body.ZeroRetention {
 			e.zeroRetention = true
 		}
+		if sb.Scope == store.ScopeKey {
+			e.extraFields = append(e.extraFields, sb.Body.ExtraFields...)
+		}
 		e.deny = append(e.deny, sb.Body.Deny...)
 		e.required = append(e.required, sb.Body.RequiredMetadata...)
 	}
 	e.deny = sortedUnique(e.deny)
 	e.required = sortedUnique(e.required)
 	return e
+}
+
+// tighter returns the stricter of two rate limits, where 0 is no limit.
+func tighter(a, b int64) int64 {
+	if a == 0 || b == 0 {
+		return max(a, b)
+	}
+	return min(a, b)
 }
 
 func sortedUnique(s []string) []string {
@@ -94,25 +116,16 @@ func sortedUnique(s []string) []string {
 }
 
 // Restricted reports whether some scope set an allow list.
-func (e *Effective) Restricted() bool { return e.restricted }
+func (e *Effective) Restricted() bool { return len(e.allows) > 0 }
 
-// AllowSource reports the scope whose allow list won; ok is false when the
-// policy is unrestricted.
-func (e *Effective) AllowSource() (scope store.ScopeType, ok bool) {
-	return e.allowFrom, e.restricted
-}
+// AllowLists returns the allow list of every scope that set one, least
+// specific first; nil when unrestricted.
+func (e *Effective) AllowLists() []AllowList { return e.allows }
 
-// Allow returns the winning allow list, or nil when unrestricted. A restricted
-// policy with an empty list returns a non-nil empty slice.
-func (e *Effective) Allow() []string {
-	if !e.restricted {
-		return nil
-	}
-	if e.allow == nil {
-		return []string{}
-	}
-	return e.allow
-}
+// Complete reports whether the key states every limit: a key policy with
+// allow, rate_limits.rpm and rate_limits.tpm, plus either a key budget or
+// unlimited_budget. Only Engine sets it; the data plane refuses a key without.
+func (e *Effective) Complete() bool { return e.complete }
 
 // Deny returns the de-duplicated, sorted union of every scope's deny list.
 func (e *Effective) Deny() []string { return e.deny }
@@ -127,6 +140,27 @@ func (e *Effective) RPM() int64 { return e.rpm }
 // TPM is the per-key tokens-per-minute limit; 0 means unlimited.
 func (e *Effective) TPM() int64 { return e.tpm }
 
+// DefaultMaxParallel is the per-key cap on requests in flight when no scope
+// sets one.
+const DefaultMaxParallel = 100
+
+// MaxParallel is the per-key limit on requests in flight; 0 means unlimited.
+func (e *Effective) MaxParallel() int64 {
+	switch {
+	case e.parallel > 0:
+		return e.parallel
+	case e.anyParallel:
+		return 0
+	}
+	return DefaultMaxParallel
+}
+
+// AllowsField reports whether the key permits forwarding the named request
+// field although the gateway does not know it.
+func (e *Effective) AllowsField(name string) bool {
+	return slices.Contains(e.extraFields, "*") || slices.Contains(e.extraFields, name)
+}
+
 // Enforcement is the budget enforcement mode; soft unless a scope says strict.
 func (e *Effective) Enforcement() Enforcement {
 	if e.enforcement == "" {
@@ -136,7 +170,7 @@ func (e *Effective) Enforcement() Enforcement {
 }
 
 // DefaultOutputReservation is the output tokens reserved when the request sets
-// no limit (D3); 4096 unless a scope says otherwise.
+// no limit (D3): the largest value any scope set, else 4096.
 func (e *Effective) DefaultOutputReservation() int {
 	if e.reservation <= 0 {
 		return DefaultOutputReservation

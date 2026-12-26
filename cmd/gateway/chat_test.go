@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -88,7 +89,19 @@ func seedGatewayStore(t *testing.T, upstream string) (*sqlite.Store, secrets.Gen
 	if err != nil {
 		t.Fatal(err)
 	}
+	allowUnlimited(t, st, vk.ID)
 	return st, gk, vk.ID
+}
+
+// unlimitedKey is a key policy stating every limit as unlimited. A key without
+// stated limits is refused.
+const unlimitedKey = `{"allow":["*"],"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":true}`
+
+func allowUnlimited(t *testing.T, st store.Store, keyID string) {
+	t.Helper()
+	if _, err := st.UpsertPolicy(t.Context(), store.ScopeKey, keyID, json.RawMessage(unlimitedKey)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // TestGatewayServesChat runs the real data-plane handler behind newGateway

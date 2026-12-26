@@ -26,7 +26,7 @@ func TestParseConfig(t *testing.T) {
 	}{
 		{
 			name: "defaults",
-			want: config{DataAddr: ":8080", AdminAddr: ":8081", LogLevel: slog.LevelInfo, LogFormat: "json", ShutdownTimeout: 30 * time.Second, DBPath: "data/zapway.db"},
+			want: config{DataAddr: ":8080", AdminAddr: "127.0.0.1:8081", LogLevel: slog.LevelInfo, LogFormat: "json", ShutdownTimeout: 30 * time.Second, DBPath: "data/zapway.db"},
 		},
 		{
 			name: "flags override defaults",
@@ -45,23 +45,23 @@ func TestParseConfig(t *testing.T) {
 			name: "flag beats env",
 			args: []string{"-data-addr", ":9000", "-log-level", "error", "-shutdown-timeout", "1s"},
 			env:  map[string]string{"GW_DATA_ADDR": ":7000", "GW_LOG_LEVEL": "debug", "GW_SHUTDOWN_TIMEOUT": "1m"},
-			want: config{DataAddr: ":9000", AdminAddr: ":8081", LogLevel: slog.LevelError, LogFormat: "json", ShutdownTimeout: time.Second, DBPath: "data/zapway.db"},
+			want: config{DataAddr: ":9000", AdminAddr: "127.0.0.1:8081", LogLevel: slog.LevelError, LogFormat: "json", ShutdownTimeout: time.Second, DBPath: "data/zapway.db"},
 		},
 		{
 			name: "db-path flag",
 			args: []string{"-db-path", "/tmp/gw.db"},
-			want: config{DataAddr: ":8080", AdminAddr: ":8081", LogLevel: slog.LevelInfo, LogFormat: "json", ShutdownTimeout: 30 * time.Second, DBPath: "/tmp/gw.db"},
+			want: config{DataAddr: ":8080", AdminAddr: "127.0.0.1:8081", LogLevel: slog.LevelInfo, LogFormat: "json", ShutdownTimeout: 30 * time.Second, DBPath: "/tmp/gw.db"},
 		},
 		{
 			name: "db-path from env",
 			env:  map[string]string{"GW_DB_PATH": "/tmp/env.db"},
-			want: config{DataAddr: ":8080", AdminAddr: ":8081", LogLevel: slog.LevelInfo, LogFormat: "json", ShutdownTimeout: 30 * time.Second, DBPath: "/tmp/env.db"},
+			want: config{DataAddr: ":8080", AdminAddr: "127.0.0.1:8081", LogLevel: slog.LevelInfo, LogFormat: "json", ShutdownTimeout: 30 * time.Second, DBPath: "/tmp/env.db"},
 		},
 		{
 			name: "flag beats env for db-path",
 			args: []string{"-db-path", "/tmp/flag.db"},
 			env:  map[string]string{"GW_DB_PATH": "/tmp/env.db"},
-			want: config{DataAddr: ":8080", AdminAddr: ":8081", LogLevel: slog.LevelInfo, LogFormat: "json", ShutdownTimeout: 30 * time.Second, DBPath: "/tmp/flag.db"},
+			want: config{DataAddr: ":8080", AdminAddr: "127.0.0.1:8081", LogLevel: slog.LevelInfo, LogFormat: "json", ShutdownTimeout: 30 * time.Second, DBPath: "/tmp/flag.db"},
 		},
 		{name: "empty db-path rejected", args: []string{"-db-path", ""}, wantErr: "db-path must not be empty"},
 		{name: "blank db-path rejected", args: []string{"-db-path", "  "}, wantErr: "db-path must not be empty"},
@@ -103,6 +103,9 @@ func TestParseConfig(t *testing.T) {
 			// set them expect the defaults.
 			if tt.want.RequestTimeout == 0 {
 				tt.want.RequestTimeout = 30 * time.Second
+			}
+			if tt.want.BodyReadTimeout == 0 {
+				tt.want.BodyReadTimeout = time.Minute
 			}
 			if tt.want.MaxBodyBytes == 0 {
 				tt.want.MaxBodyBytes = 20971520

@@ -9,9 +9,9 @@ import (
 	"strings"
 )
 
-// CurrentKeyVersion is the key version stamped into new ciphertexts.
-// GW_MASTER_KEY is version 1.
-const CurrentKeyVersion = 1
+// LegacyKeyVersion is the version of every value written before master key
+// rotation existed. It does not identify a key.
+const LegacyKeyVersion = 1
 
 const masterKeySize = 32
 

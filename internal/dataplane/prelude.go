@@ -32,8 +32,27 @@ func (c *call) authPolicy() (snap *snapshot.Snapshot, key *snapshot.Key, eff *po
 		c.policyInvalid(key, err)
 		return nil, nil, nil, false
 	}
+	if !eff.Complete() {
+		c.reject(errKeyLimitsMissing)
+		return nil, nil, nil, false
+	}
+	if !c.acquire(key, eff) {
+		return nil, nil, nil, false
+	}
 	c.startCapture(eff)
 	return snap, key, eff, true
+}
+
+// acquire takes a parallel-request slot, held until finish. It writes the 429
+// itself when it returns false.
+func (c *call) acquire(key *snapshot.Key, eff *policy.Effective) bool {
+	release, err := c.h.adm.Acquire(key.ID, eff.MaxParallel())
+	if err != nil {
+		c.reject(quotaError(c.ev.Surface, err))
+		return false
+	}
+	c.release = release
+	return true
 }
 
 // policyInvalid rejects a request whose stored policy cannot be parsed.

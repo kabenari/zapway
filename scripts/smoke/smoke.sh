@@ -29,6 +29,11 @@ GW_URL="${GW_URL:-http://localhost:8080}"
 GW_ADMIN_URL="${GW_ADMIN_URL:-http://localhost:8081}"
 ONLY="${SMOKE_ONLY:-ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,usage}"
 on() { [[ ",$ONLY," == *",$1,"* ]]; }
+# Every key states its limits (WI-41). These say "unlimited" for each.
+ANY_LIMITS='"allow":["*"],"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":true'
+key_body() { # name
+  jq -nc --arg n "$1" '{name:$n, allowed_models:["*"], rate_limits:{rpm:0,tpm:0}, expires_at:null, unlimited_budget:true}'
+}
 split() { tr ',' '\n' <<<"${1:-}" | sed '/^$/d'; }
 AUTH=("authorization: Bearer ${GW_KEY:-}")
 
@@ -91,6 +96,44 @@ admin_wi27() {
   [[ "$HTTP_CODE" == 204 ]] && pass "admin delete viewer" || fail "admin delete viewer" "HTTP $HTTP_CODE"
 }
 
+# WI-43: one Authorization header only, no token in a browser's login body, and
+# a password change that ends the user's other sessions. Uses and removes a
+# throwaway viewer; no password goes on a command line. Reads AH and A from
+# admin_smoke.
+admin_wi43() {
+  local uid="" email="smoke-wi43-$$@example.invalid" pw pw2 t1 t2 code
+  http GET "$A/auth/me" "" "$AH" "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "admin refuses two Authorization headers" || fail "admin refuses two Authorization headers" "HTTP $HTTP_CODE"
+  http GET "$GW_URL/v1/models" "" "authorization: Bearer gw-a" "authorization: Bearer gw-b"
+  [[ "$HTTP_CODE" == 400 ]] && pass "data plane refuses two Authorization headers" || fail "data plane refuses two Authorization headers" "HTTP $HTTP_CODE"
+
+  pw="smoke-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  pw2="smoke-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  uid="$(SMOKE_E="$email" SMOKE_P="$pw" jq -nc '{email: env.SMOKE_E, name: "smoke", role: "viewer", password: env.SMOKE_P}' \
+    | curl -sS --max-time "$SMOKE_TIMEOUT" -H @<(printf '%s\n' "$AH") -H 'content-type: application/json' --data-binary @- "$A/users" 2>/dev/null | jq -r '.id // empty')"
+  if [[ -z "$uid" ]]; then fail "password change user" "no id"; return; fi
+  # smoke_login EMAIL PASSWORD [curl args] prints the login response body.
+  smoke_login() {
+    SMOKE_E="$1" SMOKE_P="$2" jq -nc '{email: env.SMOKE_E, password: env.SMOKE_P}' \
+      | curl -sS --max-time "$SMOKE_TIMEOUT" -H 'content-type: application/json' "${@:3}" --data-binary @- "$A/auth/login" 2>/dev/null
+  }
+  smoke_login "$email" "$pw" -H "origin: $GW_ADMIN_URL" | jq -e '.user.id and (has("token") | not)' >/dev/null 2>&1 \
+    && pass "browser login body has no token" || fail "browser login body has no token"
+  t1="$(smoke_login "$email" "$pw" | jq -r '.token // empty')"
+  t2="$(smoke_login "$email" "$pw" | jq -r '.token // empty')"
+  code="$(SMOKE_C="$pw" SMOKE_N="$pw2" jq -nc '{current_password: env.SMOKE_C, new_password: env.SMOKE_N}' \
+    | curl -sS --max-time "$SMOKE_TIMEOUT" -H @<(printf 'authorization: Bearer %s\n' "$t1") -H 'content-type: application/json' \
+      -o /dev/null -w '%{http_code}' --data-binary @- "$A/auth/password" 2>/dev/null)" || code=000
+  [[ "$code" == 204 ]] && pass "password change" || fail "password change" "HTTP $code"
+  http GET "$A/auth/me" "" "authorization: Bearer $t2"
+  [[ "$HTTP_CODE" == 401 ]] && pass "password change ends other sessions" || fail "password change ends other sessions" "HTTP $HTTP_CODE"
+  http GET "$A/auth/me" "" "authorization: Bearer $t1"
+  [[ "$HTTP_CODE" == 200 ]] && pass "password change keeps the calling session" || fail "password change keeps the calling session" "HTTP $HTTP_CODE"
+  unset -f smoke_login
+  http DELETE "$A/users/$uid" "" "$AH"
+  [[ "$HTTP_CODE" == 204 ]] || fail "password change user removed" "HTTP $HTTP_CODE"
+}
+
 # WI-10: drives the admin API end to end. Everything it creates is deleted at the
 # end. The data plane picks up admin writes after the next snapshot publish, so
 # the data-plane calls retry for up to 5 seconds (20 x 250ms).
@@ -119,7 +162,9 @@ admin_smoke() {
   [[ -n "$id_p" ]] && admin_wi24
   [[ -n "$id_p" ]] && admin_wi25
   [[ -n "$id_p" ]] && admin_wi29
+  [[ -n "$id_p" ]] && admin_wi41
   admin_wi27
+  admin_wi43
 
   # WI-23: group sums must add up to the totals, whatever traffic the gateway has.
   http GET "$A/analytics/usage?group_by=team,model&limit=1000" "" "$AH"
@@ -152,7 +197,7 @@ admin_create_chain() {
   if [[ "$HTTP_CODE" != 201 ]]; then fail "admin create model" "HTTP $HTTP_CODE: $(short_err)"; return 1; fi
   pass "admin create model" "$(jq -r .slug <<<"$HTTP_BODY")"
 
-  http POST "$A/keys" '{"name":"smoke"}' "$AH"
+  http POST "$A/keys" "$(key_body smoke)" "$AH"
   if [[ "$HTTP_CODE" != 201 ]]; then fail "admin create key" "HTTP $HTTP_CODE: $(short_err)"; return 1; fi
   id_k="$(jq -r .id <<<"$HTTP_BODY")"; key="$(jq -r .key <<<"$HTTP_BODY")"
   pass "admin create key" "$(jq -r .prefix <<<"$HTTP_BODY")..."
@@ -174,10 +219,10 @@ admin_wi29() {
     && pass "admin logs list has no bodies" || fail "admin logs list has no bodies"
   jq -e .sink_configured <<<"$HTTP_BODY" >/dev/null || { skip "request logging" "no log database configured"; return; }
 
-  http POST "$A/keys" '{"name":"smoke-trace"}' "$AH"
+  http POST "$A/keys" "$(key_body smoke-trace)" "$AH"
   if [[ "$HTTP_CODE" != 201 ]]; then fail "request logging key" "HTTP $HTTP_CODE"; return; fi
   id3="$(jq -r .id <<<"$HTTP_BODY")"; key3="$(jq -r .key <<<"$HTTP_BODY")"
-  http PUT "$A/keys/$id3/policy" '{"tracing":true}' "$AH"
+  http PUT "$A/keys/$id3/policy" "{$ANY_LIMITS,\"tracing\":true}" "$AH"
   [[ "$HTTP_CODE" == 200 ]] && pass "admin turn tracing on" || fail "admin turn tracing on" "HTTP $HTTP_CODE: $(short_err)"
   sleep 1 # snapshot publish
   http POST "$GW_URL/v1/chat/completions" "$(chat_body "$slug/smoke-model" false)" "authorization: Bearer $key3"
@@ -192,7 +237,7 @@ admin_wi29() {
     pass "traced request is logged with bodies, without the key"
   else fail "traced request is logged with bodies, without the key" "HTTP $HTTP_CODE"; fi
 
-  http PUT "$A/keys/$id3/policy" '{"tracing":true,"zero_retention":true}' "$AH"
+  http PUT "$A/keys/$id3/policy" "{$ANY_LIMITS,\"tracing\":true,\"zero_retention\":true}" "$AH"
   sleep 1
   http POST "$GW_URL/v1/chat/completions" "$(chat_body "$slug/smoke-model" false)" "authorization: Bearer $key3"
   trace="$(header_value x-gw-trace-id)"
@@ -200,6 +245,55 @@ admin_wi29() {
   http GET "$A/logs/$trace" "" "$AH"
   [[ "$HTTP_CODE" == 404 ]] && pass "zero_retention request is not logged" || fail "zero_retention request is not logged" "HTTP $HTTP_CODE"
   http DELETE "$A/keys/$id3" "" "$AH"
+}
+
+# WI-41: a key states every limit, and the gateway holds it to them. Uses the
+# provider and the unpriced model admin_create_chain made; removes its own key.
+admin_wi41() {
+  local id4="" key4="" i b
+  http POST "$A/keys" '{"name":"smoke-nolimits"}' "$AH"
+  if [[ "$HTTP_CODE" == 400 ]]; then pass "key without limits is not created"
+  else
+    fail "key without limits is not created" "HTTP $HTTP_CODE"
+    [[ "$HTTP_CODE" == 201 ]] && http DELETE "$A/keys/$(jq -r .id <<<"$HTTP_BODY")" "" "$AH"
+  fi
+  http POST "$A/keys" "$(key_body smoke-wi41)" "$AH"
+  if [[ "$HTTP_CODE" != 201 ]]; then fail "limits key" "HTTP $HTTP_CODE: $(short_err)"; return; fi
+  id4="$(jq -r .id <<<"$HTTP_BODY")"; key4="$(jq -r .key <<<"$HTTP_BODY")"
+  jq -e '.has_limits == true' <<<"$HTTP_BODY" >/dev/null && pass "new key has_limits" || fail "new key has_limits"
+  http PUT "$A/keys/$id4/policy" '{}' "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "key limits cannot be removed" || fail "key limits cannot be removed" "HTTP $HTTP_CODE"
+  b="$(chat_body "$slug/smoke-model" false)"
+
+  http PUT "$A/keys/$id4/limits" '{"allowed_models":["smoke-none/none"],"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":true}' "$AH"
+  [[ "$HTTP_CODE" == 200 ]] && pass "admin set key limits" || fail "admin set key limits" "HTTP $HTTP_CODE: $(short_err)"
+  for i in $(seq 1 20); do
+    http POST "$GW_URL/v1/chat/completions" "$b" "authorization: Bearer $key4"
+    [[ "$HTTP_CODE" == 403 ]] && break
+    sleep 0.25
+  done
+  [[ "$HTTP_CODE" == 403 ]] && pass "model outside the key's list → 403" || fail "model outside the key's list → 403" "HTTP $HTTP_CODE"
+
+  http PUT "$A/keys/$id4/limits" '{"allowed_models":["*"],"rate_limits":{"rpm":0,"tpm":0},"budgets":[{"period":"monthly","limit_usd":1}]}' "$AH"
+  sleep 1 # snapshot publish
+  http POST "$GW_URL/v1/chat/completions" "$b" "authorization: Bearer $key4"
+  [[ "$HTTP_CODE" == 403 && "$(jq -r '.error.code // empty' <<<"$HTTP_BODY" 2>/dev/null)" == model_unpriced ]] \
+    && pass "unpriced model under a budget → 403 model_unpriced" || fail "unpriced model under a budget → 403" "HTTP $HTTP_CODE: $(short_err)"
+  http DELETE "$A/keys/$id4/budgets/monthly" "" "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "last budget stays" || fail "last budget stays" "HTTP $HTTP_CODE"
+
+  # WI-47: send a field the gateway does not know.
+  http PUT "$A/keys/$id4/limits" '{"allowed_models":["*"],"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":true}' "$AH"
+  sleep 1
+  http POST "$GW_URL/v1/chat/completions" "$(jq -c '. + {x_smoke:1}' <<<"$b")" "authorization: Bearer $key4"
+  [[ "$(header_value x-gw-warning)" == fields_dropped ]] && pass "unknown request field is dropped" \
+    || fail "unknown request field is dropped" "HTTP $HTTP_CODE, x-gw-warning '$(header_value x-gw-warning)'"
+  http PUT "$A/keys/$id4/limits" '{"allowed_models":["*"],"rate_limits":{"rpm":1,"tpm":0},"unlimited_budget":true}' "$AH"
+  sleep 1
+  http POST "$GW_URL/v1/chat/completions" "$b" "authorization: Bearer $key4"
+  http POST "$GW_URL/v1/chat/completions" "$b" "authorization: Bearer $key4"
+  [[ "$HTTP_CODE" == 429 ]] && pass "rpm 1: the second call → 429" || fail "rpm 1: the second call → 429" "HTTP $HTTP_CODE"
+  http DELETE "$A/keys/$id4" "" "$AH"
 }
 
 # chat_with_key retries while the data plane still answers 401 (snapshot not yet
@@ -251,7 +345,7 @@ admin_wi24() {
   if [[ "$HTTP_CODE" == 201 ]]; then id_a="$(jq -r .id <<<"$HTTP_BODY")"; pass "admin create alias" "$alias"
   else fail "admin create alias" "HTTP $HTTP_CODE: $(short_err)"; fi
 
-  http POST "$A/keys" '{"name":"smoke-wi24"}' "$AH"
+  http POST "$A/keys" "$(key_body smoke-wi24)" "$AH"
   id_k2="$(jq -r .id <<<"$HTTP_BODY")"; key2="$(jq -r .key <<<"$HTTP_BODY")"
   # 401 until the snapshot has the key, 404 until it has the alias. Anything else
   # means the alias resolved (200 with a live upstream, 502 without one).
@@ -263,7 +357,7 @@ admin_wi24() {
   [[ "$HTTP_CODE" != 401 && "$HTTP_CODE" != 404 && "$HTTP_CODE" != 000 ]] \
     && pass "alias routes on the data plane" "HTTP $HTTP_CODE" || fail "alias routes on the data plane" "HTTP $HTTP_CODE: $(short_err)"
 
-  http PUT "$A/keys/$id_k2/policy" '{"deny":["'"$alias"'"]}' "$AH"
+  http PUT "$A/keys/$id_k2/policy" "{$ANY_LIMITS,\"deny\":[\"$alias\"]}" "$AH"
   [[ "$HTTP_CODE" == 200 ]] && pass "admin set key policy" || fail "admin set key policy" "HTTP $HTTP_CODE: $(short_err)"
   for i in $(seq 1 20); do
     http POST "$GW_URL/v1/chat/completions" "$(chat_body "$alias" false)" "authorization: Bearer $key2"
@@ -289,7 +383,7 @@ admin_wi25() {
   http GET "$A/playground/info" "" "$AH"
   [[ "$HTTP_CODE" == 200 ]] && jq -e 'has("data_plane_url")' <<<"$HTTP_BODY" >/dev/null \
     && pass "playground info" || fail "playground info" "HTTP $HTTP_CODE"
-  http POST "$A/keys" '{"name":"smoke-wi25"}' "$AH"
+  http POST "$A/keys" "$(key_body smoke-wi25)" "$AH"
   id_k3="$(jq -r .id <<<"$HTTP_BODY")"
   body="$(jq -nc --arg m "$slug/smoke-model" '{request:{model:$m, messages:[{role:"user",content:"Say ok."}], max_tokens:16}}')"
   http POST "$A/playground/run" "$body" "$AH"

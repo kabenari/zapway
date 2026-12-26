@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/url"
 	"os"
@@ -28,7 +29,8 @@ const defaultBusyTimeout = 5 * time.Second
 
 // Options configures Open.
 type Options struct {
-	// Path is the database file. Its parent directory is created (0o750).
+	// Path is the database file. Its parent directory is created (0o750); the
+	// file and its WAL and SHM files are kept at 0o600.
 	Path string
 	// BusyTimeout is how long a connection waits on a lock. Default 5s.
 	BusyTimeout time.Duration
@@ -76,6 +78,10 @@ func Open(ctx context.Context, opts Options) (*Store, error) {
 		return nil, fmt.Errorf("sqlite: open %q: create directory: %w", opts.Path, err)
 	}
 
+	if err := restrictFiles(abs); err != nil {
+		return nil, fmt.Errorf("sqlite: open %q: %w", opts.Path, err)
+	}
+
 	if err := migrate(ctx, abs, opts); err != nil {
 		return nil, fmt.Errorf("sqlite: migrate %q: %w", opts.Path, err)
 	}
@@ -104,6 +110,43 @@ func Open(ctx context.Context, opts Options) (*Store, error) {
 		Store: sqlstore.New(sqlstore.Options{Write: wdb, Read: rdb, Clock: opts.Clock, Dialect: dialect{}}),
 		c:     pools{wdb: wdb, rdb: rdb},
 	}, nil
+}
+
+// fileMode is the permission of the database and its sidecar files: they hold
+// key hashes, encrypted credentials and usage.
+const fileMode = 0o600
+
+// restrictFiles creates a missing database with fileMode, and tightens an
+// existing database, WAL and SHM. SQLite gives new WAL and SHM files the
+// database's mode. An existing file is deliberately not opened here: closing
+// any descriptor of it drops this process's POSIX locks on it.
+func restrictFiles(path string) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode) //nolint:gosec // the operator names the database path
+	switch {
+	case err == nil:
+		if err := f.Close(); err != nil {
+			return fmt.Errorf("create database: %w", err)
+		}
+	case !errors.Is(err, fs.ErrExist):
+		return fmt.Errorf("create database: %w", err)
+	}
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		info, err := os.Stat(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("check permissions: %w", err)
+		}
+		if info.Mode().Perm() == fileMode {
+			continue
+		}
+		// Another process may remove a sidecar between Stat and Chmod.
+		if err := os.Chmod(p, fileMode); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("restrict permissions: %w", err)
+		}
+	}
+	return nil
 }
 
 // dsn builds a file: URI with net/url so paths containing spaces or "?" work.

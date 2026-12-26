@@ -47,8 +47,9 @@ suite, with fixtures written from the vendor's documentation, but has not been
 run against the real service. Please report what breaks.
 
 The built-in price catalogue ([`configs/pricing.yaml`](configs/pricing.yaml)) is
-empty, so costs and money budgets count nothing until you set a price on a model
-(`pricing_override`) or supply an override file.
+empty, so costs are not counted, and a key, team or organisation with a money
+budget is refused (403 `model_unpriced`) until the model has a price: see
+[Pricing a model](#pricing-a-model).
 
 ## Run a release
 
@@ -115,6 +116,50 @@ Stop the gateway, back up the data directory (the `zapway-data` volume, mounted
 at `/data`, or the Postgres database) and `GW_MASTER_KEY`, then start the new version on the same data.
 Database migrations run at startup.
 
+#### Upgrading: every key now needs limits
+
+A virtual key works only when its own limits are all stated: allowed models,
+requests and tokens per minute, and a budget. A limit you do not want is stated
+as such (`["*"]`, `0`, `"unlimited_budget": true`); leaving one out is never read
+as unlimited. There is no automatic migration.
+
+1. After upgrading, keys without complete limits answer 403 `key_limits_missing`.
+   The Keys page marks them "No limits: refused" (API: `"has_limits": false`).
+2. For each, save its limits under Keys, Settings, or call the API. The key
+   string does not change, and existing keys keep their expiry (or none).
+
+   ```bash
+   curl -s -X PUT $A/keys/$KEY_ID/limits -H "$H" -H 'content-type: application/json' \
+     -d '{"allowed_models":["*"],"rate_limits":{"rpm":60,"tpm":100000},"budgets":[{"period":"monthly","limit_usd":10}]}'
+   ```
+
+3. Review organisation and team policies. Limits now combine to the strictest: a
+   model must be allowed at every level that has a list (include any alias
+   clients call by name), the lowest non-zero rpm and tpm apply, and `strict`
+   enforcement at any level wins.
+4. Scripts that create keys must send the limits and `expires_at` (`null` for
+   never). See [First admin and the admin API](#first-admin-and-the-admin-api).
+5. Price your models before keeping a budget (below).
+
+Also new: `n` is at most 128 and the output token limit at most 1,000,000, and a
+failed call that reached the provider still counts against the rate limits.
+
+#### Pricing a model
+
+The shipped price list is empty, so a finite budget refuses every model that has
+no price. Set one on the model when you add it, in USD per 1 million tokens,
+copied from the vendor's price page. A price of `0`, set on purpose, counts as
+priced.
+
+```bash
+curl -s $A/models -H "$H" -H 'content-type: application/json' \
+  -d "{\"provider_id\":\"$PID\",\"name\":\"llama3.2\",\"pricing_override\":{\"input_per_mtok\":0,\"output_per_mtok\":0}}"
+```
+
+For a model that already exists, send the same `pricing_override` with
+`PATCH $A/models/{id}`. To price many at once, use the
+[override file](configs/README.md#the-override-file).
+
 ## Quickstart
 
 Compose with Ollama, built from source. This stack has not yet been run end to
@@ -146,7 +191,9 @@ Notes:
   proxy sits in front of the admin port (see Admin UI below).
 - Ollama is not published: it has no auth, and the gateway reaches it at
   `http://ollama:11434/v1` on the compose network. If you run the gateway on the
-  host instead, register the provider with `BOOTSTRAP_BASE_URL=http://localhost:11434/v1`.
+  host instead, register the provider with `BOOTSTRAP_BASE_URL=http://localhost:11434/v1`
+  and start the gateway with `GW_ALLOWED_PRIVATE_HOSTS=localhost` (see
+  [Provider addresses](#provider-addresses)).
 - `deploy/.env` holds `GW_MASTER_KEY`. Back it up: without it, stored provider
   credentials are unreadable and the gateway refuses to start.
 - Data lives in the `gateway-data` volume (SQLite, WAL), which must be a local
@@ -158,7 +205,7 @@ Notes:
 
 ### Build and run
 
-Requires Go 1.25+ and [golangci-lint](https://golangci-lint.run) v2 for `make lint`.
+Requires Go 1.26.12+ and [golangci-lint](https://golangci-lint.run) v2 for `make lint`.
 
 ```bash
 make build   # bin/gateway
@@ -170,12 +217,51 @@ Flags (each also reads a `GW_*` environment variable; a flag beats the environme
 `-data-addr` (`GW_DATA_ADDR`), `-admin-addr` (`GW_ADMIN_ADDR`), `-log-level`
 (`GW_LOG_LEVEL`), `-log-format` (`GW_LOG_FORMAT`), `-shutdown-timeout`
 (`GW_SHUTDOWN_TIMEOUT`), `-db-path` (`GW_DB_PATH`, default `data/zapway.db`; the
-SQLite file is created and migrated at startup), `-version`.
+SQLite file is created and migrated at startup), `-body-read-timeout`
+(`GW_BODY_READ_TIMEOUT`, default `60s`: how long a request body may take to
+arrive), `-version`.
+
+Request hardening, set in a key's policy (`PUT /api/v1/keys/{id}/policy`):
+
+- Request fields the gateway does not know are not forwarded to the provider,
+  and the response carries `x-gw-warning: fields_dropped`. This includes paid
+  options such as `service_tier`, `web_search_options` and audio output. List
+  names in `extra_fields` (`["*"]` for any) to forward them.
+- A key may have 100 requests in flight; more get a 429. Set
+  `rate_limits.max_parallel` to change it (0 means no limit).
+
+The admin listener defaults to `127.0.0.1:8081`, so only this machine can reach
+it (the data plane defaults to `:8080`, all interfaces). To reach the admin UI,
+API or `/metrics` from another host, set `-admin-addr :8081`, and protect the
+port. The Docker image already sets `GW_ADMIN_ADDR=:8081`; publish it on the
+host's loopback as shown above. The SQLite database and its `-wal` and `-shm`
+files are kept readable by their owner only (0600).
 
 `GW_MASTER_KEY` (environment only, no flag) encrypts provider credentials at
 rest. It must be standard base64 of 32 random bytes; generate one with
 `openssl rand -base64 32`. It is optional until credentials are stored; a set
 but malformed value stops startup.
+
+#### Rotating the master key
+
+1. Generate the new key: `openssl rand -base64 32`.
+2. Set `GW_MASTER_KEY` to the new key and `GW_MASTER_KEY_PREVIOUS` to the old
+   one, and restart **every** replica. Credentials written under either key work.
+3. With the same environment (and `-db-path`, if you set one), run the command
+   below. It re-encrypts every credential in one transaction: all or nothing.
+
+   ```bash
+   gateway -reencrypt-credentials
+   # Docker Compose:
+   docker compose -f deploy/docker-compose.yml run --rm gateway -reencrypt-credentials
+   ```
+
+4. Remove `GW_MASTER_KEY_PREVIOUS` and restart. The old key is no longer needed
+   for the live database.
+
+Keep the old key with any backup taken before step 3, which still needs it. If
+the old key leaked, rotate the provider API keys too: re-encrypting does not
+protect copies of the old database.
 
 ### Postgres
 
@@ -264,7 +350,61 @@ existing admin, so you can remove them from the environment afterwards. Without
 them the gateway still starts, but warns and the admin API cannot be used.
 Sessions are kept in memory, so a restart logs everyone out.
 
-Quickstart (needs `GW_MASTER_KEY` set, to store the provider credential):
+Logging in:
+
+- After 30 failed logins in 15 minutes an address gets 429 (10 for one email).
+  Behind a reverse proxy all users share the proxy's address.
+- An email with more than 10 failures is answered slowly (up to 5 seconds) but
+  never locked.
+- The session cookie is marked `Secure` when `GW_PUBLIC_URL` is `https://` (or
+  the gateway serves TLS itself). `X-Forwarded-Proto` is not read, so set it
+  when a TLS proxy is in front.
+- A browser gets the session only as a cookie. Other clients also get `token`
+  in the login body.
+- Change your own password under "Change password" in the UI, or with
+  `POST /api/v1/auth/password`. It signs out your other sessions.
+- A request with more than one `Authorization` header gets a 400 on both ports.
+
+### Provider addresses
+
+The gateway refuses to connect to cloud metadata, link-local, `0.0.0.0` and
+other reserved addresses. Private, loopback and carrier-grade NAT (`100.64/10`)
+addresses are refused too, unless you allow the host. The check is on the
+resolved IP of every new connection, so a DNS name cannot get around it.
+
+`GW_ALLOWED_PRIVATE_HOSTS` (flag `-allowed-private-hosts`) is a comma separated
+list of host names as written in the base URL, IP addresses or CIDR ranges,
+without ports or wildcards:
+
+```bash
+GW_ALLOWED_PRIVATE_HOSTS=localhost make run                      # Ollama on this machine
+GW_ALLOWED_PRIVATE_HOSTS=ollama.lan,10.2.0.0/16 make run         # a LAN server and a subnet
+```
+
+Compose sets it to `ollama`. A private endpoint (Azure Private Link, a VPC
+endpoint) needs its host listed. Metadata and link-local addresses cannot be
+allowed. With `HTTP_PROXY` set, the gateway also resolves each target itself
+before handing it to the proxy.
+
+Upgrading: a provider already saved with a private or loopback address stops
+connecting until its host is listed.
+
+Managed identity (Azure), Application Default Credentials and impersonation
+(Vertex), and IAM role and assume role (Bedrock) send the gateway's own cloud
+identity, so there is no secret to enter again. In these modes the base URL must
+be the vendor's HTTPS domain: `*.openai.azure.com`,
+`*.cognitiveservices.azure.com`, `*.services.ai.azure.com` (and their `.us` and
+`.cn` forms), `*.googleapis.com`, or `bedrock-runtime` and its VPC endpoints.
+Any other host, such as an API Management or proxy address, must be listed by the
+operator in `GW_ALLOWED_IDENTITY_HOSTS` (flag `-allowed-identity-hosts`, exact
+host names, comma separated). It cannot be set through the admin API. A provider
+already saved with another host stops serving until it is listed.
+
+Changing a provider's host, auth mode, region or cloud requires entering all its
+stored credentials again.
+
+Quickstart (needs `GW_MASTER_KEY` set, to store the provider credential, and
+`GW_ALLOWED_PRIVATE_HOSTS=localhost` for a local Ollama):
 
 ```bash
 A=http://localhost:8081/api/v1
@@ -275,7 +415,9 @@ PID=$(curl -s $A/providers -H "$H" -H 'content-type: application/json' \
   -d '{"slug":"ollama","type":"openai-compatible","base_url":"http://localhost:11434/v1","settings":{"auth_mode":"none"}}' | jq -r .id)
 curl -s $A/models -H "$H" -H 'content-type: application/json' \
   -d "{\"provider_id\":\"$PID\",\"name\":\"llama3.2\"}"
-curl -s $A/keys -H "$H" -H 'content-type: application/json' -d '{"name":"dev"}'   # prints the gw-... key once
+# Every limit is required. Prints the gw-... key once.
+curl -s $A/keys -H "$H" -H 'content-type: application/json' -d '{"name":"dev","allowed_models":["*"],
+  "rate_limits":{"rpm":0,"tpm":0},"expires_at":null,"unlimited_budget":true}'
 ```
 
 A new key reaches the data plane after the next config snapshot publish
@@ -287,10 +429,11 @@ A new key reaches the data plane after the next config snapshot publish
 ## Admin UI
 
 The admin listener (`:8081`) serves a React app that is embedded in the binary.
-Open `http://<host>:8081/` and log in with the local admin you bootstrapped with
+Open <http://localhost:8081/> (from another host, see `-admin-addr` above) and log in with the local admin you bootstrapped with
 `GW_ADMIN_EMAIL` and `GW_ADMIN_PASSWORD`. From there you can add providers,
-credentials and models, and create, disable and delete virtual keys. A new key is
-shown once, in a dialog.
+credentials and models, and create, disable and delete virtual keys. Creating a
+key asks for its models, rate limits, budget and expiry, each with a value or a
+ticked "No limit". A new key is shown once, in a dialog.
 
 The UI is built with Node but needs no Node to run:
 

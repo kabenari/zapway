@@ -148,7 +148,9 @@ if [[ -n "$existing_key" && "$new_key" != 1 ]]; then
   exit 0
 fi
 [[ "$new_key" == 1 && -n "$existing_key" ]] && key_name="quickstart-$(date +%s)"
-http POST "$A/keys" "$(jq -nc --arg n "$key_name" '{name:$n}')" "$AH"
+# Every limit is required. This is a local key, so each one is stated as unlimited.
+http POST "$A/keys" "$(jq -nc --arg n "$key_name" \
+  '{name:$n, allowed_models:["*"], rate_limits:{rpm:0,tpm:0}, expires_at:null, unlimited_budget:true}')" "$AH"
 [[ "$HTTP_CODE" == 201 ]] || die "create key failed (HTTP $HTTP_CODE): $(short_err)"
 key="$(jq -r .key <<<"$HTTP_BODY")"
 [[ -n "$key" ]] || die "create key returned no plaintext key"

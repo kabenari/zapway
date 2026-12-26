@@ -35,7 +35,7 @@ func (f *fx) as(token, method, path string, body any) resp {
 // a = admin, m = member, v = viewer; "public" needs no session.
 var roleMatrix = map[string]string{
 	"getOpenAPI": "public", "login": "public",
-	"logout": "amv", "getMe": "amv",
+	"logout": "amv", "getMe": "amv", "changePassword": "amv",
 
 	"listUsers": "av", "createUser": "a", "getUser": "av", "updateUser": "a", "deleteUser": "a",
 	"listTeams": "amv", "createTeam": "a", "getTeam": "amv", "updateTeam": "a", "deleteTeam": "a",
@@ -49,7 +49,7 @@ var roleMatrix = map[string]string{
 	"listModels": "amv", "createModel": "a", "getModel": "amv", "updateModel": "a", "deleteModel": "a",
 
 	"listKeys": "amv", "createKey": "a", "getKey": "amv", "updateKey": "a", "deleteKey": "a",
-	"getKeyPolicy": "amv", "putKeyPolicy": "a",
+	"getKeyPolicy": "amv", "putKeyPolicy": "a", "putKeyLimits": "a",
 	"listKeyBudgets": "amv", "putKeyBudget": "a", "deleteKeyBudget": "a",
 
 	"listConfigs": "av", "createConfig": "a", "getConfig": "av", "updateConfig": "a", "deleteConfig": "a",
@@ -173,7 +173,7 @@ func TestForgedIdentityHeadersIgnored(t *testing.T) {
 // who the caller is. Authorization carries the session token, which the server
 // checks. A new header read has to be added here on purpose.
 func TestAdminReadsNoIdentityHeader(t *testing.T) {
-	allowed := []string{"Authorization", "Content-Type", "Origin", "X-Forwarded-Proto"}
+	allowed := []string{"Authorization", "Content-Type", "Origin", "Sec-Fetch-Mode"}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -260,8 +260,7 @@ func TestMemberSeesOnlyOwnKeysAndTeams(t *testing.T) {
 		f.must(f.do("POST", apiBase+"/teams/"+team+"/members", map[string]any{"user_id": user}), 201)
 	}
 	key := func(body map[string]any) string {
-		body["name"] = "k"
-		return f.must(f.do("POST", apiBase+"/keys", body), 201)
+		return f.must(f.do("POST", apiBase+"/keys", keyBody("k", body)), 201)
 	}
 	own := key(map[string]any{"user_id": alice})
 	ownInOtherTeam := key(map[string]any{"user_id": alice, "team_id": other})
@@ -314,7 +313,7 @@ func TestPlaygroundByRole(t *testing.T) {
 	p := newPgFx(t, pgOK)
 	alice, aliceTok := p.addUser("alice@example.com", "member")
 	_, viewerTok := p.addUser("viewer@example.com", "viewer")
-	own := p.must(p.do("POST", apiBase+"/keys", map[string]any{"name": "own", "user_id": alice}), 201)
+	own := p.must(p.do("POST", apiBase+"/keys", keyBody("own", map[string]any{"user_id": alice})), 201)
 	p.publish()
 
 	run := func(tok, keyID, cfgID string) resp {

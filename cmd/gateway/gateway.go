@@ -38,6 +38,12 @@ func newGateway(cfg config, log *slog.Logger, deps dataplane.Deps, adm admin.Dep
 		deps.Logger = log
 	}
 	adm.Ready = ready
+	if deps.Options.Guard == nil {
+		deps.Options.Guard = cfg.Guard
+	}
+	if adm.Guard == nil {
+		adm.Guard = cfg.Guard
+	}
 	if adm.Logger == nil {
 		adm.Logger = log
 	}

@@ -160,8 +160,8 @@ func TestNoPlaintextInStoreFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCredential: %v", err)
 	}
-	if got.KeyVersion != secrets.CurrentKeyVersion {
-		t.Errorf("KeyVersion = %d, want %d", got.KeyVersion, secrets.CurrentKeyVersion)
+	if got.KeyVersion != c.KeyVersion() {
+		t.Errorf("KeyVersion = %d, want %d", got.KeyVersion, c.KeyVersion())
 	}
 	pt, err := c.Decrypt(got.Ciphertext, secrets.CredentialAAD(got.ID))
 	if err != nil {

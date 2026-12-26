@@ -78,10 +78,6 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 	if err != nil {
 		return nil, err
 	}
-	creds, err := list(ctx, "credentials", r.ListAllCredentials)
-	if err != nil {
-		return nil, err
-	}
 	models, err := list(ctx, "models", r.ListAllModels)
 	if err != nil {
 		return nil, err
@@ -123,6 +119,13 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 		teams = append(teams, ts...)
 	}
 
+	// Credentials are read after providers. A provider's destination and its
+	// secrets are changed in one transaction, and in this order a change landing
+	// mid-build can never pair a new address with an old secret.
+	creds, err := list(ctx, "credentials", r.ListAllCredentials)
+	if err != nil {
+		return nil, err
+	}
 	s := &Snapshot{
 		version:   version,
 		builtAt:   now,

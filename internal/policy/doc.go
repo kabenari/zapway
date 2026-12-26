@@ -28,16 +28,24 @@
 //
 // Policies attach to an org, a team and a key and merge least specific first:
 //
-//   - allow: the most specific scope that sets the field wins outright. An
-//     absent or null field says nothing; an empty list allows nothing.
+//   - allow: every scope that sets the field must match. An absent or null
+//     field says nothing; an empty list allows nothing.
 //   - deny: the union of every scope. A key can never lift an org's deny.
 //   - required_metadata: the union of every scope.
-//   - rate_limits: most specific wins, per field. rpm and tpm resolve
-//     independently. An absent field inherits; 0 means unlimited and lifts an
-//     inherited limit. The limits apply per key: an org-level rpm is the
-//     default for each key, not an org-wide cap.
-//   - budget_enforcement ("soft" or "strict", default soft) and
-//     default_output_reservation (tokens, default 4096): most specific wins.
+//   - rate_limits: the smallest non-zero value, per field. 0 means no limit at
+//     that level and lifts nothing. The limits apply per key: an org-level rpm
+//     caps each key, it is not an org-wide total.
+//   - budget_enforcement ("soft" or "strict", default soft): strict if any
+//     scope says strict.
+//   - default_output_reservation (tokens, default 4096): the largest set value.
+//   - tracing: the most specific scope that says wins. zero_retention: any
+//     scope that says true wins.
+//
+// # Completeness
+//
+// A key is usable only when its own policy states allow, rate_limits.rpm and
+// rate_limits.tpm, and it has a key budget or "unlimited_budget": true
+// (Effective.Complete). The data plane refuses any other key.
 //
 // Budgets are not in the body. They live in the budgets table and every
 // budget in scope (key, team, org) applies at once.
@@ -50,7 +58,10 @@
 // target) against every budget in scope, and Ticket.Settle charges the actual
 // cost when the response or stream ends. A client disconnect settles with the
 // tokens counted so far. Ticket.Release returns everything when a request ends
-// with no usage. The output reservation is the request's max_tokens, else
+// with no usage and no provider was contacted; after a provider was contacted
+// Ticket.Abandon returns only the money and keeps the RPM and TPM charge. A
+// budget never admits a target without a price (ErrUnpriced), and n and the
+// output limit are capped (MaxChoices, MaxOutputTokens). The output reservation is the request's max_tokens, else
 // min(default_output_reservation, the model's maximum output).
 //
 //   - soft (default) admits while every budget's balance, counting other

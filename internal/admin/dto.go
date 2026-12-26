@@ -89,12 +89,14 @@ type keyDTO struct {
 	ExpiresAt *time.Time      `json:"expires_at"`
 	CreatedAt time.Time       `json:"created_at"`
 	UpdatedAt time.Time       `json:"updated_at"`
+	// HasLimits is false for a key the data plane refuses until limits are set.
+	HasLimits bool `json:"has_limits"`
 }
 
-func toKeyDTO(k store.VirtualKey) keyDTO {
+func toKeyDTO(k store.VirtualKey, hasLimits bool) keyDTO {
 	d := keyDTO{ID: k.ID, Name: k.Name, Prefix: k.KeyPrefix, UserID: k.UserID, TeamID: k.TeamID,
 		ConfigID: k.ConfigID, Metadata: orRaw(k.Metadata, "{}"), Disabled: k.Disabled,
-		CreatedAt: k.CreatedAt.UTC(), UpdatedAt: k.UpdatedAt.UTC()}
+		CreatedAt: k.CreatedAt.UTC(), UpdatedAt: k.UpdatedAt.UTC(), HasLimits: hasLimits}
 	if !k.ExpiresAt.IsZero() {
 		t := k.ExpiresAt.UTC()
 		d.ExpiresAt = &t

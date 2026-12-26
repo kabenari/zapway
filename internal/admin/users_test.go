@@ -67,7 +67,7 @@ func TestUsersLifecycle(t *testing.T) {
 	}
 
 	// A user who owns a key cannot be deleted.
-	key := f.must(f.do("POST", apiBase+"/keys", map[string]any{"name": "k", "user_id": id}), 201)
+	key := f.must(f.do("POST", apiBase+"/keys", keyBody("k", map[string]any{"user_id": id})), 201)
 	f.must(f.do("DELETE", apiBase+"/users/"+id, nil), 409)
 	f.must(f.do("DELETE", apiBase+"/keys/"+key, nil), 204)
 	tok = f.newSession(id)
@@ -131,7 +131,7 @@ func TestTeamsLifecycleAndOrgIsolation(t *testing.T) {
 	f.must(f.do("DELETE", apiBase+"/users/"+theirUser.ID, nil), 404)
 	f.must(f.do("POST", apiBase+"/teams/"+team+"/members", map[string]any{"user_id": theirUser.ID}), 400)
 
-	key := f.must(f.do("POST", apiBase+"/keys", map[string]any{"name": "k", "team_id": team}), 201)
+	key := f.must(f.do("POST", apiBase+"/keys", keyBody("k", map[string]any{"team_id": team})), 201)
 	f.must(f.do("DELETE", apiBase+"/teams/"+team, nil), 409)
 	f.must(f.do("DELETE", apiBase+"/keys/"+key, nil), 204)
 	f.must(f.do("DELETE", apiBase+"/teams/"+team, nil), 204)

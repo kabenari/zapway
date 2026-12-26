@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/zapway/zapway/internal/canonical"
+	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/pkg/gwerr"
@@ -73,7 +74,7 @@ func (a *api) liveProvider(ctx context.Context, row store.Provider) (provider.Pr
 	if !ok {
 		return nil, apiError{Status: http.StatusBadRequest, Code: codeUnknownProviderType, Message: "unknown provider type"}
 	}
-	cfg := provider.Config{ProviderID: row.ID, Slug: row.Slug, BaseURL: row.BaseURL, Logger: a.log}
+	cfg := provider.Config{ProviderID: row.ID, Slug: row.Slug, BaseURL: row.BaseURL, Logger: a.log, HTTPClient: a.upstream}
 	var kv map[string]json.RawMessage
 	if len(row.Settings) > 0 {
 		if err := json.Unmarshal(row.Settings, &kv); err != nil {
@@ -97,6 +98,9 @@ func (a *api) liveProvider(ctx context.Context, row store.Provider) (provider.Pr
 		if cfg.Settings, err = json.Marshal(kv); err != nil {
 			return nil, apiError{Status: http.StatusInternalServerError, Code: codeInternal, Message: "internal error", Err: err}
 		}
+	}
+	if err := a.checkIdentity(row); err != nil {
+		return nil, err
 	}
 	p, err := a.reg.New(row.Type)
 	if err != nil {
@@ -200,6 +204,9 @@ func probeMessage(err error) string {
 		return "The test failed."
 	}
 	msg := "The provider returned an error."
+	if errors.Is(err, netguard.ErrBlocked) {
+		return "The provider's address is blocked. Private hosts must be listed in " + netguard.EnvAllowedHosts + "."
+	}
 	switch ge.Kind {
 	case gwerr.KindAuth:
 		msg = "The provider rejected the credentials, or none are usable."

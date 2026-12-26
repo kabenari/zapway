@@ -420,7 +420,7 @@ func TestChatStreamDisconnectSettlesPartial(t *testing.T) {
 	}
 }
 
-func TestChatUpstreamErrorReleasesReservation(t *testing.T) {
+func TestChatUpstreamErrorKeepsRateCharge(t *testing.T) {
 	var mu sync.Mutex
 	calls := 0
 	e, _ := pricedAdmissionEnv(t, func(w http.ResponseWriter, r *http.Request) {
@@ -446,14 +446,14 @@ func TestChatUpstreamErrorReleasesReservation(t *testing.T) {
 	if got := e.budget(store.ScopeKey, e.keyID, store.PeriodMonthly); got.Reserved != 0 || got.Spent != 0 {
 		t.Fatalf("budget = %+v after an upstream error", got)
 	}
-	// RPM 1 and nearly all of TPM 1000 are needed again: both were refunded.
+	// The provider was contacted, so the rate charge stays.
 	resp = e.do(srv, chatBody("mock/gpt-test", `"max_tokens":900`))
-	if body := readAll(t, resp.Body); resp.StatusCode != 200 {
-		t.Fatalf("second request: %d %s; the failed one kept its rate tokens", resp.StatusCode, body)
+	if body := readAll(t, resp.Body); resp.StatusCode != 429 {
+		t.Fatalf("second request: %d %s; the failed one got its rate tokens back", resp.StatusCode, body)
 	}
 }
 
-func TestChatNonStreamClientDisconnectReleases(t *testing.T) {
+func TestChatNonStreamClientDisconnectKeepsRateCharge(t *testing.T) {
 	var mu sync.Mutex
 	calls := 0
 	arrived := make(chan struct{}, 1)
@@ -490,11 +490,11 @@ func TestChatNonStreamClientDisconnectReleases(t *testing.T) {
 		t.Fatalf("outcome = %s", ev.Outcome)
 	}
 	if got := e.budget(store.ScopeKey, e.keyID, store.PeriodMonthly); got.Reserved != 0 || got.Spent != 0 {
-		t.Errorf("budget = %+v, want everything released", got)
+		t.Errorf("budget = %+v, want the money released", got)
 	}
 	resp := e.do(srv, chatBody("mock/gpt-test", ""))
-	if body := readAll(t, resp.Body); resp.StatusCode != 200 {
-		t.Errorf("after the disconnect: %d %s; the RPM token was not refunded", resp.StatusCode, body)
+	if body := readAll(t, resp.Body); resp.StatusCode != 429 {
+		t.Errorf("after the disconnect: %d %s; the RPM token was refunded", resp.StatusCode, body)
 	}
 }
 
@@ -551,7 +551,7 @@ func TestChatBudgetChangeAppliesAfterRebuild(t *testing.T) {
 	}
 }
 
-func TestChatNoLimitsNoBudgetsIsOpen(t *testing.T) {
+func TestChatExplicitUnlimitedIsOpen(t *testing.T) {
 	e, _ := newChatEnv(t, okChat, envOpts{})
 	srv := e.server()
 	for range 20 {

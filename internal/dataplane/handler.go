@@ -10,6 +10,7 @@ import (
 
 	"github.com/zapway/zapway/internal/credpool"
 	"github.com/zapway/zapway/internal/health"
+	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/policy"
 	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/router"
@@ -28,11 +29,19 @@ type Options struct {
 	ConnectTimeout      time.Duration // default 10s: dial and TLS handshake
 	MaxBodyBytes        int64         // default 20 MiB
 	MaxIdleConnsPerHost int           // default 32
+	BodyReadTimeout     time.Duration // default 60s: receiving the whole request body
 	// CredentialPool tunes the per-provider credential pools. Zero means the
 	// credpool defaults; Now defaults to Deps.Now. Provider and Logger are set
 	// per target and any value here is overwritten.
 	CredentialPool credpool.Options
+	// Guard decides which upstream addresses may be dialled. Nil means one
+	// that allows no private or loopback host.
+	Guard *netguard.Guard
 }
+
+// defaultGuard is used when Options.Guard is nil. Tests replace it so they can
+// reach loopback fakes.
+var defaultGuard = &netguard.Guard{}
 
 // Defaults applied to zero Options fields.
 const (
@@ -40,9 +49,13 @@ const (
 	defaultConnectTimeout      = 10 * time.Second
 	defaultMaxBodyBytes        = 20 << 20
 	defaultMaxIdleConnsPerHost = 32
+	defaultBodyReadTimeout     = 60 * time.Second
 )
 
 func (o Options) withDefaults() Options {
+	if o.Guard == nil {
+		o.Guard = defaultGuard
+	}
 	if o.RequestTimeout <= 0 {
 		o.RequestTimeout = defaultRequestTimeout
 	}
@@ -54,6 +67,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.MaxIdleConnsPerHost <= 0 {
 		o.MaxIdleConnsPerHost = defaultMaxIdleConnsPerHost
+	}
+	if o.BodyReadTimeout <= 0 {
+		o.BodyReadTimeout = defaultBodyReadTimeout
 	}
 	return o
 }
@@ -158,6 +174,6 @@ func New(d Deps) *Gateway {
 
 	mux := http.NewServeMux()
 	health.Register(mux, d.Ready) // outside the chain: probes are not request-logged
-	mux.Handle("/v1/", chain(v1, d.Logger, d.Now, opts.MaxBodyBytes))
+	mux.Handle("/v1/", chain(singleAuthorization(v1), d.Logger, d.Now, opts.MaxBodyBytes, opts.BodyReadTimeout))
 	return &Gateway{chat: chat, handler: mux}
 }

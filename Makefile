@@ -9,8 +9,10 @@ LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT)
 SQLC_VERSION := 1.31.1
 SQLC ?= go run github.com/sqlc-dev/sqlc/cmd/sqlc@v$(SQLC_VERSION)
 
+GOVULNCHECK_VERSION := 1.11.0
+
 .DEFAULT_GOAL := help
-.PHONY: help build vet test test-pg lint fmt sqlc sqlc-check migrate-check conformance live-ollama live-anthropic live-gemini live-azure-openai live-azure-foundry live-bedrock live-vertex check run smoke smoke-providers agent-status agent-plan agent-run \
+.PHONY: help build vet test test-pg lint fmt sqlc sqlc-check vulncheck ui-vulncheck migrate-check conformance live-ollama live-anthropic live-gemini live-azure-openai live-azure-foundry live-bedrock live-vertex check run smoke smoke-providers agent-status agent-plan agent-run \
 	ui-deps ui ui-api ui-api-check ui-test ui-check ui-dev build-ui \
 	docker-build compose-check compose-up compose-down compose-verify \
 	notices notices-check release-snapshot
@@ -38,6 +40,13 @@ sqlc: ## Regenerate internal/store/sqlstore/sqlcgen from migrations and queries
 
 sqlc-check: ## Fail if the committed sqlc output is stale
 	$(SQLC) diff
+
+# Neither vulnerability check is part of `check`: both need the network.
+vulncheck: ## Fail on a known vulnerability reachable from the Go code
+	go run golang.org/x/vuln/cmd/govulncheck@v$(GOVULNCHECK_VERSION) ./...
+
+ui-vulncheck: ## Fail on a known vulnerability in the UI's npm packages
+	cd ui && npm audit --audit-level=low
 
 # Without a server of your own this starts a throwaway Postgres in Docker.
 test-pg: ## Run the store and admin tests against Postgres (ZW_TEST_POSTGRES_DSN, or Docker)

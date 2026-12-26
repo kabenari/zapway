@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { LogEntry } from "@/api/logs";
 import { key } from "@/test/fakeApi";
@@ -66,12 +66,13 @@ describe("LogsPage", () => {
   });
 
   it("saves request logging and zero retention in the key settings", async () => {
-    const { user, fake } = await renderApp("/keys", { state: { keys: [key({ name: "k1" })] } });
+    const limits = { allow: ["*"], rate_limits: { rpm: 0, tpm: 0 }, unlimited_budget: true };
+    const { user, fake } = await renderApp("/keys", { state: { keys: [key({ name: "k1" })], policy: limits } });
     await user.click(await screen.findByRole("button", { name: "Settings for k1" }));
     await user.selectOptions(await screen.findByLabelText("Request logging"), "on");
     await user.click(screen.getByLabelText(/Zero retention/));
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByRole("button", { name: "Settings for k1" });
-    expect(fake.state.policy).toEqual({ tracing: true, zero_retention: true });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(fake.state.policy).toEqual({ ...limits, tracing: true, zero_retention: true });
   });
 });

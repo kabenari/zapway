@@ -66,7 +66,9 @@ paths:
             schema: {$ref: "#/components/schemas/LoginRequest"}
       responses:
         "200":
-          description: Logged in. Also sets the zw_session cookie.
+          description: >-
+            Logged in. Also sets the zw_session cookie. A browser (a request
+            with an Origin or Sec-Fetch-Mode header) gets no token in the body.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/LoginResponse"}
@@ -74,7 +76,9 @@ paths:
         "401": {$ref: "#/components/responses/Error"}
         "415": {$ref: "#/components/responses/Error"}
         "429":
-          description: Too many failed logins.
+          description: >-
+            Too many failed logins from this address. An account under attack
+            is not refused; its attempts are answered slowly.
           headers:
             Retry-After:
               schema: {type: integer}
@@ -107,6 +111,28 @@ paths:
               schema: {$ref: "#/components/schemas/User"}
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /auth/password:
+    post:
+      operationId: changePassword
+      x-roles: [admin, member, viewer]
+      tags: [auth]
+      summary: Change your own password
+      description: >-
+        Ends the user's other sessions and keeps the calling one. A wrong
+        current password is 400 invalid_credentials.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PasswordChange"}
+      responses:
+        "204": {description: Changed.}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
   /provider-types:
     get:
@@ -192,6 +218,11 @@ paths:
       x-roles: [admin]
       tags: [providers]
       summary: Update a provider (slug and type are immutable)
+      description: >-
+        A change to the base URL's origin, the auth mode, the region or the
+        cloud moves where stored secrets are sent. It then needs a new secret
+        for every stored credential in `credentials`, or it is refused with 409
+        credentials_required.
       requestBody:
         required: true
         content:
@@ -207,6 +238,7 @@ paths:
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
     delete:
       operationId: deleteProvider
@@ -783,7 +815,10 @@ paths:
       operationId: putKeyPolicy
       x-roles: [admin]
       tags: [keys]
-      summary: Replace the key-scope policy ({} removes it)
+      summary: Replace the key-scope policy
+      description: >-
+        The body must set allow, rate_limits.rpm and rate_limits.tpm, and
+        unlimited_budget true when the key has no budget.
       requestBody:
         required: true
         content:
@@ -795,6 +830,34 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/KeyPolicy"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/limits:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    put:
+      operationId: putKeyLimits
+      x-roles: [admin]
+      tags: [keys]
+      summary: Replace a key's model, rate and budget limits
+      description: >-
+        Saved in one transaction. Other policy fields and the key string stay.
+        Budgets are replaced; spend recorded for a period that stays is kept.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/KeyLimits"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Key"}
         "400": {$ref: "#/components/responses/Error"}
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
@@ -853,8 +916,10 @@ paths:
       x-roles: [admin]
       tags: [keys]
       summary: Remove a budget
+      description: The last budget can be removed only when the key policy sets unlimited_budget.
       responses:
         "204": {description: Deleted.}
+        "400": {$ref: "#/components/responses/Error"}
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
@@ -1595,6 +1660,7 @@ components:
                 - method_not_allowed
                 - conflict
                 - in_use
+                - credentials_required
                 - master_key_not_configured
                 - payload_too_large
                 - unsupported_media_type
@@ -1611,11 +1677,18 @@ components:
         password: {type: string, format: password}
     LoginResponse:
       type: object
-      required: [token, expires_at, user]
+      required: [expires_at, user]
       properties:
         token: {type: string}
         expires_at: {type: string, format: date-time}
         user: {$ref: "#/components/schemas/User"}
+    PasswordChange:
+      type: object
+      required: [current_password, new_password]
+      additionalProperties: false
+      properties:
+        current_password: {type: string, format: password}
+        new_password: {type: string, format: password, description: "12 to 256 characters."}
     User:
       type: object
       required: [id, org_id, email, name, role]
@@ -1699,6 +1772,16 @@ components:
         base_url: {type: string}
         settings: {type: object, additionalProperties: true}
         enabled: {type: boolean}
+        credentials:
+          type: array
+          description: New secrets for stored credentials.
+          items:
+            type: object
+            required: [id, secret]
+            additionalProperties: false
+            properties:
+              id: {type: string}
+              secret: {type: string, format: password, maxLength: 65536}
     ProviderList:
       type: object
       required: [data, next_after]
@@ -1807,7 +1890,7 @@ components:
         next_after: {type: [string, "null"]}
     Key:
       type: object
-      required: [id, name, prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at]
+      required: [id, name, prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, has_limits]
       properties:
         id: {type: string}
         name: {type: string}
@@ -1822,6 +1905,7 @@ components:
         expires_at: {type: [string, "null"], format: date-time}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
+        has_limits: {type: boolean, description: False means the data plane refuses the key until its limits are set.}
     KeyCreated:
       allOf:
         - $ref: "#/components/schemas/Key"
@@ -1829,11 +1913,54 @@ components:
           required: [key]
           properties:
             key: {type: string, description: The plaintext virtual key (gw-...). Shown once.}
-    KeyCreate:
+    KeyRateLimits:
       type: object
-      required: [name]
+      required: [rpm, tpm]
       additionalProperties: false
       properties:
+        rpm: {type: integer, minimum: 0, maximum: 1000000000, description: 0 means no limit.}
+        tpm: {type: integer, minimum: 0, maximum: 1000000000, description: 0 means no limit.}
+    KeyBudget:
+      type: object
+      required: [period, limit_usd]
+      additionalProperties: false
+      properties:
+        period: {type: string, enum: [daily, weekly, monthly, total]}
+        limit_usd: {type: number, minimum: 0, maximum: 1000000000}
+    KeyLimits:
+      type: object
+      description: Exactly one of budgets or unlimited_budget true is required.
+      required: [allowed_models, rate_limits]
+      additionalProperties: false
+      properties:
+        allowed_models:
+          type: array
+          minItems: 1
+          items: {type: string}
+          description: Model slugs, aliases or globs. ["*"] allows any.
+        rate_limits: {$ref: "#/components/schemas/KeyRateLimits"}
+        budgets:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/KeyBudget"}
+        unlimited_budget: {type: boolean}
+    KeyCreate:
+      type: object
+      description: Exactly one of budgets or unlimited_budget true is required.
+      required: [name, allowed_models, rate_limits, expires_at]
+      additionalProperties: false
+      properties:
+        allowed_models:
+          type: array
+          minItems: 1
+          items: {type: string}
+          description: Model slugs, aliases or globs. ["*"] allows any.
+        rate_limits: {$ref: "#/components/schemas/KeyRateLimits"}
+        budgets:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/KeyBudget"}
+        unlimited_budget: {type: boolean}
         name: {type: string, minLength: 1, maxLength: 120}
         team_id: {type: string}
         user_id: {type: string, description: Defaults to the creating admin when neither team_id nor user_id is given.}
@@ -1842,7 +1969,7 @@ components:
           type: object
           maxProperties: 16
           additionalProperties: {type: string, maxLength: 256}
-        expires_at: {type: string, format: date-time, description: Must be in the future.}
+        expires_at: {type: [string, "null"], format: date-time, description: "Must be in the future; null means never."}
     KeyPatch:
       type: object
       additionalProperties: false
@@ -2005,6 +2132,9 @@ components:
           properties:
             rpm: {type: [integer, "null"]}
             tpm: {type: [integer, "null"]}
+            max_parallel:
+              type: [integer, "null"]
+              description: Requests in flight per key. Unset everywhere means 100; 0 means no limit.
         budget_enforcement: {type: [string, "null"]}
         default_output_reservation: {type: [integer, "null"]}
         tracing:
@@ -2013,6 +2143,13 @@ components:
         zero_retention:
           type: [boolean, "null"]
           description: Keep no content. Any scope that says true wins and forces tracing off.
+        unlimited_budget:
+          type: [boolean, "null"]
+          description: The key has no budget on purpose. Key scope only; rejected on org and team.
+        extra_fields:
+          type: [array, "null"]
+          items: {type: string}
+          description: Request fields forwarded beyond the gateway's known set; "*" permits any. Key scope only; rejected on org and team.
     Budget:
       type: object
       required: [period, limit_usd, spent_usd, reset_at]

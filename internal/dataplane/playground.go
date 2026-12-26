@@ -119,12 +119,24 @@ func (g *Gateway) RunPlayground(ctx context.Context, w http.ResponseWriter, r Pl
 			c.policyInvalid(key, err)
 			return
 		}
+		// A config run has no key, so it has no key limits to state.
+		if r.KeyID != "" && !eff.Complete() {
+			c.reject(errKeyLimitsMissing)
+			return
+		}
+		if !c.acquire(key, eff) {
+			return
+		}
 		c.startCapture(eff)
 		if c.capture {
 			// There is no client body: log the request as the pipeline runs it.
 			// Marshalling a decoded request cannot fail.
 			raw, _ := json.Marshal(&req)
 			c.keepRequest(raw)
+		}
+		if bad := chatLimitProblem(&req); bad != "" {
+			c.reject(errInvalidRequest(bad))
+			return
 		}
 		if err := checkMetadataLimits(r.Metadata); err != nil {
 			c.invalidMetadata(err)

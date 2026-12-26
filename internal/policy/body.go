@@ -18,6 +18,13 @@ const (
 	MaxOutputReservation = 1_000_000     // tokens
 )
 
+// Limits on what one request may ask for. Admit and the data plane reject
+// anything above them.
+const (
+	MaxChoices      = 128       // n
+	MaxOutputTokens = 1_000_000 // max_tokens, max_completion_tokens, max_output_tokens
+)
+
 // ErrInvalidBody marks a policy body that Parse rejects.
 var ErrInvalidBody = errors.New("policy: invalid body")
 
@@ -43,11 +50,18 @@ type Body struct {
 	// ZeroRetention forbids keeping any content; nil says nothing. Any scope
 	// that says true wins.
 	ZeroRetention *bool `json:"zero_retention"`
+	// UnlimitedBudget states that a key deliberately has no budget of its own.
+	// It only counts towards completeness at key scope; it lifts no budget.
+	UnlimitedBudget *bool `json:"unlimited_budget"`
+	// ExtraFields lists request fields, beyond the gateway's known set, that
+	// are forwarded to providers; "*" permits any. Read at key scope only.
+	ExtraFields []string `json:"extra_fields"`
 }
 
-// RateLimits are per-key limits per minute. A nil field says nothing and
-// inherits; 0 means unlimited and lifts an inherited limit.
-type RateLimits struct{ RPM, TPM *int64 }
+// RateLimits are per-key limits: RPM and TPM per minute, MaxParallel on
+// requests in flight. A nil field says nothing; 0 means no limit at this level
+// and lifts nothing set at another.
+type RateLimits struct{ RPM, TPM, MaxParallel *int64 }
 
 // BodyError says which list entry of a body is invalid. Reason is a fixed
 // category, never body text.
@@ -90,7 +104,7 @@ func Parse(raw json.RawMessage) (Body, error) {
 	for _, f := range []struct {
 		name string
 		dst  *[]string
-	}{{"allow", &b.Allow}, {"deny", &b.Deny}, {"required_metadata", &b.RequiredMetadata}} {
+	}{{"allow", &b.Allow}, {"deny", &b.Deny}, {"required_metadata", &b.RequiredMetadata}, {"extra_fields", &b.ExtraFields}} {
 		v, ok := fields[f.name]
 		if !ok {
 			continue
@@ -126,7 +140,7 @@ func Parse(raw json.RawMessage) (Body, error) {
 	for _, f := range []struct {
 		name string
 		dst  **bool
-	}{{"tracing", &b.Tracing}, {"zero_retention", &b.ZeroRetention}} {
+	}{{"tracing", &b.Tracing}, {"zero_retention", &b.ZeroRetention}, {"unlimited_budget", &b.UnlimitedBudget}} {
 		v, ok := fields[f.name]
 		if !ok || isNull(v) {
 			continue
@@ -176,14 +190,14 @@ func parseRateLimits(raw json.RawMessage) (*RateLimits, error) {
 	for _, f := range []struct {
 		name string
 		dst  **int64
-	}{{"rpm", &rl.RPM}, {"tpm", &rl.TPM}} {
+	}{{"rpm", &rl.RPM}, {"tpm", &rl.TPM}, {"max_parallel", &rl.MaxParallel}} {
 		v, ok := m[f.name]
 		if !ok || isNull(v) {
 			continue
 		}
 		n, okInt := parseInt(v)
 		if !okInt || n < 0 || n > MaxRateLimit {
-			return nil, bad("rpm and tpm must be integers in [0, MaxRateLimit]")
+			return nil, bad("rpm, tpm and max_parallel must be integers in [0, MaxRateLimit]")
 		}
 		*f.dst = &n
 	}

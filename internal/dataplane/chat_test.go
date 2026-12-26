@@ -574,6 +574,7 @@ func manyKeys(n int) string {
 
 func TestChatUnknownFieldsPassThrough(t *testing.T) {
 	e, up := newChatEnv(t, okChat, envOpts{})
+	e.keyPolicy(`{"extra_fields":["vendor_thing"]}`)
 	srv := e.server()
 	resp := e.do(srv, chatBody("mock/gpt-test", `"vendor_thing":{"a":1}`))
 	_ = readAll(t, resp.Body)
