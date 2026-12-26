@@ -14,6 +14,7 @@ import (
 	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/health"
 	"github.com/zapway/zapway/internal/netguard"
+	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/pkg/provider"
@@ -42,6 +43,8 @@ type Deps struct {
 	// PublicURL is the address clients use for the data plane, shown in the
 	// playground's code snippets; "" when the operator did not set it.
 	PublicURL string
+	// Pricing prices a model test; nil leaves only per-model overrides.
+	Pricing *pricing.Catalog
 	// Metrics serves GET /metrics; nil leaves the route out.
 	Metrics http.Handler
 	// Logs reads the request log; nil means this deployment has no sink.
@@ -79,6 +82,7 @@ type api struct {
 	log      *slog.Logger
 	maxBody  int64
 	now      func() time.Time
+	pricing  *pricing.Catalog // nil is usable
 
 	// userWrites serialises user changes, so two admins cannot demote each
 	// other past the last-admin check.
@@ -109,6 +113,7 @@ func NewHandler(d Deps) http.Handler {
 	a := &api{st: d.Store, cipher: d.Cipher, reg: d.Providers, sessions: d.Sessions,
 		hasher: d.Hasher, throttle: d.Throttle, log: d.Logger, maxBody: d.Options.MaxBodyBytes, now: d.Now}
 	a.playground, a.publicURL, a.logs = d.Playground, d.PublicURL, d.Logs
+	a.pricing = d.Pricing
 	if a.guard = d.Guard; a.guard == nil {
 		a.guard = defaultGuard
 	}

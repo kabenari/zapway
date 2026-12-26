@@ -457,6 +457,13 @@ admin_wi24() {
   [[ "$HTTP_CODE" == 200 && "$(jq -r '.created | length' <<<"$HTTP_BODY")" == 1 ]] \
     && pass "admin import models" || fail "admin import models" "HTTP $HTTP_CODE: $(short_err)"
 
+  # WI-57: a model test answers 200 either way, and never echoes the secret.
+  http POST "$A/models/$(jq -r '.created[0].id' <<<"$HTTP_BODY")/test" "" "$AH"
+  if [[ "$HTTP_CODE" == 200 ]] && jq -e '.status | IN("ok","failed","unsupported")' <<<"$HTTP_BODY" >/dev/null \
+    && ! grep -q 'smoke-not-a-real-key' <<<"$HTTP_BODY"; then
+    pass "admin test model" "$(jq -r .status <<<"$HTTP_BODY"), secret not echoed"
+  else fail "admin test model" "HTTP $HTTP_CODE: $(short_err)"; fi
+
   # WI-53: one public name over two deployments, without a hand-written config.
   http POST "$A/model-deployments" "$(jq -nc --arg n "smoke-model-$$" --arg a "$slug/smoke-model" --arg b "$slug/smoke-import" \
     '{name:$n, deployments:[{model:$a, weight:2}, {model:$b}]}')" "$AH"
@@ -538,6 +545,10 @@ admin_wi25() {
       || fail "playground stream ends with a trace" "no gw.trace frame"
   elif [[ "$HTTP_CODE" == 502 ]]; then skip "playground stream" "no live upstream (set OLLAMA_URL and OLLAMA_MODEL)"
   else fail "playground stream" "HTTP $HTTP_CODE: $(short_err)"; fi
+  # WI-57: embeddings run through the same identity; 502 or 400 without a live upstream.
+  http POST "$A/playground/embed" "$(jq -nc --arg k "$id_k3" --arg m "$slug/smoke-model" '{key_id:$k, model:$m, input:"ok"}')" "$AH"
+  [[ "$HTTP_CODE" != 401 && "$HTTP_CODE" != 403 && "$HTTP_CODE" != 404 && "$HTTP_CODE" != 500 && "$HTTP_CODE" != 000 ]] \
+    && pass "playground embedding" "HTTP $HTTP_CODE" || fail "playground embedding" "HTTP $HTTP_CODE: $(short_err)"
   [[ -n "$id_k3" ]] && http DELETE "$A/keys/$id_k3" "" "$AH"
 }
 

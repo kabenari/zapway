@@ -1,9 +1,11 @@
 package dataplane
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"github.com/zapway/zapway/internal/canonical"
@@ -42,11 +44,14 @@ type PlaygroundRequest struct {
 	KeyID, ConfigID string
 	Metadata        map[string]string // as x-gw-metadata would carry it
 	Chat            *canonical.ChatRequest
-	TraceID         string
+	// Embeddings is the raw /v1/embeddings body. When set, Chat is ignored and
+	// the reply is that endpoint's JSON, not a stream.
+	Embeddings []byte
+	TraceID    string
 }
 
 // RunPlayground runs r through the data plane's chat pipeline without a bearer
-// token and writes the response to w, always as a stream. A rejection before
+// token and writes the response to w: a stream for Chat, JSON for Embeddings. A rejection before
 // the first byte is written with the data plane's status and error body. It
 // returns the finished usage event, which has also been emitted.
 //
@@ -87,15 +92,25 @@ func (g *Gateway) RunPlayground(ctx context.Context, w http.ResponseWriter, r Pl
 	if err != nil {
 		return telemetry.Event{}, err
 	}
-	req := *r.Chat
-	req.Stream = true
+	var req canonical.ChatRequest
+	surface := canonical.SurfaceEmbeddings
+	if r.Embeddings == nil {
+		req, surface = *r.Chat, canonical.SurfaceChatCompletions
+		req.Stream = true
+	} else {
+		hr.Body = io.NopCloser(bytes.NewReader(r.Embeddings))
+		if len(r.Metadata) > 0 {
+			m, _ := json.Marshal(r.Metadata)
+			hr.Header.Set(headerMetadata, string(m))
+		}
+	}
 
 	c := &call{h: h, w: asStatusWriter(w), r: hr, ri: &reqInfo{}, start: start, source: SourcePlayground}
 	c.ev = telemetry.Event{
 		TraceID:     r.TraceID,
 		Time:        start.UTC(),
-		Surface:     canonical.SurfaceChatCompletions,
-		Stream:      true,
+		Surface:     surface,
+		Stream:      r.Embeddings == nil,
 		Outcome:     telemetry.OutcomeError,
 		UsageSource: telemetry.UsageNone,
 		OrgID:       r.OrgID,
@@ -128,6 +143,14 @@ func (g *Gateway) RunPlayground(ctx context.Context, w http.ResponseWriter, r Pl
 			return
 		}
 		c.startCapture(eff)
+		if r.Embeddings != nil {
+			if err := checkMetadataLimits(r.Metadata); err != nil {
+				c.invalidMetadata(err)
+				return
+			}
+			c.embed(snap, key, eff)
+			return
+		}
 		// There is no client body: check and log the request as the pipeline
 		// runs it. Marshalling a decoded request cannot fail.
 		if c.capture || eff.Guardrails().HasInput() {

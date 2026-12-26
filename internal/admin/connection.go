@@ -50,9 +50,16 @@ type connectionTestDTO struct {
 // decrypted, enabled credentials. It is for admin actions only: the data plane
 // builds its own targets from the snapshot.
 func (a *api) liveProvider(ctx context.Context, row store.Provider) (provider.Provider, error) {
+	p, _, err := a.liveProviderCreds(ctx, row)
+	return p, err
+}
+
+// liveProviderCreds is liveProvider that also returns the decrypted credentials,
+// for a caller that has to keep them out of what it shows.
+func (a *api) liveProviderCreds(ctx context.Context, row store.Provider) (provider.Provider, []provider.Credential, error) {
 	stored, err := a.st.ListCredentials(ctx, row.ID)
 	if err != nil {
-		return nil, mapStoreError(opRead, err)
+		return nil, nil, mapStoreError(opRead, err)
 	}
 	var creds []provider.Credential
 	for _, c := range stored {
@@ -60,11 +67,11 @@ func (a *api) liveProvider(ctx context.Context, row store.Provider) (provider.Pr
 			continue
 		}
 		if a.cipher == nil {
-			return nil, errNoMasterKey()
+			return nil, nil, errNoMasterKey()
 		}
 		secret, err := a.cipher.Decrypt(c.Ciphertext, secrets.CredentialAAD(c.ID))
 		if err != nil {
-			return nil, apiError{Status: http.StatusConflict, Code: codeInvalidProviderCfg,
+			return nil, nil, apiError{Status: http.StatusConflict, Code: codeInvalidProviderCfg,
 				Message: "a stored credential cannot be decrypted with the current GW_MASTER_KEY", Err: err}
 		}
 		creds = append(creds, provider.Credential{ID: c.ID, Label: c.Label, Secret: secret, Weight: c.Weight})
@@ -72,18 +79,18 @@ func (a *api) liveProvider(ctx context.Context, row store.Provider) (provider.Pr
 
 	manifest, ok := a.reg.Manifest(row.Type)
 	if !ok {
-		return nil, apiError{Status: http.StatusBadRequest, Code: codeUnknownProviderType, Message: "unknown provider type"}
+		return nil, nil, apiError{Status: http.StatusBadRequest, Code: codeUnknownProviderType, Message: "unknown provider type"}
 	}
 	cfg := provider.Config{ProviderID: row.ID, Slug: row.Slug, BaseURL: row.BaseURL, Logger: a.log, HTTPClient: a.upstream}
 	var kv map[string]json.RawMessage
 	if len(row.Settings) > 0 {
 		if err := json.Unmarshal(row.Settings, &kv); err != nil {
-			return nil, apiError{Status: http.StatusBadRequest, Code: codeInvalidProviderCfg, Message: "settings must be a JSON object", Err: err}
+			return nil, nil, apiError{Status: http.StatusBadRequest, Code: codeInvalidProviderCfg, Message: "settings must be a JSON object", Err: err}
 		}
 	}
 	if v, ok := kv[settingsAuthMode]; ok {
 		if err := json.Unmarshal(v, &cfg.AuthMode); err != nil {
-			return nil, apiError{Status: http.StatusBadRequest, Code: codeInvalidProviderCfg, Message: "settings auth_mode must be a string", Err: err}
+			return nil, nil, apiError{Status: http.StatusBadRequest, Code: codeInvalidProviderCfg, Message: "settings auth_mode must be a string", Err: err}
 		}
 		delete(kv, settingsAuthMode)
 	}
@@ -96,24 +103,24 @@ func (a *api) liveProvider(ctx context.Context, row store.Provider) (provider.Pr
 	}
 	if len(kv) > 0 {
 		if cfg.Settings, err = json.Marshal(kv); err != nil {
-			return nil, apiError{Status: http.StatusInternalServerError, Code: codeInternal, Message: "internal error", Err: err}
+			return nil, nil, apiError{Status: http.StatusInternalServerError, Code: codeInternal, Message: "internal error", Err: err}
 		}
 	}
 	if err := a.checkIdentity(row); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	p, err := a.reg.New(row.Type)
 	if err != nil {
-		return nil, apiError{Status: http.StatusBadRequest, Code: codeUnknownProviderType, Message: "unknown provider type", Err: err}
+		return nil, nil, apiError{Status: http.StatusBadRequest, Code: codeUnknownProviderType, Message: "unknown provider type", Err: err}
 	}
 	if err := p.Init(cfg, provider.StaticPool(creds...)); err != nil {
 		if errors.Is(err, provider.ErrInvalidConfig) {
 			// Init errors never contain credentials (WI-7).
-			return nil, apiError{Status: http.StatusBadRequest, Code: codeInvalidProviderCfg, Message: err.Error(), Err: err}
+			return nil, nil, apiError{Status: http.StatusBadRequest, Code: codeInvalidProviderCfg, Message: err.Error(), Err: err}
 		}
-		return nil, apiError{Status: http.StatusInternalServerError, Code: codeInternal, Message: "internal error", Err: err}
+		return nil, nil, apiError{Status: http.StatusInternalServerError, Code: codeInternal, Message: "internal error", Err: err}
 	}
-	return p, nil
+	return p, creds, nil
 }
 
 // testConnection verifies a provider's credentials. An upstream failure is a

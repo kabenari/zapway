@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { useDiscoverModels, useImportModels } from "@/api/wi24Queries";
 import { ErrorNotice } from "@/components/ErrorNotice";
+import { ModelTest } from "@/components/ModelTest";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 const PAGE = 500;
+// The models table below has a Test button for every model.
+const SHOWN_TESTS = 5;
 
 /** ImportModels lists what the provider serves and creates the ticked ones. */
 export function ImportModels({ providerId }: { providerId: string }) {
@@ -77,6 +80,16 @@ export function ImportModels({ providerId }: { providerId: string }) {
         <p role="status" className="text-sm">
           Imported {imp.data.created.length}, skipped {imp.data.skipped.length}.
         </p>
+      )}
+      {imp.data && imp.data.created.length > 0 && (
+        <ul aria-label="Just imported" className="space-y-2 text-sm">
+          {imp.data.created.slice(0, SHOWN_TESTS).map((m) => (
+            <li key={m.id} className="flex flex-wrap items-start gap-2">
+              <span className="font-mono">{m.slug}</span>
+              <ModelTest modelId={m.id} slug={m.slug} />
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

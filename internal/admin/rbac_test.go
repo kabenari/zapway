@@ -34,6 +34,8 @@ func (f *fx) as(token, method, path string, body any) resp {
 // route, or a changed one, fails TestRoleMatrix until someone decides here.
 // a = admin, m = member, v = viewer; "public" needs no session.
 var roleMatrix = map[string]string{
+	"testModel": "a", "runPlaygroundEmbedding": "am",
+
 	"getOpenAPI": "public", "login": "public",
 	"logout": "amv", "getMe": "amv", "changePassword": "amv",
 

@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -144,6 +145,122 @@ func (w deadlineWriter) Write(b []byte) (int, error) {
 // Unwrap lets http.ResponseController flush the underlying writer.
 func (w deadlineWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
+// mayRunAs checks that the caller may spend as this key or config, and that
+// there is a data plane to run it.
+func (a *api) mayRunAs(ctx context.Context, keyID, configID string) error {
+	if principalFrom(ctx).User.Role != store.RoleAdmin {
+		// A config run has no key, so only the org's limits would apply.
+		if configID != "" {
+			return forbidden("only an administrator may run a config; use one of your keys")
+		}
+		// orgKey reports a key that is not the caller's as not found.
+		if _, err := a.orgKey(ctx, a.st, keyID); err != nil {
+			return err
+		}
+	}
+	if a.playground == nil {
+		return apiError{Status: http.StatusServiceUnavailable, Code: codeUnavailable, Message: "the playground is not available"}
+	}
+	return nil
+}
+
+// playgroundError maps an error returned before anything was written.
+func playgroundError(err error) error {
+	switch {
+	case errors.Is(err, dataplane.ErrKeyNotFound), errors.Is(err, dataplane.ErrConfigNotFound):
+		return notFound()
+	case errors.Is(err, dataplane.ErrKeyInactive):
+		return apiError{Status: http.StatusConflict, Code: codeKeyInactive, Message: "the key is disabled or expired"}
+	}
+	return err
+}
+
+// previewValues is how much of a vector the playground shows.
+const previewValues = 8
+
+type playgroundEmbedRequest struct {
+	KeyID    string            `json:"key_id"`
+	ConfigID string            `json:"config_id"`
+	Metadata map[string]string `json:"metadata"`
+	Model    string            `json:"model"`
+	Input    string            `json:"input"`
+}
+
+type playgroundEmbedding struct {
+	Trace      playgroundTrace `json:"trace"`
+	Dimensions int             `json:"dimensions"`
+	Preview    []float64       `json:"preview"`
+}
+
+// bufferedResponse collects the data plane's reply to an embeddings run.
+type bufferedResponse struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (b *bufferedResponse) Header() http.Header         { return b.header }
+func (b *bufferedResponse) WriteHeader(code int)        { b.status = code }
+func (b *bufferedResponse) Write(p []byte) (int, error) { return b.body.Write(p) }
+
+// runPlaygroundEmbedding embeds one text as a key or a config. The vector stays
+// here: the reply holds its size and first values.
+func (a *api) runPlaygroundEmbedding(w http.ResponseWriter, r *http.Request) error {
+	var req playgroundEmbedRequest
+	if err := decodeJSON(w, r, a.maxBody, &req); err != nil {
+		return err
+	}
+	if (req.KeyID == "") == (req.ConfigID == "") {
+		return badRequest("set exactly one of key_id and config_id")
+	}
+	if req.Model == "" || req.Input == "" {
+		return badRequest("model and input are required")
+	}
+	user := principalFrom(r.Context()).User
+	if err := a.mayRunAs(r.Context(), req.KeyID, req.ConfigID); err != nil {
+		return err
+	}
+	body, err := json.Marshal(map[string]string{"model": req.Model, "input": req.Input})
+	if err != nil {
+		return err
+	}
+	out := &bufferedResponse{header: http.Header{}, status: http.StatusOK}
+	ctx, cancel := context.WithTimeout(r.Context(), modelTestTimeout)
+	defer cancel()
+	ev, err := a.playground.RunPlayground(ctx, out, dataplane.PlaygroundRequest{
+		OrgID: user.OrgID, UserID: user.ID, KeyID: req.KeyID, ConfigID: req.ConfigID,
+		Metadata: req.Metadata, Embeddings: body, TraceID: traceIDFrom(r.Context()),
+	})
+	if err != nil {
+		return playgroundError(err)
+	}
+	a.log.Info("playground embedding", "trace_id", ev.TraceID, "user_id", user.ID,
+		"key_id", req.KeyID, "config_id", req.ConfigID, "outcome", string(ev.Outcome))
+
+	// A rejection is passed on with the data plane's status and error body.
+	if out.status != http.StatusOK {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(out.status)
+		_, _ = w.Write(out.body.Bytes())
+		return nil
+	}
+	var reply struct {
+		Data []struct {
+			Embedding json.RawMessage `json:"embedding"`
+		} `json:"data"`
+	}
+	res := playgroundEmbedding{Trace: toPlaygroundTrace(ev), Preview: []float64{}}
+	if json.Unmarshal(out.body.Bytes(), &reply) == nil && len(reply.Data) > 0 {
+		var vector []float64
+		if json.Unmarshal(reply.Data[0].Embedding, &vector) == nil {
+			res.Dimensions = len(vector)
+			res.Preview = append(res.Preview, vector[:min(len(vector), previewValues)]...)
+		}
+	}
+	writeJSON(w, http.StatusOK, res)
+	return nil
+}
+
 // runPlayground streams one playground column: the data plane's chunk frames
 // unchanged, then a gw.trace frame.
 func (a *api) runPlayground(w http.ResponseWriter, r *http.Request) error {
@@ -159,18 +276,8 @@ func (a *api) runPlayground(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	user := principalFrom(r.Context()).User
-	if user.Role != store.RoleAdmin {
-		// A config run has no key, so only the org's limits would apply.
-		if req.ConfigID != "" {
-			return forbidden("only an administrator may run a config; use one of your keys")
-		}
-		// orgKey reports a key that is not the caller's as not found.
-		if _, err := a.orgKey(r.Context(), a.st, req.KeyID); err != nil {
-			return err
-		}
-	}
-	if a.playground == nil {
-		return apiError{Status: http.StatusServiceUnavailable, Code: codeUnavailable, Message: "the playground is not available"}
+	if err := a.mayRunAs(r.Context(), req.KeyID, req.ConfigID); err != nil {
+		return err
 	}
 
 	rc := http.NewResponseController(w)
@@ -184,13 +291,7 @@ func (a *api) runPlayground(w http.ResponseWriter, r *http.Request) error {
 	})
 	if err != nil {
 		_ = rc.SetWriteDeadline(time.Now().Add(playgroundWriteTimeout))
-		switch {
-		case errors.Is(err, dataplane.ErrKeyNotFound), errors.Is(err, dataplane.ErrConfigNotFound):
-			return notFound()
-		case errors.Is(err, dataplane.ErrKeyInactive):
-			return apiError{Status: http.StatusConflict, Code: codeKeyInactive, Message: "the key is disabled or expired"}
-		}
-		return err
+		return playgroundError(err)
 	}
 	// Ids only, never messages or metadata values.
 	a.log.Info("playground run", "trace_id", ev.TraceID, "user_id", user.ID,

@@ -315,6 +315,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		Logger:    log,
 		Metrics:   metrics.Handler(cfg.MetricsToken),
 		Logs:      logs,
+		Pricing:   catalogue,
 	})
 	if err := g.start(); err != nil {
 		log.Error("gateway failed to start", "error", err)

@@ -1,8 +1,10 @@
 import { type FormEvent, useState } from "react";
 import { type ModelDeployment, useDeleteModelDeployment, useModelDeployments, useSaveModelDeployment } from "@/api/deploymentQueries";
+import { useModelCatalog } from "@/api/modelTest";
 import { useModelSlugs } from "@/api/wi24Queries";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice } from "@/components/ErrorNotice";
+import { ModelTest } from "@/components/ModelTest";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
@@ -94,6 +96,7 @@ function ModelEditor({ current, slugs, onClose }: { current?: ModelDeployment | 
 export function ModelsPage() {
   const models = useModelDeployments();
   const slugs = useModelSlugs();
+  const catalog = useModelCatalog();
   const del = useDeleteModelDeployment();
   // undefined: closed; null: a new model.
   const [editing, setEditing] = useState<ModelDeployment | null>();
@@ -124,7 +127,19 @@ export function ModelsPage() {
             {rows.map((m) => (
               <TR key={m.id}>
                 <TD className="font-mono">{m.name}</TD>
-                <TD className="font-mono">{m.deployments.map((d) => (d.weight === 1 ? d.model : `${d.model} (weight ${d.weight})`)).join(", ")}</TD>
+                <TD className="space-y-2">
+                  <p className="font-mono">{m.deployments.map((d) => (d.weight === 1 ? d.model : `${d.model} (weight ${d.weight})`)).join(", ")}</p>
+                  <div className="flex flex-wrap items-start gap-2">
+                    {(catalog.data ?? [])
+                      .filter((x) => m.deployments.some((d) => d.model === x.slug))
+                      .map((x) => (
+                        <div key={x.id} className="flex items-start gap-1">
+                          <span className="font-mono text-xs leading-8">{x.slug}</span>
+                          <ModelTest modelId={x.id} slug={x.slug} />
+                        </div>
+                      ))}
+                  </div>
+                </TD>
                 <TD className="space-x-2 whitespace-nowrap">
                   <Button variant="outline" size="sm" aria-label={`Edit ${m.name}`} onClick={() => setEditing(m)}>
                     Edit

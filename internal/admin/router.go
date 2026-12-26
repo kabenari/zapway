@@ -112,6 +112,7 @@ func (a *api) routes() []route {
 		{http.MethodGet, "/models/{id}", "getModel", accAll, a.getModel},
 		{http.MethodPatch, "/models/{id}", "updateModel", accAdmin, a.updateModel},
 		{http.MethodDelete, "/models/{id}", "deleteModel", accAdmin, a.deleteModel},
+		{http.MethodPost, "/models/{id}/test", "testModel", accAdmin, a.testModel},
 		{http.MethodGet, "/keys", "listKeys", accAll, a.listKeys},
 		{http.MethodPost, "/keys", "createKey", accAdmin, a.createKey},
 		{http.MethodGet, "/keys/{id}", "getKey", accAll, a.getKey},
@@ -172,6 +173,7 @@ func (a *api) routes() []route {
 		{http.MethodGet, "/audit", "listAuditEvents", accAdmin, a.listAuditEvents},
 		{http.MethodGet, "/playground/info", "getPlaygroundInfo", accAll, a.getPlaygroundInfo},
 		{http.MethodPost, "/playground/run", "runPlayground", accUse, a.runPlayground},
+		{http.MethodPost, "/playground/embed", "runPlaygroundEmbedding", accUse, a.runPlaygroundEmbedding},
 	}
 }
 
