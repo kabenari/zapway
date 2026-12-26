@@ -25,6 +25,7 @@ const (
 	strategySingle   = "single"
 	strategyFallback = "fallback"
 	strategyLB       = "loadbalance"
+	strategyRR       = "roundrobin"
 )
 
 // Backoff names.
@@ -318,7 +319,7 @@ func (p *parser) node(w *wireNode, path string, depth int, inRetry retryPolicy, 
 		n.onStatus = w.Strategy.OnStatusCodes
 	}
 	switch mode {
-	case "", strategySingle, strategyFallback, strategyLB:
+	case "", strategySingle, strategyFallback, strategyLB, strategyRR:
 	default:
 		return nil, bad(join(path, "strategy.mode"), "unknown mode")
 	}
@@ -359,11 +360,14 @@ func (p *parser) node(w *wireNode, path string, depth int, inRetry retryPolicy, 
 			if err != nil {
 				return nil, err
 			}
+			if mode == strategyRR && k.slug == "" {
+				return nil, bad(kp, "roundrobin takes model targets only")
+			}
 			positive = positive || k.weight > 0
 			n.kids = append(n.kids, k)
 		}
-		if mode == strategyLB && !positive {
-			return nil, bad(join(path, "targets"), "loadbalance needs a target with weight > 0")
+		if (mode == strategyLB || mode == strategyRR) && !positive {
+			return nil, bad(join(path, "targets"), mode+" needs a target with weight > 0")
 		}
 		return n, nil
 	}

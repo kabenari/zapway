@@ -3,6 +3,7 @@ package policy
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -35,7 +36,7 @@ type cache struct {
 }
 
 // Resolve returns the effective policy for key in snap: org policy, then team
-// policy (when key.TeamID != ""), then key policy. Scopes with no row are
+// policy (when key.TeamID != ""), then the service account's, then key policy. Scopes with no row are
 // skipped. A body that fails Parse makes Resolve return an error wrapping
 // ErrInvalidPolicy that names the scope type and ID (never the body); the
 // failure is cached too, so a broken row costs one parse per snapshot. It reads
@@ -84,10 +85,13 @@ type scopeRef struct {
 }
 
 func resolve(c *cache, snap *snapshot.Snapshot, key *snapshot.Key) (*Effective, error) {
-	scopes := make([]scopeRef, 0, 3)
+	scopes := make([]scopeRef, 0, 4)
 	scopes = append(scopes, scopeRef{store.ScopeOrg, key.OrgID})
 	if key.TeamID != "" {
 		scopes = append(scopes, scopeRef{store.ScopeTeam, key.TeamID})
+	}
+	if key.ServiceAccountID != "" {
+		scopes = append(scopes, scopeRef{store.ScopeServiceAccount, key.ServiceAccountID})
 	}
 	scopes = append(scopes, scopeRef{store.ScopeKey, key.ID})
 
@@ -118,5 +122,12 @@ func completeKey(snap *snapshot.Snapshot, key *snapshot.Key, b Body) bool {
 	if b.Allow == nil || b.RateLimits == nil || b.RateLimits.RPM == nil || b.RateLimits.TPM == nil {
 		return false
 	}
-	return (b.UnlimitedBudget != nil && *b.UnlimitedBudget) || len(snap.Budgets(store.ScopeKey, key.ID)) > 0
+	if (b.UnlimitedBudget != nil && *b.UnlimitedBudget) || len(snap.Budgets(store.ScopeKey, key.ID)) > 0 {
+		return true
+	}
+	// A budget limited to one provider leaves the others unbounded, so only one
+	// that counts every call states the key's budget.
+	return slices.ContainsFunc(snap.SharedBudgets(key.ID), func(sb *snapshot.SharedBudget) bool {
+		return sb.ProviderID == "" && len(snap.Budgets(store.ScopeShared, sb.ID)) > 0
+	})
 }

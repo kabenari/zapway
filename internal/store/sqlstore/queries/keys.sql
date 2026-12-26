@@ -1,6 +1,6 @@
 -- name: CreateVirtualKey :one
-INSERT INTO virtual_keys (id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO virtual_keys (id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING *;
 
 -- name: GetVirtualKey :one

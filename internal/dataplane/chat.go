@@ -195,9 +195,8 @@ func (c *call) run() {
 // requested model have passed. The data-plane listener and the playground both
 // end here, so they cannot drift.
 func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Effective, req *canonical.ChatRequest, tags map[string]string) {
-	plan, err := c.h.router.Resolve(snap, key, req.Model, router.Input{
-		Tags: tags, Stream: req.Stream, Deny: eff, Check: c.h.checkLeaf(snap, provider.CapChat, req.Stream),
-	})
+	in := router.Input{Tags: tags, Stream: req.Stream, Deny: eff, Check: c.h.checkLeaf(snap, provider.CapChat, req.Stream)}
+	plan, err := c.h.router.Resolve(snap, key, req.Model, in)
 	if err != nil {
 		c.routeFailed(err, key.OrgID, req.Model)
 		return
@@ -209,10 +208,10 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 	// the most expensive usable target. It runs once per request, after the
 	// in-memory resolve and before any upstream call, so a request rejected above
 	// consumed nothing and retries and fallbacks never take a second RPM token.
-	rates, maxOutput := c.h.planPricing(plan)
+	rates, providers, maxOutput := c.h.planPricing(plan)
 	tk, err := c.h.adm.Admit(policy.AdmitRequest{
 		Snap: snap, Key: key, Eff: eff,
-		Rates:       rates,
+		Rates: rates, Providers: providers,
 		InputTokens: estimateTokens(promptBytes), ModelMaxOutput: maxOutput,
 		RequestedOutput: derefInt(req.OutputLimit()), Choices: derefInt(req.N),
 	})
@@ -221,6 +220,15 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 		return
 	}
 	c.ticket = tk
+	// Route again without the providers whose budget is used up, so weights,
+	// rotation and failover only see the rest.
+	if spent := tk.SpentProviders(); len(spent) > 0 {
+		in.Check = withoutProviders(in.Check, spent)
+		if plan, err = c.h.router.Resolve(snap, key, req.Model, in); err != nil {
+			c.routeFailed(err, key.OrgID, req.Model)
+			return
+		}
+	}
 	if n := tk.ClampedOutput(); n > 0 {
 		c.clamp = n
 		c.w.Header().Add(headerWarning, "max_tokens_clamped")
@@ -272,6 +280,7 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 // served (or the last one tried).
 func (c *call) bindLeaf(l *router.Leaf) {
 	c.contacted = true
+	c.ticket.Served(l.Provider.ID)
 	c.ev.ProviderSlug, c.ev.Model = l.Provider.Slug, l.Model.Name
 	c.providerType, c.upstreamID = l.Provider.Type, l.Model.UpstreamID
 	c.rates, c.priced = c.h.pricing.Resolve(l.Provider.Type, l.Model.UpstreamID, l.Model.Pricing)

@@ -426,6 +426,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/org/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Organisation-scope budgets */
+        get: operations["listOrgBudgets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shared-budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shared budgets */
+        get: operations["listSharedBudgets"];
+        put?: never;
+        /** Create a named budget, optionally for one provider */
+        post: operations["createSharedBudget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/shared-budgets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One shared budget */
+        get: operations["getSharedBudget"];
+        put?: never;
+        post?: never;
+        /** Remove a shared budget no key uses */
+        delete: operations["deleteSharedBudget"];
+        options?: never;
+        head?: never;
+        /** Rename a shared budget */
+        patch: operations["updateSharedBudget"];
+        trace?: never;
+    };
+    "/shared-budgets/{id}/{period}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                period: "daily" | "weekly" | "monthly" | "total";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set a budget limit (recorded spend is kept) */
+        put: operations["putSharedBudgetPeriod"];
+        post?: never;
+        /** Remove a period; the last one stays */
+        delete: operations["deleteSharedBudgetPeriod"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/budgets/{period}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                period: "daily" | "weekly" | "monthly" | "total";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set a budget limit (recorded spend is kept) */
+        put: operations["putOrgBudget"];
+        post?: never;
+        /** Remove a budget */
+        delete: operations["deleteOrgBudget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{id}/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Team-scope budgets */
+        get: operations["listTeamBudgets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{id}/budgets/{period}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                period: "daily" | "weekly" | "monthly" | "total";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set a budget limit (recorded spend is kept) */
+        put: operations["putTeamBudget"];
+        post?: never;
+        /** Remove a budget */
+        delete: operations["deleteTeamBudget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/logs": {
         parameters: {
             query?: never;
@@ -627,6 +764,44 @@ export interface paths {
         patch: operations["updateAlias"];
         trace?: never;
     };
+    "/model-deployments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List public model names and their deployments */
+        get: operations["listModelDeployments"];
+        put?: never;
+        /** Create a public model name backed by deployments */
+        post: operations["createModelDeployment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-deployments/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a public model name */
+        delete: operations["deleteModelDeployment"];
+        options?: never;
+        head?: never;
+        /** Rename a model or replace its deployments */
+        patch: operations["updateModelDeployment"];
+        trace?: never;
+    };
     "/playground/info": {
         parameters: {
             query?: never;
@@ -704,9 +879,108 @@ export interface paths {
         head?: never;
         /**
          * Update a user
-         * @description Disabling a user or setting a password ends their sessions. The last enabled administrator cannot be demoted or disabled (409 last_admin).
+         * @description Disabling a user or setting a password ends their sessions. Your own password can only be changed with POST /auth/password (403 here). The last enabled administrator cannot be demoted or disabled (409 last_admin).
          */
         patch: operations["updateUser"];
+        trace?: never;
+    };
+    "/service-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List service accounts (a member sees their teams') */
+        get: operations["listServiceAccounts"];
+        put?: never;
+        /** Create a service account */
+        post: operations["createServiceAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/service-accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Get a service account */
+        get: operations["getServiceAccount"];
+        put?: never;
+        post?: never;
+        /** Delete a service account with no keys (409 in_use) */
+        delete: operations["deleteServiceAccount"];
+        options?: never;
+        head?: never;
+        /** Rename, disable or enable (disabling stops all its keys) */
+        patch: operations["updateServiceAccount"];
+        trace?: never;
+    };
+    "/service-accounts/{id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Service-account-scope policy ({} when none) */
+        get: operations["getServiceAccountPolicy"];
+        /** Replace the policy ({} removes it) */
+        put: operations["putServiceAccountPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/service-accounts/{id}/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Budgets shared by all the account's keys */
+        get: operations["listServiceAccountBudgets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/service-accounts/{id}/budgets/{period}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                period: "daily" | "weekly" | "monthly" | "total";
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set a budget limit (recorded spend is kept) */
+        put: operations["putServiceAccountBudget"];
+        post?: never;
+        /** Remove a budget */
+        delete: operations["deleteServiceAccountBudget"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/teams": {
@@ -849,6 +1123,30 @@ export interface components {
             slug?: string;
             name?: string;
         };
+        ServiceAccount: {
+            id: string;
+            team_id: string;
+            name: string;
+            disabled: boolean;
+            /** @description The user who created it. A record only. */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ServiceAccountList: {
+            data: components["schemas"]["ServiceAccount"][];
+            next_after: string | null;
+        };
+        ServiceAccountCreate: {
+            team_id: string;
+            name: string;
+        };
+        ServiceAccountPatch: {
+            name?: string;
+            disabled?: boolean;
+        };
         TeamMember: {
             user_id: string;
             email: string;
@@ -955,9 +1253,33 @@ export interface components {
             }[];
             tag_keys: string[];
         };
+        SharedBudget: {
+            id: string;
+            name: string;
+            /** @description Set: only calls this provider serves count. */
+            provider_id: string | null;
+            budgets: components["schemas"]["Budget"][];
+            key_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        SharedBudgetList: {
+            data: components["schemas"]["SharedBudget"][];
+            next_after: string | null;
+        };
+        SharedBudgetCreate: {
+            name: string;
+            provider_id?: string | null;
+            budgets: components["schemas"]["KeyBudget"][];
+        };
+        SharedBudgetPatch: {
+            name: string;
+        };
         BudgetStatus: {
             /** @enum {string} */
-            scope_type: "org" | "team" | "key";
+            scope_type: "org" | "team" | "key" | "service_account" | "shared";
             scope_id: string;
             label: string;
             /** @enum {string} */
@@ -1154,6 +1476,7 @@ export interface components {
             prefix: string;
             user_id: string | null;
             team_id: string | null;
+            service_account_id: string | null;
             config_id: string | null;
             metadata: {
                 [key: string]: string;
@@ -1167,6 +1490,8 @@ export interface components {
             updated_at: string;
             /** @description False means the data plane refuses the key until its limits are set. */
             has_limits: boolean;
+            /** @description The shared budgets the key draws from. */
+            budget_ids: string[];
         };
         KeyCreated: components["schemas"]["Key"] & {
             /** @description The plaintext virtual key (gw-...). Shown once. */
@@ -1183,25 +1508,31 @@ export interface components {
             period: "daily" | "weekly" | "monthly" | "total";
             limit_usd: number;
         };
-        /** @description Exactly one of budgets or unlimited_budget true is required. */
+        /** @description Exactly one of budgets or unlimited_budget true is required, unless budget_ids names a shared budget without a provider. */
         KeyLimits: {
             /** @description Model slugs, aliases or globs. ["*"] allows any. */
             allowed_models: string[];
             rate_limits: components["schemas"]["KeyRateLimits"];
             budgets?: components["schemas"]["KeyBudget"][];
             unlimited_budget?: boolean;
+            /** @description Shared budgets the key draws from. Absent keeps them, [] removes them. One without a provider can replace budgets and unlimited_budget. */
+            budget_ids?: string[];
         };
-        /** @description Exactly one of budgets or unlimited_budget true is required. */
+        /** @description Exactly one of budgets or unlimited_budget true is required, unless budget_ids names a shared budget without a provider. */
         KeyCreate: {
             /** @description Model slugs, aliases or globs. ["*"] allows any. */
             allowed_models: string[];
             rate_limits: components["schemas"]["KeyRateLimits"];
             budgets?: components["schemas"]["KeyBudget"][];
             unlimited_budget?: boolean;
+            /** @description Shared budgets the key draws from. Absent keeps them, [] removes them. One without a provider can replace budgets and unlimited_budget. */
+            budget_ids?: string[];
             name: string;
             team_id?: string;
             /** @description Defaults to the creating admin when neither team_id nor user_id is given. */
             user_id?: string;
+            /** @description Makes a service account's key. Its team is the account's, so team_id and user_id must be absent. */
+            service_account_id?: string;
             config_id?: string;
             metadata?: {
                 [key: string]: string;
@@ -1386,6 +1717,39 @@ export interface components {
         };
         ConfigList: {
             data: components["schemas"]["Config"][];
+            next_after: string | null;
+        };
+        Deployment: {
+            /** @description A provider/model slug. */
+            model: string;
+            weight: number;
+        };
+        DeploymentInput: {
+            /** @description A provider/model slug. */
+            model: string;
+            /** @description Share of requests; 1 when omitted, 0 turns it off. */
+            weight?: number;
+        };
+        ModelDeployment: {
+            id: string;
+            name: string;
+            config_id: string;
+            deployments: components["schemas"]["Deployment"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ModelDeploymentCreate: {
+            name: string;
+            deployments: components["schemas"]["DeploymentInput"][];
+        };
+        ModelDeploymentPatch: {
+            name?: string;
+            deployments?: components["schemas"]["DeploymentInput"][];
+        };
+        ModelDeploymentList: {
+            data: components["schemas"]["ModelDeployment"][];
             next_after: string | null;
         };
         Alias: {
@@ -1995,6 +2359,10 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 /** @description The id of the last item of the previous page. */
                 after?: components["parameters"]["After"];
+                /** @description Only the keys of this team. */
+                team_id?: string;
+                /** @description Only the keys of this service account. */
+                service_account_id?: string;
             };
             header?: never;
             path?: never;
@@ -2134,7 +2502,7 @@ export interface operations {
                 from?: string;
                 /** @description End (exclusive) */
                 to?: string;
-                /** @description Comma list of user, key, team, model, provider, status, tag. */
+                /** @description Comma list of user, key, team, model, provider, status, tag, service_account. */
                 group_by?: string;
                 /** @description Required when grouping by tag. */
                 tag_key?: string;
@@ -2173,7 +2541,7 @@ export interface operations {
                 from?: string;
                 /** @description End (exclusive) */
                 to?: string;
-                /** @description Comma list of user, key, team, model, provider, status, tag. */
+                /** @description Comma list of user, key, team, model, provider, status, tag, service_account. */
                 group_by?: string;
                 /** @description Required when grouping by tag. */
                 tag_key?: string;
@@ -2430,6 +2798,372 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listOrgBudgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listSharedBudgets: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description The id of the last item of the previous page. */
+                after?: components["parameters"]["After"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The budgets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedBudgetList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createSharedBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedBudgetCreate"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedBudget"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSharedBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The budget. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedBudget"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteSharedBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateSharedBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedBudgetPatch"];
+            };
+        };
+        responses: {
+            /** @description Renamed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedBudget"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putSharedBudgetPeriod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                period: "daily" | "weekly" | "monthly" | "total";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetPut"];
+            };
+        };
+        responses: {
+            /** @description The budget. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Budget"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteSharedBudgetPeriod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                period: "daily" | "weekly" | "monthly" | "total";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putOrgBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                period: "daily" | "weekly" | "monthly" | "total";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetPut"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Budget"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteOrgBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                period: "daily" | "weekly" | "monthly" | "total";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listTeamBudgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putTeamBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                period: "daily" | "weekly" | "monthly" | "total";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetPut"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Budget"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteTeamBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                period: "daily" | "weekly" | "monthly" | "total";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
@@ -2933,6 +3667,121 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    listModelDeployments: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description The id of the last item of the previous page. */
+                after?: components["parameters"]["After"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelDeploymentList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createModelDeployment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelDeploymentCreate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelDeployment"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteModelDeployment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateModelDeployment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelDeploymentPatch"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelDeployment"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     getPlaygroundInfo: {
         parameters: {
             query?: never;
@@ -3127,6 +3976,292 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listServiceAccounts: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description The id of the last item of the previous page. */
+                after?: components["parameters"]["After"];
+                /** @description Only the accounts of this team. */
+                team_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceAccountList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createServiceAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceAccountCreate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceAccount"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getServiceAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceAccount"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteServiceAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateServiceAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceAccountPatch"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceAccount"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getServiceAccountPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyPolicy"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putServiceAccountPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyPolicy"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyPolicy"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listServiceAccountBudgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putServiceAccountBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                period: "daily" | "weekly" | "monthly" | "total";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetPut"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Budget"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteServiceAccountBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                period: "daily" | "weekly" | "monthly" | "total";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

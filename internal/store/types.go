@@ -35,12 +35,14 @@ const (
 	ScopeOrg  ScopeType = "org"
 	ScopeTeam ScopeType = "team"
 	ScopeKey  ScopeType = "key"
+	// ScopeServiceAccount sits between the team and key scopes.
+	ScopeServiceAccount ScopeType = "service_account"
 )
 
 // Valid reports whether s is a known scope type.
 func (s ScopeType) Valid() bool {
 	switch s {
-	case ScopeOrg, ScopeTeam, ScopeKey:
+	case ScopeOrg, ScopeTeam, ScopeKey, ScopeServiceAccount, ScopeShared:
 		return true
 	}
 	return false
@@ -142,6 +144,20 @@ type TeamMember struct {
 	CreatedAt time.Time
 }
 
+// ServiceAccount is a non-human identity owned by a team. It has keys, a policy
+// and budgets of its own and no way to sign in.
+type ServiceAccount struct {
+	ID       string
+	OrgID    string
+	TeamID   string
+	Name     string
+	Disabled bool
+	// CreatedBy is the id of the user who created it, kept as a record only.
+	CreatedBy string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 // VirtualKey is a gateway API key. Only its hash and display prefix are stored.
 type VirtualKey struct {
 	ID    string
@@ -156,8 +172,11 @@ type VirtualKey struct {
 	UserID    *string
 	TeamID    *string
 	ConfigID  *string
-	Metadata  json.RawMessage
-	Disabled  bool
+	// ServiceAccountID is set for a service account's key, which has no
+	// UserID. It is fixed at creation: UpdateVirtualKey ignores it.
+	ServiceAccountID *string
+	Metadata         json.RawMessage
+	Disabled         bool
 	// ExpiresAt is the zero time for a key that never expires.
 	ExpiresAt time.Time
 	CreatedAt time.Time

@@ -130,12 +130,20 @@ func memberFrom(r sqlcgen.TeamMember) store.TeamMember {
 	return store.TeamMember{TeamID: r.TeamID, UserID: r.UserID, Role: store.Role(r.Role), CreatedAt: fromMS(r.CreatedAt)}
 }
 
+func serviceAccountFrom(r sqlcgen.ServiceAccount) store.ServiceAccount {
+	return store.ServiceAccount{
+		ID: r.ID, OrgID: r.OrgID, TeamID: r.TeamID, Name: r.Name, Disabled: r.Disabled, CreatedBy: r.CreatedBy,
+		CreatedAt: fromMS(r.CreatedAt), UpdatedAt: fromMS(r.UpdatedAt),
+	}
+}
+
 func keyFrom(r sqlcgen.VirtualKey) store.VirtualKey {
 	return store.VirtualKey{
 		ID: r.ID, OrgID: r.OrgID, Name: r.Name, KeyHash: r.KeyHash, KeyPrefix: r.KeyPrefix,
 		UserID: strPtr(r.UserID), TeamID: strPtr(r.TeamID), ConfigID: strPtr(r.ConfigID),
 		Metadata: jsonRaw(r.Metadata), Disabled: r.Disabled, ExpiresAt: fromMS(r.ExpiresAt),
-		CreatedAt: fromMS(r.CreatedAt), UpdatedAt: fromMS(r.UpdatedAt),
+		ServiceAccountID: strPtr(r.ServiceAccountID),
+		CreatedAt:        fromMS(r.CreatedAt), UpdatedAt: fromMS(r.UpdatedAt),
 	}
 }
 

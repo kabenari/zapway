@@ -21,7 +21,10 @@ type AdmitRequest struct {
 	Eff  *Effective
 	// Rates lists every candidate target's price; the reservation is priced at
 	// the most expensive (D3). One entry until WI-16 resolves several.
-	Rates           []pricing.Rates
+	Rates []pricing.Rates
+	// Providers is the provider id of each entry of Rates. Budgets limited to a
+	// provider need it; without it they apply to no target.
+	Providers       []string
 	InputTokens     int // estimated prompt tokens (bytes / 3.5)
 	RequestedOutput int // request's max_tokens / max_completion_tokens; 0 = unset
 	ModelMaxOutput  int // catalogue Meta.MaxOutputTokens; 0 = unknown
@@ -115,13 +118,31 @@ func (a *Admitter) Acquire(keyID string, limit int64) (release func(), err error
 // once; later calls are no-ops. A nil *Ticket is valid and does nothing.
 type Ticket struct {
 	a        *Admitter
-	entries  []*budgetEntry
-	resCost  int64
-	rpm      *bucket // non-nil when an RPM token was taken
-	tpm      *bucket // non-nil when TPM tokens were taken
+	entries  []heldBudget
+	served   string   // provider that served; see Served
+	spent    []string // providers dropped because their budget is used up
+	rpm      *bucket  // non-nil when an RPM token was taken
+	tpm      *bucket  // non-nil when TPM tokens were taken
 	tpmTaken float64
 	clamped  int
 	done     atomic.Bool
+}
+
+// Served names the provider that served the request, so Settle charges the
+// budgets limited to it. Call it before Settle, from the same goroutine.
+func (t *Ticket) Served(providerID string) {
+	if t != nil {
+		t.served = providerID
+	}
+}
+
+// SpentProviders lists the providers of AdmitRequest.Providers whose budget
+// cannot take this request. The caller must not send it to them.
+func (t *Ticket) SpentProviders() []string {
+	if t == nil {
+		return nil
+	}
+	return t.spent
 }
 
 // ClampedOutput is the per-choice output limit strict mode imposed, or 0 when
@@ -143,11 +164,15 @@ func (t *Ticket) Settle(tokens int, cost int64) {
 	cost = max(cost, 0)
 	if len(t.entries) > 0 {
 		t.a.led.mu.Lock()
-		for _, e := range t.entries {
-			e.reserved = max(e.reserved-t.resCost, 0)
-			e.rollover(now)
-			e.spent = satAdd(e.spent, cost)
-			e.dirty = true
+		for _, h := range t.entries {
+			h.e.reserved = max(h.e.reserved-h.res, 0)
+			// A budget limited to another provider is not charged.
+			if h.provider != "" && h.provider != t.served {
+				continue
+			}
+			h.e.rollover(now)
+			h.e.spent = satAdd(h.e.spent, cost)
+			h.e.dirty = true
 		}
 		t.a.led.mu.Unlock()
 	}
@@ -180,8 +205,8 @@ func (t *Ticket) unreserve() {
 	}
 	t.a.led.mu.Lock()
 	defer t.a.led.mu.Unlock()
-	for _, e := range t.entries {
-		e.reserved = max(e.reserved-t.resCost, 0)
+	for _, h := range t.entries {
+		h.e.reserved = max(h.e.reserved-h.res, 0)
 	}
 }
 
@@ -199,15 +224,6 @@ func (t *Ticket) Release() {
 	if t.tpm != nil {
 		t.tpm.give(now, t.tpmTaken)
 	}
-}
-
-// maxCost prices a reservation at the most expensive rate.
-func maxCost(rates []pricing.Rates, in, out int) int64 {
-	var m int64
-	for _, r := range rates {
-		m = max(m, r.Cost(canonical.Usage{PromptTokens: in, CompletionTokens: out}))
-	}
-	return m
 }
 
 // Admit applies, in order: RPM, TPM, budgets. Any failure refunds what the
@@ -306,94 +322,215 @@ func (b *bucket) capacityNow() float64 {
 	return b.capacity
 }
 
+// heldBudget is one budget a request draws on and what it reserved there.
+type heldBudget struct {
+	e        *budgetEntry
+	provider string // "" counts every provider
+	res      int64
+}
+
+// maxOutput is the largest output, up to out, whose cost stays below the
+// budget's balance.
+func (h heldBudget) maxOutput(cost func(provider string, o int) int64, out int) int {
+	room := h.e.avail()
+	switch {
+	case cost(h.provider, out) < room:
+		return out
+	case cost(h.provider, 0) >= room:
+		return 0
+	}
+	lo, hi := 0, out // lo fits, hi does not
+	for hi-lo > 1 {
+		if mid := lo + (hi-lo)/2; cost(h.provider, mid) < room {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return lo
+}
+
 // reserve is the budget step. Under the ledger mutex it checks every entry of
-// key, team and org, and charges the reservation to all of them, so concurrent
-// requests see each other's reservations. It returns the strict-mode output
-// clamp (0 when none) and fills t.entries and t.resCost.
+// key, shared, team, service account and org, and charges the reservation to
+// all of them, so concurrent requests see each other's reservations. A budget
+// limited to a provider covers that provider's targets only; a provider whose
+// budget cannot take the request is dropped while another target remains. It
+// returns the strict-mode output clamp (0 when none) and fills t.entries and
+// t.spent.
 func (a *Admitter) reserve(t *Ticket, req AdmitRequest, eff *Effective, now time.Time, in, out, choices int) (clamp int, err error) {
 	if req.Snap == nil { // no snapshot, no budgets: only rate limits apply
 		return 0, nil
+	}
+	providerOf := func(i int) string {
+		if i < len(req.Providers) {
+			return req.Providers[i]
+		}
+		return ""
 	}
 	l := a.led
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	var buf [12]*budgetEntry // 3 scopes x 4 periods
+	var buf [16]heldBudget // usually enough; grows when a key has many budgets
 	es := buf[:0]
-	es = append(es, l.scopeEntries(req.Snap, ledgerKey{store.ScopeKey, req.Key.ID}, now)...)
-	if req.Key.TeamID != "" {
-		es = append(es, l.scopeEntries(req.Snap, ledgerKey{store.ScopeTeam, req.Key.TeamID}, now)...)
+	add := func(scope store.ScopeType, id, provider string) {
+		for _, e := range l.scopeEntries(req.Snap, ledgerKey{scope, id}, now) {
+			es = append(es, heldBudget{e: e, provider: provider})
+		}
 	}
-	es = append(es, l.scopeEntries(req.Snap, ledgerKey{store.ScopeOrg, req.Key.OrgID}, now)...)
+	add(store.ScopeKey, req.Key.ID, "")
+	for _, b := range req.Snap.SharedBudgets(req.Key.ID) {
+		// A provider budget matters only when the request can reach it.
+		if b.ProviderID == "" || slices.Contains(req.Providers, b.ProviderID) {
+			add(store.ScopeShared, b.ID, b.ProviderID)
+		}
+	}
+	if req.Key.TeamID != "" {
+		add(store.ScopeTeam, req.Key.TeamID, "")
+	}
+	if req.Key.ServiceAccountID != "" {
+		add(store.ScopeServiceAccount, req.Key.ServiceAccountID, "")
+	}
+	add(store.ScopeOrg, req.Key.OrgID, "")
 	if len(es) == 0 {
 		return 0, nil
 	}
 	// An unpriced target would cost 0 and pass any budget. No rates at all is
 	// the same thing.
-	if len(req.Rates) == 0 || slices.ContainsFunc(req.Rates, func(r pricing.Rates) bool { return !r.Priced() }) {
+	if len(req.Rates) == 0 {
 		return 0, ErrUnpriced
 	}
-	for _, e := range es {
-		e.rollover(now)
+	for _, h := range es {
+		for i, r := range req.Rates {
+			if (h.provider == "" || h.provider == providerOf(i)) && !r.Priced() {
+				return 0, ErrUnpriced
+			}
+		}
+		h.e.rollover(now)
 	}
 
-	cost := func(o int) int64 {
-		return maxCost(req.Rates, in, int(min(satMul(int64(o), int64(choices)), math.MaxInt)))
+	strict := eff.Enforcement() == EnforceStrict
+	var dropped []string
+	// cost is the most expensive target the budget covers, among those still
+	// allowed.
+	cost := func(provider string, o int) int64 {
+		tokens := int(min(satMul(int64(o), int64(choices)), math.MaxInt))
+		var m int64
+		for i, r := range req.Rates {
+			p := providerOf(i)
+			if (provider != "" && provider != p) || slices.Contains(dropped, p) {
+				continue
+			}
+			m = max(m, r.Cost(canonical.Usage{PromptTokens: in, CompletionTokens: tokens}))
+		}
+		return m
 	}
-	resCost := cost(out)
+	dropped = spentProviders(es, req, cost, out, strict)
+	t.spent = dropped
+	es = slices.DeleteFunc(es, func(h heldBudget) bool { return slices.Contains(dropped, h.provider) })
 
-	if eff.Enforcement() == EnforceStrict {
-		room := es[0].avail()
-		for _, e := range es[1:] {
-			room = min(room, e.avail())
-		}
-		if resCost >= room && req.NoOutput { // nothing to clamp: reject plainly
-			bad := es[0]
-			for _, e := range es {
-				if e.avail() <= resCost {
-					bad = e
-					break
-				}
+	refuse := func(bad heldBudget) *QuotaError {
+		return &QuotaError{Kind: QuotaBudget, Scope: bad.e.scope, Period: bad.e.period}
+	}
+	// firstShort names the first budget that cannot pay for o output tokens.
+	firstShort := func(o int) heldBudget {
+		for _, h := range es {
+			if h.e.avail() <= cost(h.provider, o) {
+				return h
 			}
-			return 0, &QuotaError{Kind: QuotaBudget, Scope: bad.scope, Period: bad.period}
 		}
-		if resCost >= room { // the whole reservation does not fit
-			best := 0
-			if cost(0) < room {
-				lo, hi := 0, out // lo fits, hi does not
-				for hi-lo > 1 {
-					if mid := lo + (hi-lo)/2; cost(mid) < room {
-						lo = mid
-					} else {
-						hi = mid
-					}
-				}
-				best = lo
+		return es[0]
+	}
+	final := out
+	switch {
+	case !strict:
+		for _, h := range es {
+			if h.e.avail() <= 0 {
+				return 0, refuse(h)
 			}
+		}
+	case req.NoOutput: // nothing to clamp: reject plainly
+		for _, h := range es {
+			if cost(h.provider, out) >= h.e.avail() {
+				return 0, refuse(h)
+			}
+		}
+	default:
+		fits := true
+		best := out
+		for _, h := range es {
+			if cost(h.provider, out) >= h.e.avail() {
+				fits = false
+				best = min(best, h.maxOutput(cost, out))
+			}
+		}
+		if !fits { // the whole reservation does not fit
 			if best < StrictMinOutput {
-				floor := cost(StrictMinOutput)
-				bad := es[0]
-				for _, e := range es {
-					if e.avail() <= floor {
-						bad = e
-						break
-					}
-				}
-				return 0, &QuotaError{Kind: QuotaBudget, Scope: bad.scope, Period: bad.period, MaxOutput: best, Strict: true}
+				qe := refuse(firstShort(StrictMinOutput))
+				qe.MaxOutput, qe.Strict = best, true
+				return 0, qe
 			}
-			clamp, resCost = best, cost(best)
-		}
-	} else {
-		for _, e := range es {
-			if e.avail() <= 0 {
-				return 0, &QuotaError{Kind: QuotaBudget, Scope: e.scope, Period: e.period}
-			}
+			clamp, final = best, best
 		}
 	}
 
-	for _, e := range es {
-		e.reserved = satAdd(e.reserved, resCost)
+	for i := range es {
+		es[i].res = cost(es[i].provider, final)
+		es[i].e.reserved = satAdd(es[i].e.reserved, es[i].res)
 	}
-	t.entries, t.resCost = slices.Clone(es), resCost
+	t.entries = slices.Clone(es)
 	return clamp, nil
+}
+
+// spentProviders returns the providers whose budget cannot take this request,
+// as long as another target remains; otherwise none, so the budget check
+// refuses the request and names the budget. In strict mode a provider whose
+// budget only fits a clamped output is dropped too, when another target fits
+// the whole reservation.
+func spentProviders(es []heldBudget, req AdmitRequest, cost func(string, int) int64, out int, strict bool) []string {
+	const (
+		fitsWhole   = iota // the whole reservation
+		fitsClamped        // strict: at least StrictMinOutput
+		spent
+	)
+	var state map[string]int
+	for _, h := range es {
+		if h.provider == "" {
+			continue
+		}
+		s := fitsWhole
+		switch room := h.e.avail(); {
+		case !strict:
+			if room <= 0 {
+				s = spent
+			}
+		case cost(h.provider, out) < room:
+		case !req.NoOutput && out > StrictMinOutput && cost(h.provider, StrictMinOutput) < room:
+			s = fitsClamped
+		default:
+			s = spent
+		}
+		if state == nil {
+			state = map[string]int{}
+		}
+		state[h.provider] = max(state[h.provider], s)
+	}
+	if state == nil {
+		return nil
+	}
+	best := spent
+	for _, p := range req.Providers {
+		best = min(best, state[p]) // a provider without a budget is fitsWhole
+	}
+	if best == spent {
+		return nil
+	}
+	var drop []string
+	for p, s := range state {
+		if s > best {
+			drop = append(drop, p)
+		}
+	}
+	slices.Sort(drop)
+	return drop
 }

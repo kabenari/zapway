@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { type Key, useCreateKey, useDeleteKey, useKeys, useMe, useUpdateKey } from "@/api/queries";
+import { useServiceAccounts } from "@/api/serviceAccountQueries";
 import { useConfigs } from "@/api/wi24Queries";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice } from "@/components/ErrorNotice";
@@ -29,13 +30,22 @@ const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "Nev
 function KeyRow({ k, me, now }: { k: Key; me: string | undefined; now: number }) {
   const update = useUpdateKey();
   const del = useDeleteKey();
+  const accounts = useServiceAccounts();
   const [confirming, setConfirming] = useState(false);
   const status = keyStatus(k, now);
   return (
     <TR>
       <TD className="font-medium">{k.name}</TD>
       <TD className="font-mono">{k.prefix}</TD>
-      <TD>{k.user_id === null ? "" : k.user_id === me ? "you" : k.user_id}</TD>
+      <TD>
+        {k.service_account_id
+          ? `${accounts.data?.find((a) => a.id === k.service_account_id)?.name ?? k.service_account_id} (service account)`
+          : k.user_id === null
+            ? ""
+            : k.user_id === me
+              ? "you"
+              : k.user_id}
+      </TD>
       <TD>
         <Badge tone={tone[status]}>{status}</Badge>
         {!k.has_limits && (
@@ -74,7 +84,7 @@ function KeyRow({ k, me, now }: { k: Key; me: string | undefined; now: number })
   );
 }
 
-function CreateKeyDialog() {
+export function CreateKeyDialog({ teamId, accountId }: { teamId?: string; accountId?: string }) {
   const create = useCreateKey();
   const configs = useConfigs();
   const [configId, setConfigId] = useState("");
@@ -108,7 +118,7 @@ function CreateKeyDialog() {
       expires_at = t.toISOString();
     }
     create.mutate(
-      { name: n, ...body, expires_at, ...(configId ? { config_id: configId } : {}) },
+      { name: n, ...body, expires_at, ...(configId ? { config_id: configId } : {}), ...(teamId ? { team_id: teamId } : {}), ...(accountId ? { service_account_id: accountId } : {}) },
       {
         onSuccess: (k) => {
           setPlaintext(k.key);
@@ -140,7 +150,11 @@ function CreateKeyDialog() {
         </DialogTrigger>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogTitle>Create key</DialogTitle>
-          <DialogDescription>The key is shown once, right after it is created.</DialogDescription>
+          <DialogDescription>
+            The key is shown once, right after it is created.
+            {accountId ? " It belongs to the service account; the account's, team's and organisation's budgets apply to it too." : ""}
+            {teamId ? " It belongs to the team, and the team's and organisation's budgets apply to it too." : ""}
+          </DialogDescription>
           <form noValidate onSubmit={submit} className="space-y-3">
             <div className="space-y-1">
               <Label htmlFor="k-name">Name</Label>
@@ -186,6 +200,30 @@ function CreateKeyDialog() {
   );
 }
 
+/** KeyTable lists keys with their settings, disable and delete actions. */
+export function KeyTable({ label, rows, me, now }: { label: string; rows: Key[]; me: string | undefined; now: number }) {
+  return (
+    <Table aria-label={label}>
+      <THead>
+        <TR>
+          <TH>Name</TH>
+          <TH>Prefix</TH>
+          <TH>Owner</TH>
+          <TH>Status</TH>
+          <TH>Expires</TH>
+          <TH>Created</TH>
+          <TH>Actions</TH>
+        </TR>
+      </THead>
+      <TBody>
+        {rows.map((k) => (
+          <KeyRow key={k.id} k={k} me={me} now={now} />
+        ))}
+      </TBody>
+    </Table>
+  );
+}
+
 /** KeysPage lists virtual keys and creates, disables and deletes them. */
 export function KeysPage() {
   const q = useKeys();
@@ -200,24 +238,7 @@ export function KeysPage() {
       <ErrorNotice error={q.error} />
       {q.isSuccess && rows.length === 0 && <p className="text-slate-600">No keys yet. Create one for your first client.</p>}
       {rows.length > 0 && (
-        <Table aria-label="Keys">
-          <THead>
-            <TR>
-              <TH>Name</TH>
-              <TH>Prefix</TH>
-              <TH>Owner</TH>
-              <TH>Status</TH>
-              <TH>Expires</TH>
-              <TH>Created</TH>
-              <TH>Actions</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {rows.map((k) => (
-              <KeyRow key={k.id} k={k} me={me.data?.id} now={q.dataUpdatedAt} />
-            ))}
-          </TBody>
-        </Table>
+        <KeyTable label="Keys" rows={rows} me={me.data?.id} now={q.dataUpdatedAt} />
       )}
       {q.hasNextPage && (
         <Button variant="outline" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>

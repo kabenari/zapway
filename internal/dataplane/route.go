@@ -35,14 +35,26 @@ func (h *chatHandler) checkLeaf(snap *snapshot.Snapshot, need provider.Capabilit
 	}
 }
 
-// planPricing returns the resolved price of every usable leaf and the largest
-// catalogue output limit among them. The limit is 0 (no cap) when any leaf has
-// no known limit, because a cap from the other leaves could be wrong for it.
-func (h *chatHandler) planPricing(plan *router.Plan) (rates []pricing.Rates, maxOutput int) {
+// withoutProviders is check with every leaf of the given providers refused,
+// for providers whose budget cannot take the request.
+func withoutProviders(check func(*router.Leaf) router.Reason, spent []string) func(*router.Leaf) router.Reason {
+	return func(l *router.Leaf) router.Reason {
+		if slices.Contains(spent, l.Provider.ID) {
+			return router.ReasonBudgetSpent
+		}
+		return check(l)
+	}
+}
+
+// planPricing returns the resolved price and provider of every leaf that can
+// serve, and the largest catalogue output limit among them. The limit is 0 (no
+// cap) when any leaf has no known limit, because a cap from the other leaves
+// could be wrong for it.
+func (h *chatHandler) planPricing(plan *router.Plan) (rates []pricing.Rates, providers []string, maxOutput int) {
 	known := true
-	for _, l := range plan.Leaves() {
+	for _, l := range plan.Servable() {
 		r, _ := h.pricing.Resolve(l.Provider.Type, l.Model.UpstreamID, l.Model.Pricing)
-		rates = append(rates, r)
+		rates, providers = append(rates, r), append(providers, l.Provider.ID)
 		meta, ok := h.pricing.Meta(l.Provider.Type, l.Model.UpstreamID)
 		if !ok || meta.MaxOutputTokens <= 0 {
 			known = false
@@ -53,7 +65,7 @@ func (h *chatHandler) planPricing(plan *router.Plan) (rates []pricing.Rates, max
 	if !known {
 		maxOutput = 0
 	}
-	return rates, maxOutput
+	return rates, providers, maxOutput
 }
 
 // routeError maps a Resolve or Run failure to the client error. Every message

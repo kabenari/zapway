@@ -65,6 +65,7 @@ function Node({ node, path, weighted, onChange, onRemove }: NodeProps) {
             {mode === "" && <option value="">Not set</option>}
             <option value="fallback">Fallback</option>
             <option value="loadbalance">Load balance</option>
+            <option value="roundrobin">Round robin</option>
             <option value="single">Single</option>
           </Select>
         ) : (
@@ -159,7 +160,7 @@ function Node({ node, path, weighted, onChange, onRemove }: NodeProps) {
               key={i}
               node={t}
               path={`${path}.${i + 1}`}
-              weighted={mode === "loadbalance"}
+              weighted={mode === "loadbalance" || mode === "roundrobin"}
               onChange={(next) => setTarget(i, next)}
               onRemove={() => onChange({ ...node, targets: node.targets?.filter((_, j) => j !== i) ?? [] })}
             />

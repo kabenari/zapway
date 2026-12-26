@@ -72,6 +72,48 @@ func (q *Queries) CreateOrg(ctx context.Context, arg CreateOrgParams) (Org, erro
 	return i, err
 }
 
+const createServiceAccount = `-- name: CreateServiceAccount :one
+INSERT INTO service_accounts (id, org_id, team_id, name, disabled, created_by, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, org_id, team_id, name, disabled, created_by, created_at, updated_at
+`
+
+type CreateServiceAccountParams struct {
+	ID        string
+	OrgID     string
+	TeamID    string
+	Name      string
+	Disabled  bool
+	CreatedBy string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+func (q *Queries) CreateServiceAccount(ctx context.Context, arg CreateServiceAccountParams) (ServiceAccount, error) {
+	row := q.db.QueryRowContext(ctx, createServiceAccount,
+		arg.ID,
+		arg.OrgID,
+		arg.TeamID,
+		arg.Name,
+		arg.Disabled,
+		arg.CreatedBy,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	var i ServiceAccount
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.TeamID,
+		&i.Name,
+		&i.Disabled,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createTeam = `-- name: CreateTeam :one
 INSERT INTO teams (id, org_id, slug, name, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?)
@@ -174,6 +216,18 @@ func (q *Queries) DeleteOrg(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected()
 }
 
+const deleteServiceAccount = `-- name: DeleteServiceAccount :execrows
+DELETE FROM service_accounts WHERE id = ?
+`
+
+func (q *Queries) DeleteServiceAccount(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteServiceAccount, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteTeam = `-- name: DeleteTeam :execrows
 DELETE FROM teams WHERE id = ?
 `
@@ -226,6 +280,26 @@ func (q *Queries) GetOrgBySlug(ctx context.Context, slug string) (Org, error) {
 		&i.ID,
 		&i.Slug,
 		&i.Name,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getServiceAccount = `-- name: GetServiceAccount :one
+SELECT id, org_id, team_id, name, disabled, created_by, created_at, updated_at FROM service_accounts WHERE id = ?
+`
+
+func (q *Queries) GetServiceAccount(ctx context.Context, id string) (ServiceAccount, error) {
+	row := q.db.QueryRowContext(ctx, getServiceAccount, id)
+	var i ServiceAccount
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.TeamID,
+		&i.Name,
+		&i.Disabled,
+		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -320,6 +394,42 @@ func (q *Queries) ListOrgs(ctx context.Context) ([]Org, error) {
 			&i.ID,
 			&i.Slug,
 			&i.Name,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listServiceAccounts = `-- name: ListServiceAccounts :many
+SELECT id, org_id, team_id, name, disabled, created_by, created_at, updated_at FROM service_accounts WHERE org_id = ? ORDER BY created_at, id
+`
+
+func (q *Queries) ListServiceAccounts(ctx context.Context, orgID string) ([]ServiceAccount, error) {
+	rows, err := q.db.QueryContext(ctx, listServiceAccounts, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ServiceAccount
+	for rows.Next() {
+		var i ServiceAccount
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.TeamID,
+			&i.Name,
+			&i.Disabled,
+			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -539,6 +649,39 @@ func (q *Queries) UpdateOrg(ctx context.Context, arg UpdateOrgParams) (Org, erro
 		&i.ID,
 		&i.Slug,
 		&i.Name,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateServiceAccount = `-- name: UpdateServiceAccount :one
+UPDATE service_accounts SET name = ?, disabled = ?, updated_at = ? WHERE id = ?
+RETURNING id, org_id, team_id, name, disabled, created_by, created_at, updated_at
+`
+
+type UpdateServiceAccountParams struct {
+	Name      string
+	Disabled  bool
+	UpdatedAt int64
+	ID        string
+}
+
+func (q *Queries) UpdateServiceAccount(ctx context.Context, arg UpdateServiceAccountParams) (ServiceAccount, error) {
+	row := q.db.QueryRowContext(ctx, updateServiceAccount,
+		arg.Name,
+		arg.Disabled,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	var i ServiceAccount
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.TeamID,
+		&i.Name,
+		&i.Disabled,
+		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

@@ -1,3 +1,5 @@
+import type { components } from "@/api/schema";
+import type { ModelDeployment } from "@/api/deploymentQueries";
 import type { KeyLimitsBody } from "@/components/KeyLimits";
 import type { Alias, Budget, Config, KeyPolicy } from "@/api/wi24Queries";
 import type { Credential, Key, Model, Provider, ProviderManifest, User } from "@/api/queries";
@@ -61,6 +63,7 @@ export function key(over: Partial<Key> = {}): Key {
     prefix: "gw-abcd",
     user_id: adminUser.id,
     team_id: null,
+    service_account_id: null,
     config_id: null,
     metadata: {},
     disabled: false,
@@ -68,6 +71,7 @@ export function key(over: Partial<Key> = {}): Key {
     created_at: NOW,
     updated_at: NOW,
     has_limits: true,
+    budget_ids: [],
     ...over,
   };
 }
@@ -82,10 +86,12 @@ export interface FakeState {
   keys: Key[];
   configs: Config[];
   aliases: Alias[];
+  modelDeployments: ModelDeployment[];
   /** upstream is what the fake provider reports it serves. */
   upstream: string[];
   policy: KeyPolicy;
   budgets: Budget[];
+  sharedBudgets: components["schemas"]["SharedBudget"][];
   /** dataPlaneUrl is GW_PUBLIC_URL; "" when unset. */
   dataPlaneUrl: string;
   /** pageSize limits list pages so tests can exercise "Load more". */
@@ -152,9 +158,11 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     keys: [],
     configs: [],
     aliases: [],
+    modelDeployments: [],
     upstream: [],
     policy: {},
     budgets: [],
+    sharedBudgets: [],
     dataPlaneUrl: "https://gw.example.test",
     pageSize: 100,
     ...init,
@@ -201,6 +209,29 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     if (req.method === "GET" && path === "/provider-types") return json(200, { data: state.types });
 
     let m: RegExpMatchArray | null;
+    // shared budgets
+    if (path === "/shared-budgets") {
+      if (req.method === "GET") return json(200, page(state.sharedBudgets, url.searchParams, state.pageSize));
+      const b = body as { name: string; provider_id?: string; budgets: { period: "daily"; limit_usd: number }[] };
+      const made = {
+        id: `sbud_${state.sharedBudgets.length + 1}`,
+        name: b.name,
+        provider_id: b.provider_id ?? null,
+        budgets: b.budgets.map((x) => ({ ...x, spent_usd: 0, reset_at: null })),
+        key_count: 0,
+        created_at: "2026-06-01T12:00:00Z",
+        updated_at: "2026-06-01T12:00:00Z",
+      };
+      state.sharedBudgets.push(made);
+      return json(201, made);
+    }
+    if ((m = path.match(/^\/shared-budgets\/([^/]+)$/)) && req.method === "DELETE") {
+      const sb = state.sharedBudgets.find((x) => x.id === m?.[1]);
+      if (sb && sb.key_count > 0) return json(409, errBody("in_use", "The resource is still referenced by another resource."));
+      state.sharedBudgets = state.sharedBudgets.filter((x) => x !== sb);
+      return new Response(null, { status: 204 });
+    }
+
     // providers
     if (path === "/providers") {
       if (req.method === "GET") return json(200, page(state.providers, url.searchParams, state.pageSize));
@@ -299,6 +330,23 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
       state.aliases.push(a);
       return json(201, a);
     }
+    if (path === "/model-deployments") {
+      if (req.method === "GET") return json(200, page(state.modelDeployments, url.searchParams, state.pageSize));
+      const b = body as { name: string; deployments: { model: string; weight?: number }[] };
+      const d = { id: id("als"), config_id: id("cfg"), created_at: NOW, updated_at: NOW, name: b.name, deployments: b.deployments.map((x) => ({ weight: 1, ...x })) };
+      state.modelDeployments.push(d);
+      return json(201, d);
+    }
+    if ((m = path.match(/^\/model-deployments\/([^/]+)$/))) {
+      const d = state.modelDeployments.find((x) => x.id === m?.[1]);
+      if (!d) return json(404, errBody("not_found", "Model not found."));
+      if (req.method === "DELETE") {
+        state.modelDeployments = state.modelDeployments.filter((x) => x !== d);
+        return new Response(null, { status: 204 });
+      }
+      const b = body as { name: string; deployments: { model: string; weight?: number }[] };
+      return json(200, Object.assign(d, { name: b.name, deployments: b.deployments.map((x) => ({ weight: 1, ...x })) }));
+    }
     if (/^\/keys\/[^/]+\/policy$/.test(path)) {
       if (req.method === "PUT") state.policy = body as KeyPolicy;
       return json(200, state.policy);
@@ -323,6 +371,7 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
       const model = (body as { request: { model: string } }).request.model;
       return sse(playgroundFrames(model));
     }
+    if (path === "/service-accounts" && req.method === "GET") return json(200, { data: [], next_after: null });
     // keys
     if (path === "/keys") {
       if (req.method === "GET") return json(200, page(state.keys, url.searchParams, state.pageSize));

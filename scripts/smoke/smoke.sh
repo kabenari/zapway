@@ -134,6 +134,73 @@ admin_wi43() {
   [[ "$HTTP_CODE" == 204 ]] || fail "password change user removed" "HTTP $HTTP_CODE"
 }
 
+# WI-55: team budgets and the team filter on keys. Uses and removes a throwaway
+# team. Reads AH and A from admin_smoke.
+admin_wi55() {
+  local tid=""
+  http POST "$A/teams" "$(jq -nc --arg s "smoke-team-$$" '{slug:$s}')" "$AH"
+  if [[ "$HTTP_CODE" != 201 ]]; then fail "admin create team" "HTTP $HTTP_CODE: $(short_err)"; return; fi
+  tid="$(jq -r .id <<<"$HTTP_BODY")"; pass "admin create team"
+  http PUT "$A/teams/$tid/budgets/monthly" '{"limit_usd":5}' "$AH"
+  [[ "$HTTP_CODE" == 200 ]] && pass "set team budget" || fail "set team budget" "HTTP $HTTP_CODE: $(short_err)"
+  http GET "$A/teams/$tid/budgets" "" "$AH"
+  jq -e '.data[0].limit_usd == 5' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "read team budget" || fail "read team budget" "HTTP $HTTP_CODE"
+  http DELETE "$A/teams/$tid/budgets/monthly" "" "$AH"
+  [[ "$HTTP_CODE" == 204 ]] && pass "remove team budget" || fail "remove team budget" "HTTP $HTTP_CODE"
+  http GET "$A/org/budgets" "" "$AH"
+  [[ "$HTTP_CODE" == 200 ]] && pass "read organisation budgets" || fail "read organisation budgets" "HTTP $HTTP_CODE"
+  http GET "$A/keys?team_id=$tid" "" "$AH"
+  jq -e '.data == []' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "keys filtered by team" || fail "keys filtered by team" "HTTP $HTTP_CODE"
+  http DELETE "$A/teams/$tid" "" "$AH"
+  [[ "$HTTP_CODE" == 204 ]] || fail "smoke team removed" "HTTP $HTTP_CODE"
+}
+
+# WI-56: a team's service account with a key and a budget. Removes what it
+# creates. Reads AH and A from admin_smoke.
+admin_wi56() {
+  local tid="" sid="" kid=""
+  http POST "$A/teams" "$(jq -nc --arg s "smoke-sa-team-$$" '{slug:$s}')" "$AH"
+  if [[ "$HTTP_CODE" != 201 ]]; then fail "service account team" "HTTP $HTTP_CODE: $(short_err)"; return; fi
+  tid="$(jq -r .id <<<"$HTTP_BODY")"
+  http POST "$A/service-accounts" "$(jq -nc --arg t "$tid" --arg n "smoke-sa-$$" '{team_id:$t,name:$n}')" "$AH"
+  if [[ "$HTTP_CODE" == 201 ]]; then
+    sid="$(jq -r .id <<<"$HTTP_BODY")"; pass "admin create service account"
+    http POST "$A/keys" "$(key_body "smoke-sa-key-$$" | jq -c --arg s "$sid" '. + {service_account_id:$s}')" "$AH"
+    if [[ "$HTTP_CODE" == 201 ]]; then
+      kid="$(jq -r .id <<<"$HTTP_BODY")"; pass "create service account key"
+    else fail "create service account key" "HTTP $HTTP_CODE: $(short_err)"; fi
+    http PUT "$A/service-accounts/$sid/budgets/monthly" '{"limit_usd":5}' "$AH"
+    [[ "$HTTP_CODE" == 200 ]] && pass "set service account budget" || fail "set service account budget" "HTTP $HTTP_CODE: $(short_err)"
+    http PATCH "$A/service-accounts/$sid" '{"disabled":true}' "$AH"
+    [[ "$HTTP_CODE" == 200 ]] && pass "disable service account" || fail "disable service account" "HTTP $HTTP_CODE"
+    http GET "$A/analytics/usage?group_by=service_account" "" "$AH"
+    [[ "$HTTP_CODE" == 200 ]] && pass "usage by service account" || fail "usage by service account" "HTTP $HTTP_CODE"
+    [[ -n "$kid" ]] && http DELETE "$A/keys/$kid" "" "$AH"
+    http DELETE "$A/service-accounts/$sid" "" "$AH"
+    [[ "$HTTP_CODE" == 204 ]] && pass "delete service account" || fail "delete service account" "HTTP $HTTP_CODE: $(short_err)"
+  else fail "admin create service account" "HTTP $HTTP_CODE: $(short_err)"; fi
+  http DELETE "$A/teams/$tid" "" "$AH"
+  [[ "$HTTP_CODE" == 204 ]] || fail "service account team removed" "HTTP $HTTP_CODE"
+}
+
+# WI-54: a shared budget on a key, which cannot be deleted while used. Removes
+# what it creates. Reads AH and A from admin_smoke.
+admin_wi54() {
+  local bid="" kid=""
+  http POST "$A/shared-budgets" "$(jq -nc --arg n "smoke-shared-$$" '{name:$n, budgets:[{period:"monthly",limit_usd:5}]}')" "$AH"
+  if [[ "$HTTP_CODE" != 201 ]]; then fail "admin create shared budget" "HTTP $HTTP_CODE: $(short_err)"; return; fi
+  bid="$(jq -r .id <<<"$HTTP_BODY")"; pass "admin create shared budget"
+  http POST "$A/keys" "$(key_body "smoke-shared-key-$$" | jq -c --arg b "$bid" 'del(.unlimited_budget) + {budget_ids:[$b]}')" "$AH"
+  if [[ "$HTTP_CODE" == 201 ]]; then
+    kid="$(jq -r .id <<<"$HTTP_BODY")"; pass "create key on shared budget"
+    http DELETE "$A/shared-budgets/$bid" "" "$AH"
+    [[ "$HTTP_CODE" == 409 ]] && pass "shared budget in use stays" || fail "shared budget in use stays" "HTTP $HTTP_CODE"
+    http DELETE "$A/keys/$kid" "" "$AH"
+  else fail "create key on shared budget" "HTTP $HTTP_CODE: $(short_err)"; fi
+  http DELETE "$A/shared-budgets/$bid" "" "$AH"
+  [[ "$HTTP_CODE" == 204 ]] && pass "delete shared budget" || fail "delete shared budget" "HTTP $HTTP_CODE: $(short_err)"
+}
+
 # WI-10: drives the admin API end to end. Everything it creates is deleted at the
 # end. The data plane picks up admin writes after the next snapshot publish, so
 # the data-plane calls retry for up to 5 seconds (20 x 250ms).
@@ -165,6 +232,9 @@ admin_smoke() {
   [[ -n "$id_p" ]] && admin_wi41
   admin_wi27
   admin_wi43
+  admin_wi54
+  admin_wi55
+  admin_wi56
 
   # WI-23: group sums must add up to the totals, whatever traffic the gateway has.
   http GET "$A/analytics/usage?group_by=team,model&limit=1000" "" "$AH"
@@ -334,6 +404,15 @@ admin_wi24() {
   http POST "$A/providers/$id_p/models/import" '{"models":[{"upstream_id":"smoke-import"}]}' "$AH"
   [[ "$HTTP_CODE" == 200 && "$(jq -r '.created | length' <<<"$HTTP_BODY")" == 1 ]] \
     && pass "admin import models" || fail "admin import models" "HTTP $HTTP_CODE: $(short_err)"
+
+  # WI-53: one public name over two deployments, without a hand-written config.
+  http POST "$A/model-deployments" "$(jq -nc --arg n "smoke-model-$$" --arg a "$slug/smoke-model" --arg b "$slug/smoke-import" \
+    '{name:$n, deployments:[{model:$a, weight:2}, {model:$b}]}')" "$AH"
+  if [[ "$HTTP_CODE" == 201 ]]; then
+    pass "admin create model deployment"
+    http DELETE "$A/model-deployments/$(jq -r .id <<<"$HTTP_BODY")" "" "$AH"
+    [[ "$HTTP_CODE" == 204 ]] && pass "admin delete model deployment" || fail "admin delete model deployment" "HTTP $HTTP_CODE"
+  else fail "admin create model deployment" "HTTP $HTTP_CODE: $(short_err)"; fi
 
   http POST "$A/configs" "$(jq -nc --arg n "smoke-$$" --arg m "$slug/smoke-model" \
     '{name:$n, body:{strategy:{mode:"fallback"}, targets:[{model:$m}]}}')" "$AH"

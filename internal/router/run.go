@@ -21,7 +21,8 @@ type Options struct {
 	// Sleep waits for d or until ctx is done, returning ctx's error then.
 	// Tests inject a recorder.
 	Sleep  func(ctx context.Context, d time.Duration) error
-	Rand   func() float64 // [0,1); default math/rand/v2 Float64; tests inject a sequence
+	Rand   func() float64   // [0,1); default math/rand/v2 Float64; tests inject a sequence
+	Now    func() time.Time // times deployment rests; default time.Now
 	Logger *slog.Logger
 }
 
@@ -34,11 +35,16 @@ type Router struct {
 	rnd     func() float64
 	log     *slog.Logger
 	cur     atomic.Pointer[ccache]
+	now     func() time.Time
+	rot     rotations
 }
 
 // New returns a Router.
 func New(o Options) *Router {
-	r := &Router{health: o.Health, timeout: o.DefaultTimeout, sleep: o.Sleep, rnd: o.Rand, log: o.Logger}
+	r := &Router{health: o.Health, timeout: o.DefaultTimeout, sleep: o.Sleep, rnd: o.Rand, log: o.Logger, now: o.Now}
+	if r.now == nil {
+		r.now = time.Now
+	}
 	if r.health == nil {
 		r.health = nopHealth{}
 	}
@@ -152,6 +158,8 @@ func (rn *run) exec(n *rnode) (bool, error) {
 	switch n.n.mode {
 	case strategyLB:
 		return rn.loadBalance(n)
+	case strategyRR:
+		return rn.roundRobin(n)
 	default: // single and fallback walk children in order
 		return rn.fallback(n)
 	}

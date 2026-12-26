@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/zapway/zapway/internal/pricing"
@@ -19,6 +20,7 @@ type Reader interface {
 	ListOrgs(ctx context.Context) ([]store.Org, error)
 	ListTeams(ctx context.Context, orgID string) ([]store.Team, error)
 	ListVirtualKeys(ctx context.Context, orgID string) ([]store.VirtualKey, error)
+	ListServiceAccounts(ctx context.Context, orgID string) ([]store.ServiceAccount, error)
 	ListProviders(ctx context.Context, orgID string) ([]store.Provider, error)
 	ListAllCredentials(ctx context.Context) ([]store.ProviderCredential, error)
 	ListAllModels(ctx context.Context) ([]store.Model, error)
@@ -26,6 +28,8 @@ type Reader interface {
 	ListConfigs(ctx context.Context, orgID string) ([]store.Config, error)
 	ListPolicies(ctx context.Context) ([]store.Policy, error)
 	ListBudgets(ctx context.Context) ([]store.Budget, error)
+	ListSharedBudgets(ctx context.Context, orgID string) ([]store.SharedBudget, error)
+	ListSharedBudgetAttachments(ctx context.Context) ([]store.SharedBudgetAttachment, error)
 }
 
 // Source is a Reader that can also say when the store changed.
@@ -65,6 +69,9 @@ func list[T any](ctx context.Context, what string, fn func(context.Context) ([]T
 // written mid-build therefore never points at a parent that is missing from the
 // build, and Build records an Issue and drops the row if one does. Any such
 // write also signals Store.Changes, so the next build heals the view.
+//
+// Shared budget attachments are the exception, because a key without one would
+// be served with no limit: see the reads around the keys below.
 func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now time.Time) (*Snapshot, error) {
 	orgs, err := list(ctx, "orgs", r.ListOrgs)
 	if err != nil {
@@ -75,6 +82,13 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 		return nil, err
 	}
 	budgets, err := list(ctx, "budgets", r.ListBudgets)
+	if err != nil {
+		return nil, err
+	}
+	// Attachments are read both before and after the keys, and merged. A key
+	// created mid-build has them in the second read, one deleted mid-build in
+	// the first, so a key is never held without its shared budgets.
+	attached, err := list(ctx, "shared budget attachments", r.ListSharedBudgetAttachments)
 	if err != nil {
 		return nil, err
 	}
@@ -97,6 +111,51 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 		}
 		aliases = append(aliases, as...)
 	}
+
+	after, err := list(ctx, "shared budget attachments", r.ListSharedBudgetAttachments)
+	if err != nil {
+		return nil, err
+	}
+	for _, at := range after {
+		if !slices.Contains(attached, at) {
+			attached = append(attached, at)
+		}
+	}
+
+	// A key created with its limits while this build ran can be read without
+	// them, and would be refused until the next build. Read its rows again.
+	late, lateBudgets, err := lateKeyLimits(ctx, r, keys, policies, budgets)
+	if err != nil {
+		return nil, err
+	}
+	policies, budgets = append(policies, late...), append(budgets, lateBudgets...)
+
+	// Service accounts are read after keys, their children.
+	accounts := map[string]store.ServiceAccount{}
+	for _, o := range orgs {
+		sas, err := list(ctx, "service accounts", func(ctx context.Context) ([]store.ServiceAccount, error) { return r.ListServiceAccounts(ctx, o.ID) })
+		if err != nil {
+			return nil, err
+		}
+		for _, sa := range sas {
+			accounts[sa.ID] = sa
+		}
+	}
+
+	// Shared budgets are read before providers, their parents.
+	var shared []store.SharedBudget
+	for _, o := range orgs {
+		bs, err := list(ctx, "shared budgets", func(ctx context.Context) ([]store.SharedBudget, error) { return r.ListSharedBudgets(ctx, o.ID) })
+		if err != nil {
+			return nil, err
+		}
+		shared = append(shared, bs...)
+	}
+	lateShared, err := lateSharedLimits(ctx, r, attached, budgets)
+	if err != nil {
+		return nil, err
+	}
+	budgets = append(budgets, lateShared...)
 
 	var providers []store.Provider
 	var configs []store.Config
@@ -140,6 +199,7 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 		configs:   make(map[string]*Config, len(configs)),
 		policies:  make(map[scopeKey]*Policy, len(policies)),
 		budgets:   make(map[scopeKey][]Budget),
+		keyShared: make(map[string][]*SharedBudget),
 	}
 
 	for _, o := range orgs {
@@ -199,6 +259,13 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 		if k.TeamID != nil {
 			sk.TeamID = *k.TeamID
 		}
+		if k.ServiceAccountID != nil {
+			// The account is the key's identity for usage and logs. A missing
+			// one disables the key.
+			sa, ok := accounts[*k.ServiceAccountID]
+			sk.ServiceAccountID, sk.UserID = *k.ServiceAccountID, *k.ServiceAccountID
+			sk.Disabled = sk.Disabled || !ok || sa.Disabled
+		}
 		if k.ConfigID != nil {
 			sk.ConfigID = *k.ConfigID
 			if _, ok := s.configs[sk.ConfigID]; !ok {
@@ -208,6 +275,23 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 		s.keys[k.KeyHash] = sk
 		s.keysByID[k.ID] = sk
 		keyIDs[k.ID] = struct{}{}
+	}
+
+	sharedByID := make(map[string]*SharedBudget, len(shared))
+	for _, b := range shared {
+		sb := &SharedBudget{ID: b.ID, OrgID: b.OrgID}
+		if b.ProviderID != nil {
+			sb.ProviderID = *b.ProviderID
+		}
+		sharedByID[b.ID] = sb
+	}
+	for _, at := range attached {
+		k, kok := s.keysByID[at.KeyID]
+		b, bok := sharedByID[at.BudgetID]
+		// A row written mid-build heals on the next build.
+		if kok && bok && k.OrgID == b.OrgID {
+			s.keyShared[k.ID] = append(s.keyShared[k.ID], b)
+		}
 	}
 
 	for _, a := range aliases {
@@ -226,8 +310,14 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 		case store.ScopeTeam:
 			_, ok := s.teams[id]
 			return ok
+		case store.ScopeServiceAccount:
+			_, ok := accounts[id]
+			return ok
 		case store.ScopeKey:
 			_, ok := keyIDs[id]
+			return ok
+		case store.ScopeShared:
+			_, ok := sharedByID[id]
 			return ok
 		}
 		return false
@@ -263,6 +353,71 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 	s.stats.Configs = len(s.configs)
 	s.stats.Policies = len(s.policies)
 	return s, nil
+}
+
+// lateKeyLimits returns the key-scope policy and budget rows of the keys that
+// had no policy in policies. It reads nothing when every key has one.
+func lateKeyLimits(ctx context.Context, r Reader, keys []store.VirtualKey, policies []store.Policy, budgets []store.Budget) ([]store.Policy, []store.Budget, error) {
+	missing := map[string]bool{}
+	for _, k := range keys {
+		missing[k.ID] = true
+	}
+	for _, p := range policies {
+		if p.ScopeType == store.ScopeKey {
+			delete(missing, p.ScopeID)
+		}
+	}
+	if len(missing) == 0 {
+		return nil, nil, nil
+	}
+	ps, err := list(ctx, "policies", r.ListPolicies)
+	if err != nil {
+		return nil, nil, err
+	}
+	bs, err := list(ctx, "budgets", r.ListBudgets)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Only a key that now has its policy gets the rows, so no budget is added
+	// twice for a key that simply has no policy.
+	found := map[string]bool{}
+	ps = slices.DeleteFunc(ps, func(p store.Policy) bool {
+		if p.ScopeType != store.ScopeKey || !missing[p.ScopeID] {
+			return true
+		}
+		found[p.ScopeID] = true
+		return false
+	})
+	bs = slices.DeleteFunc(bs, func(b store.Budget) bool {
+		return b.ScopeType != store.ScopeKey || !found[b.ScopeID] ||
+			slices.ContainsFunc(budgets, func(o store.Budget) bool { return o.ID == b.ID })
+	})
+	return ps, bs, nil
+}
+
+// lateSharedLimits returns the period rows of attached shared budgets that have
+// none in budgets: ones created after budgets was read, which would otherwise
+// limit nothing. It reads nothing when every attached budget has a row.
+func lateSharedLimits(ctx context.Context, r Reader, attached []store.SharedBudgetAttachment, budgets []store.Budget) ([]store.Budget, error) {
+	missing := map[string]bool{}
+	for _, at := range attached {
+		missing[at.BudgetID] = true
+	}
+	for _, b := range budgets {
+		if b.ScopeType == store.ScopeShared {
+			delete(missing, b.ScopeID)
+		}
+	}
+	if len(missing) == 0 {
+		return nil, nil
+	}
+	bs, err := list(ctx, "budgets", r.ListBudgets)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(bs, func(b store.Budget) bool {
+		return b.ScopeType != store.ScopeShared || !missing[b.ScopeID]
+	}), nil
 }
 
 // attachCredentials decrypts the enabled credentials of enabled providers and

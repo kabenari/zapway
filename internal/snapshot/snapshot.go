@@ -28,9 +28,12 @@ import (
 type Key struct {
 	ID, OrgID, Name, Prefix  string
 	UserID, TeamID, ConfigID string // "" = none
-	Metadata                 json.RawMessage
-	Disabled                 bool
-	ExpiresAt                time.Time // zero = never
+	// ServiceAccountID is set for a service account's key; UserID is then the
+	// same id.
+	ServiceAccountID string
+	Metadata         json.RawMessage
+	Disabled         bool
+	ExpiresAt        time.Time // zero = never
 }
 
 // Org is a tenant.
@@ -110,6 +113,14 @@ type Budget struct {
 	ResetAt      time.Time
 }
 
+// SharedBudget is a named budget a key draws from. Its limits are
+// Budgets(store.ScopeShared, ID).
+type SharedBudget struct {
+	ID, OrgID string
+	// ProviderID limits it to calls that provider serves; "" counts every call.
+	ProviderID string
+}
+
 // Stats counts what a snapshot holds.
 type Stats struct {
 	Orgs, Teams, Keys, Providers, Models, Credentials, Aliases, Configs, Policies, Budgets int
@@ -172,6 +183,7 @@ type Snapshot struct {
 	configs   map[string]*Config
 	policies  map[scopeKey]*Policy
 	budgets   map[scopeKey][]Budget
+	keyShared map[string][]*SharedBudget
 
 	// orgModels and orgAliases are the per-org listing indexes, sorted at build.
 	orgModels  map[string][]ModelRef
@@ -305,6 +317,10 @@ func (s *Snapshot) Policy(scope store.ScopeType, scopeID string) (*Policy, bool)
 func (s *Snapshot) Budgets(scope store.ScopeType, scopeID string) []Budget {
 	return s.budgets[scopeKey{scope, scopeID}]
 }
+
+// SharedBudgets returns the shared budgets a key draws from. The slice is
+// shared with the snapshot and read-only.
+func (s *Snapshot) SharedBudgets(keyID string) []*SharedBudget { return s.keyShared[keyID] }
 
 // SplitSlug splits "provider/model" on the first "/" only, so
 // "huggingface/meta-llama/Llama-3.1-8B" gives ("huggingface",

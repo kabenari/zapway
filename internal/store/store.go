@@ -44,6 +44,9 @@ const (
 	PrefixBudget     = "bud"
 	PrefixAudit      = "aud"
 	PrefixSSO        = "sso"
+	// PrefixServiceAccount also marks a usage row's user dimension as a
+	// service account.
+	PrefixServiceAccount = "sa"
 )
 
 // NewID returns "<prefix>_<26 random base32 characters>".
@@ -98,6 +101,18 @@ type Teams interface {
 	RemoveTeamMember(ctx context.Context, teamID, userID string) error
 	ListTeamMembers(ctx context.Context, teamID string) ([]TeamMember, error)
 	ListUserTeams(ctx context.Context, userID string) ([]Team, error)
+}
+
+// ServiceAccounts manages non-human identities.
+type ServiceAccounts interface {
+	CreateServiceAccount(ctx context.Context, a ServiceAccount) (ServiceAccount, error)
+	GetServiceAccount(ctx context.Context, id string) (ServiceAccount, error)
+	ListServiceAccounts(ctx context.Context, orgID string) ([]ServiceAccount, error)
+	// UpdateServiceAccount changes the name and disabled flag only.
+	UpdateServiceAccount(ctx context.Context, a ServiceAccount) (ServiceAccount, error)
+	// DeleteServiceAccount also deletes its policy and budget rows. It fails
+	// with ErrReference while it still has keys.
+	DeleteServiceAccount(ctx context.Context, id string) error
 }
 
 // Keys manages virtual keys.
@@ -220,7 +235,9 @@ type Store interface {
 	Orgs
 	Users
 	Teams
+	ServiceAccounts
 	Keys
+	SharedBudgets
 	Providers
 	Credentials
 	Models

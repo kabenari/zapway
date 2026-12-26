@@ -33,6 +33,7 @@ func (s *Store) CreateVirtualKey(ctx context.Context, k store.VirtualKey) (store
 			UserID: nullStr(k.UserID), TeamID: nullStr(k.TeamID), ConfigID: nullStr(k.ConfigID),
 			Metadata: metadata, Disabled: k.Disabled, ExpiresAt: toMS(k.ExpiresAt),
 			CreatedAt: tsOr(k.CreatedAt, now), UpdatedAt: tsOr(k.UpdatedAt, now),
+			ServiceAccountID: nullStr(k.ServiceAccountID),
 		})
 		return err
 	})
