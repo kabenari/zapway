@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/snapshot"
 )
@@ -12,16 +13,24 @@ import (
 // maxTokenLen bounds the presented token before it is hashed.
 const maxTokenLen = 256
 
-// authenticate returns the key for the presented bearer token, or false.
-// Missing header, wrong scheme, empty or oversize token, unknown hash,
-// disabled and expired keys all give the same false, so a caller cannot tell
-// them apart. The lookup is a map keyed by the SHA-256 of the token (plan
-// Risk 9, WI-3 Risk 10).
+// authenticate returns the key for the presented bearer token or x-api-key
+// (Anthropic clients), or false. Missing header, wrong scheme, empty or
+// oversize token, unknown hash, disabled and expired keys all give the same
+// false, so a caller cannot tell them apart. The lookup is a map keyed by the
+// SHA-256 of the token (plan Risk 9, WI-3 Risk 10).
 func authenticate(snap *snapshot.Snapshot, h http.Header, now time.Time) (*snapshot.Key, bool) {
 	scheme, token, found := strings.Cut(strings.TrimSpace(h.Get("Authorization")), " ")
-	if !found || !strings.EqualFold(scheme, "bearer") {
-		return nil, false
+	if found && strings.EqualFold(scheme, "bearer") {
+		if k, ok := keyFor(snap, token, now); ok {
+			return k, true
+		}
 	}
+	// A client logged in elsewhere sends that token as the bearer and the
+	// gateway key here.
+	return keyFor(snap, h.Get("X-Api-Key"), now)
+}
+
+func keyFor(snap *snapshot.Snapshot, token string, now time.Time) (*snapshot.Key, bool) {
 	token = strings.TrimSpace(token)
 	if token == "" || len(token) > maxTokenLen {
 		return nil, false
@@ -44,12 +53,16 @@ func singleAuthorization(next http.Handler) http.Handler {
 			writeError(w, errInvalidRequest("Only one Authorization header is allowed."))
 			return
 		}
+		if len(r.Header.Values("X-Api-Key")) > 1 {
+			writeError(w, errInvalidRequest("Only one x-api-key header is allowed."))
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-// writeUnauthorized writes the uniform 401.
-func writeUnauthorized(w http.ResponseWriter) {
+// writeUnauthorized writes the uniform 401 in the shape of surface.
+func writeUnauthorized(w http.ResponseWriter, surface canonical.Surface) {
 	w.Header().Set("WWW-Authenticate", "Bearer")
-	writeError(w, errUnauthorized)
+	writeErrorFor(w, surface, errUnauthorized)
 }

@@ -217,6 +217,8 @@ type Settings interface {
 type Audit interface {
 	AppendAuditEvent(ctx context.Context, e AuditEvent) (AuditEvent, error)
 	ListAuditEvents(ctx context.Context, f AuditFilter) ([]AuditEvent, error)
+	// DeleteAuditEventsBefore removes events older than before (retention).
+	DeleteAuditEventsBefore(ctx context.Context, before time.Time) error
 }
 
 // Usage stores pre-aggregated usage. Intended for async callers only.

@@ -10,7 +10,8 @@
 // {if, then}; the first match replaces the root's own strategy and targets),
 // "total_timeout_ms" and "stream_idle_timeout_ms". Any node may set "retry"
 // and "request_timeout_ms"; both inherit downward and a child's retry replaces
-// its parent's as a whole. "cache", "guardrails" and unknown keys are ignored.
+// its parent's as a whole. The root may carry "cache" ({"mode": "simple", "ttl_s",
+// "scope"}). "guardrails" and unknown keys are ignored.
 //
 // # Resolution order
 //

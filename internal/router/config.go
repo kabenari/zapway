@@ -90,6 +90,7 @@ type Config struct {
 	conds []cond
 	total time.Duration
 	idle  time.Duration
+	cache Cache
 }
 
 type wireStrategy struct {
@@ -120,6 +121,7 @@ type wireNode struct {
 	TotalTimeoutMS      *int64        `json:"total_timeout_ms"`
 	StreamIdleTimeoutMS *int64        `json:"stream_idle_timeout_ms"`
 	Conditions          *[]wireCond   `json:"conditions"`
+	Cache               *wireCache    `json:"cache"`
 }
 
 type parser struct{ nodes int }
@@ -146,6 +148,10 @@ func Parse(raw json.RawMessage) (*Config, error) {
 	}
 	p := &parser{}
 	c := &Config{}
+	var cerr error
+	if c.cache, cerr = parseCache(w.Cache); cerr != nil {
+		return nil, cerr
+	}
 	if w.TotalTimeoutMS != nil {
 		if *w.TotalTimeoutMS < 1 || *w.TotalTimeoutMS > maxTotalMS {
 			return nil, bad("total_timeout_ms", "out of range")
@@ -293,8 +299,8 @@ func (p *parser) node(w *wireNode, path string, depth int, inRetry retryPolicy, 
 	if p.nodes++; p.nodes > maxNodes {
 		return nil, bad(path, "too many nodes")
 	}
-	if !rootNode && (w.Conditions != nil || w.TotalTimeoutMS != nil || w.StreamIdleTimeoutMS != nil) {
-		return nil, bad(path, "conditions and root timeouts are allowed only at the root")
+	if !rootNode && (w.Conditions != nil || w.Cache != nil || w.TotalTimeoutMS != nil || w.StreamIdleTimeoutMS != nil) {
+		return nil, bad(path, "conditions, cache and root timeouts are allowed only at the root")
 	}
 	n := &node{weight: 1}
 	if w.Weight != nil {

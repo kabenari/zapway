@@ -12,6 +12,7 @@ import { ApiError, createApiClient, type ApiClient } from "@/api/client";
 import { ApiContext, meQuery } from "@/api/queries";
 import { AppShell } from "@/components/AppShell";
 import { safeRedirect } from "@/lib/redirect";
+import { AuditPage } from "@/pages/AuditPage";
 import { AnalyticsPage } from "@/pages/AnalyticsPage";
 import { BudgetsPage } from "@/pages/BudgetsPage";
 import { OverviewPage } from "@/pages/OverviewPage";
@@ -71,6 +72,7 @@ const appRoute = createRoute({
 const overviewRoute = createRoute({ getParentRoute: () => appRoute, path: "/overview", component: OverviewPage });
 const analyticsRoute = createRoute({ getParentRoute: () => appRoute, path: "/analytics", component: AnalyticsPage });
 const logsRoute = createRoute({ getParentRoute: () => appRoute, path: "/logs", component: LogsPage });
+const auditRoute = createRoute({ getParentRoute: () => appRoute, path: "/audit", component: AuditPage });
 const providersRoute = createRoute({ getParentRoute: () => appRoute, path: "/providers", component: ProvidersPage });
 const providerRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -101,7 +103,7 @@ const playgroundRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   indexRoute,
-  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, usersRoute, playgroundRoute]),
+  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, usersRoute, playgroundRoute]),
 ]);
 
 declare module "@tanstack/react-router" {

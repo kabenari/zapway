@@ -61,6 +61,9 @@ export function AppShell() {
           <Link to="/users" className={link} activeProps={{ className: "bg-slate-200" }}>
             Users
           </Link>
+          <Link to="/audit" className={link} activeProps={{ className: "bg-slate-200" }}>
+            Audit
+          </Link>
           <Link to="/playground" className={link} activeProps={{ className: "bg-slate-200" }}>
             Playground
           </Link>

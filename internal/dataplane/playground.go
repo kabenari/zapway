@@ -128,12 +128,25 @@ func (g *Gateway) RunPlayground(ctx context.Context, w http.ResponseWriter, r Pl
 			return
 		}
 		c.startCapture(eff)
-		if c.capture {
-			// There is no client body: log the request as the pipeline runs it.
-			// Marshalling a decoded request cannot fail.
+		// There is no client body: check and log the request as the pipeline
+		// runs it. Marshalling a decoded request cannot fail.
+		if c.capture || eff.Guardrails().HasInput() {
 			raw, _ := json.Marshal(&req)
-			c.keepRequest(raw)
+			raw, ok := c.guardInput(eff, raw)
+			if !ok {
+				return
+			}
+			if eff.Guardrails().HasInput() {
+				checked, apiErr := decodeChat(raw)
+				if apiErr != nil {
+					c.reject(*apiErr)
+					return
+				}
+				checked.Stream = true
+				req = *checked
+			}
 		}
+		c.guard = eff.Guardrails()
 		if bad := chatLimitProblem(&req); bad != "" {
 			c.reject(errInvalidRequest(bad))
 			return

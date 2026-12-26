@@ -34,6 +34,7 @@ type healthLog struct {
 }
 
 func (h *healthLog) Allow(*Leaf) bool { return true }
+func (h *healthLog) Admit(*Leaf) bool { return true }
 func (h *healthLog) Report(l *Leaf, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

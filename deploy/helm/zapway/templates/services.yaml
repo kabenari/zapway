@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "zapway.fullname" . }}
+  labels: {{- include "zapway.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector: {{- include "zapway.selectorLabels" . | nindent 4 }}
+  ports:
+    - {name: data, port: {{ .Values.service.port }}, targetPort: data}
+---
+# The admin plane has its own Service: cluster-internal only, never on the ingress.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "zapway.fullname" . }}-admin
+  labels: {{- include "zapway.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector: {{- include "zapway.selectorLabels" . | nindent 4 }}
+  ports:
+    - {name: admin, port: {{ .Values.adminService.port }}, targetPort: admin}

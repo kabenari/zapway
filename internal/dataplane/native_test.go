@@ -108,6 +108,7 @@ func TestSurfaceUnsafeSkipsTranslatedTargets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, translated, native := nativeEnv(t, tc.typ, tc.reply)
+			e.keyPolicy(`{"extra_fields":["tool:web_search"]}`)
 			r := e.doPath(surfaceServer(e, fakeTranslator{}), http.MethodPost, tc.path, tc.body)
 			got := readAll(t, r.Body)
 			if r.StatusCode != http.StatusOK || got != tc.reply || r.Header.Get(headerProvider) != "nat" {
@@ -172,7 +173,7 @@ func TestSurfaceNativeForwardsBodyAndHidesClientKey(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, messageReply)
 	})
-	e.keyPolicy(`{"extra_fields":["future_field"]}`)
+	e.keyPolicy(`{"extra_fields":["future_field","beta:some-beta"]}`)
 	r := e.doPath(surfaceServer(e, nil), http.MethodPost, "/v1/messages",
 		strings.Replace(signedBody, `"mixed"`, `"nat/m"`, 1), "anthropic-beta", "some-beta", "x-gw-metadata", `{"a":"b"}`)
 	_ = readAll(t, r.Body)

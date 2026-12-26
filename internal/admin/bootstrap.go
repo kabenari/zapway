@@ -68,7 +68,9 @@ func Bootstrap(ctx context.Context, st store.Store, h *auth.Hasher, o BootstrapO
 			return err
 		}
 		res.UserID, res.Created = u.ID, true
-		return nil
+		_, err = tx.AppendAuditEvent(ctx, store.AuditEvent{OrgID: org.ID, ActorType: actorSystem,
+			Action: "user.bootstrap", ResourceType: "user", ResourceID: u.ID})
+		return err
 	})
 	if err != nil {
 		return res, fmt.Errorf("admin bootstrap: create admin: %w", err)

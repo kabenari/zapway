@@ -76,6 +76,7 @@ type Plan struct {
 	matched  int
 	idle     time.Duration
 	total    time.Duration
+	cache    Cache
 	root     *rnode
 	leaves   []*Leaf
 }
@@ -116,6 +117,9 @@ func (p *Plan) Servable() []*Leaf {
 	walk(p.root)
 	return out
 }
+
+// Cache is the config's response cache setting; off for ViaSlug.
+func (p *Plan) Cache() Cache { return p.cache }
 
 // IdleTimeout is the maximum gap between stream events, or 0 for none.
 func (p *Plan) IdleTimeout() time.Duration { return p.idle }
@@ -268,6 +272,6 @@ func (r *Router) fromConfig(snap *snapshot.Snapshot, row *snapshot.Config, via V
 	}
 	return &Plan{
 		via: via, configID: row.ID, matched: matched,
-		idle: c.cfg.idle, total: c.cfg.total, root: rt, leaves: b.leaves,
+		idle: c.cfg.idle, total: c.cfg.total, cache: c.cfg.cache, root: rt, leaves: b.leaves,
 	}, nil
 }

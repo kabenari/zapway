@@ -245,6 +245,15 @@ admin_smoke() {
   [[ "$HTTP_CODE" == 200 && "$(header_value content-type)" == text/csv* ]] \
     && pass "analytics CSV export" || fail "analytics CSV export" "HTTP $HTTP_CODE"
 
+  # WI-39: the login above and the key create left events, and no password is in them.
+  http GET "$A/audit?action=user.login&limit=1" "" "$AH"
+  if [[ "$HTTP_CODE" == 200 && "$(jq -r '.data | length' <<<"$HTTP_BODY")" == 1 ]]; then pass "audit records the login"
+  else fail "audit records the login" "HTTP $HTTP_CODE: $(short_err)"; fi
+  http GET "$A/audit?limit=1000" "" "$AH"
+  [[ "$HTTP_CODE" == 200 ]] && jq -e 'any(.data[]; .action == "key.create")' <<<"$HTTP_BODY" >/dev/null \
+    && ! grep -qF -e "$GW_ADMIN_PASSWORD" -e 'smoke-not-a-real-key' <<<"$HTTP_BODY" \
+    && pass "audit records writes without secrets" || fail "audit records writes without secrets" "HTTP $HTTP_CODE"
+
   # Cleanup always runs. Deleting the provider cascades to credentials and models.
   [[ -n "$id_k" ]] && http DELETE "$A/keys/$id_k" "" "$AH"
   [[ -n "$id_p" ]] && http DELETE "$A/providers/$id_p" "" "$AH"
@@ -358,6 +367,13 @@ admin_wi41() {
   http POST "$GW_URL/v1/chat/completions" "$(jq -c '. + {x_smoke:1}' <<<"$b")" "authorization: Bearer $key4"
   [[ "$(header_value x-gw-warning)" == fields_dropped ]] && pass "unknown request field is dropped" \
     || fail "unknown request field is dropped" "HTTP $HTTP_CODE, x-gw-warning '$(header_value x-gw-warning)'"
+  # WI-37: a blocked request never reaches the provider.
+  http PUT "$A/keys/$id4/policy" "{$ANY_LIMITS,\"guardrails\":[{\"type\":\"regex\",\"pattern\":\"smoke-blocked\",\"action\":\"block\"}]}" "$AH"
+  [[ "$HTTP_CODE" == 200 ]] && pass "admin set guardrails" || fail "admin set guardrails" "HTTP $HTTP_CODE: $(short_err)"
+  sleep 1
+  http POST "$GW_URL/v1/chat/completions" "$(jq -c '.messages[0].content = "smoke-blocked"' <<<"$b")" "authorization: Bearer $key4"
+  [[ "$HTTP_CODE" == 400 && "$(jq -r '.error.code // empty' <<<"$HTTP_BODY" 2>/dev/null)" == content_blocked ]] \
+    && pass "guardrail blocks the request" || fail "guardrail blocks the request" "HTTP $HTTP_CODE: $(short_err)"
   http PUT "$A/keys/$id4/limits" '{"allowed_models":["*"],"rate_limits":{"rpm":1,"tpm":0},"unlimited_budget":true}' "$AH"
   sleep 1
   http POST "$GW_URL/v1/chat/completions" "$b" "authorization: Bearer $key4"
@@ -415,7 +431,7 @@ admin_wi24() {
   else fail "admin create model deployment" "HTTP $HTTP_CODE: $(short_err)"; fi
 
   http POST "$A/configs" "$(jq -nc --arg n "smoke-$$" --arg m "$slug/smoke-model" \
-    '{name:$n, body:{strategy:{mode:"fallback"}, targets:[{model:$m}]}}')" "$AH"
+    '{name:$n, body:{cache:{mode:"simple",ttl_s:60}, strategy:{mode:"fallback"}, targets:[{model:$m}]}}')" "$AH"
   if [[ "$HTTP_CODE" != 201 ]]; then fail "admin create config" "HTTP $HTTP_CODE: $(short_err)"; return; fi
   id_c="$(jq -r .id <<<"$HTTP_BODY")"; pass "admin create config"
   http POST "$A/configs" '{"name":"smoke-bad","body":{"targets":[]}}' "$AH"
@@ -435,6 +451,12 @@ admin_wi24() {
   done
   [[ "$HTTP_CODE" != 401 && "$HTTP_CODE" != 404 && "$HTTP_CODE" != 000 ]] \
     && pass "alias routes on the data plane" "HTTP $HTTP_CODE" || fail "alias routes on the data plane" "HTTP $HTTP_CODE: $(short_err)"
+  # WI-36: only a successful reply is cached, so this needs a live upstream.
+  if [[ "$HTTP_CODE" == 200 ]]; then
+    http POST "$GW_URL/v1/chat/completions" "$(chat_body "$alias" false)" "authorization: Bearer $key2"
+    [[ "$HTTP_CODE" == 200 && "$(header_value x-gw-cache)" == hit ]] \
+      && pass "repeated request is a cache hit" || fail "repeated request is a cache hit" "HTTP $HTTP_CODE, x-gw-cache '$(header_value x-gw-cache)'"
+  fi
 
   http PUT "$A/keys/$id_k2/policy" "{$ANY_LIMITS,\"deny\":[\"$alias\"]}" "$AH"
   [[ "$HTTP_CODE" == 200 ]] && pass "admin set key policy" || fail "admin set key policy" "HTTP $HTTP_CODE: $(short_err)"
@@ -623,6 +645,9 @@ if on messages; then
       || fail "messages $m" "HTTP $HTTP_CODE: $(short_err)"
     http POST "$GW_URL/v1/messages" "$(jq -c '.stream=true' <<<"$B")" "x-api-key: $GW_KEY" "anthropic-version: 2023-06-01"
     check_sse "messages stream $m" anthropic
+    http POST "$GW_URL/v1/messages/count_tokens" "$(jq -c 'del(.max_tokens)' <<<"$B")" "x-api-key: $GW_KEY" "anthropic-version: 2023-06-01"
+    [[ "$HTTP_CODE" == 200 && "$(jq -r '.input_tokens' <<<"$HTTP_BODY")" -gt 0 ]] && pass "count_tokens $m" "${HTTP_MS}ms" \
+      || fail "count_tokens $m" "HTTP $HTTP_CODE: $(short_err)"
   done
 fi
 

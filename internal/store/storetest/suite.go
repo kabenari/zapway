@@ -10,7 +10,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -205,6 +208,7 @@ var suite = []testCase{
 	// Audit.
 	{"audit append and list filters by action and time window", auditFilters},
 	{"audit limit is honoured, newest first", auditLimit},
+	{"audit filters by org and resource, pages by cursor, prunes", auditPageAndPrune},
 
 	// Usage rollups.
 	{"usage upsert into new bucket inserts", usageInsert},
@@ -1217,4 +1221,37 @@ func crudServiceAccounts(t *testing.T, e *env) {
 	ok(e.s.DeleteVirtualKey(e.ctx, k.ID))
 	ok(e.s.DeleteServiceAccount(e.ctx, sa.ID))
 	assertScopeGone(t, e, store.ScopeServiceAccount, sa.ID)
+}
+
+func auditPageAndPrune(t *testing.T, e *env) {
+	var ids []string
+	for i := range 4 {
+		// Two events share a timestamp, so the cursor must break the tie by id.
+		ids = append(ids, must(e.s.AppendAuditEvent(e.ctx, store.AuditEvent{
+			TS: epoch.Add(time.Duration(i/2) * time.Hour), OrgID: "org_1", Action: "a",
+			ResourceType: "key", ResourceID: fmt.Sprintf("key_%d", i),
+		})).ID)
+	}
+	must(e.s.AppendAuditEvent(e.ctx, store.AuditEvent{TS: epoch, OrgID: "org_2", Action: "a"}))
+	eq(t, "org", len(must(e.s.ListAuditEvents(e.ctx, store.AuditFilter{OrgID: "org_1"}))), 4)
+	eq(t, "resource", len(must(e.s.ListAuditEvents(e.ctx, store.AuditFilter{ResourceType: "key", ResourceID: "key_2"}))), 1)
+
+	var paged []string
+	f := store.AuditFilter{OrgID: "org_1", Limit: 1}
+	for range len(ids) + 1 {
+		page := must(e.s.ListAuditEvents(e.ctx, f))
+		if len(page) == 0 {
+			break
+		}
+		paged = append(paged, page[0].ID)
+		f.BeforeTS, f.BeforeID = page[0].TS, page[0].ID
+	}
+	slices.Sort(paged)
+	slices.Sort(ids)
+	eq(t, "paged ids", strings.Join(paged, ","), strings.Join(ids, ","))
+
+	if err := e.s.DeleteAuditEventsBefore(e.ctx, epoch.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "after prune", len(must(e.s.ListAuditEvents(e.ctx, store.AuditFilter{}))), 2)
 }

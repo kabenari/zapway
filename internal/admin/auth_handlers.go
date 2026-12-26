@@ -59,10 +59,12 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) error {
 		return mapStoreError(opRead, err)
 	}
 	if len(orgs) > 0 {
+		noteActor(ctx, orgs[0].ID, store.User{})
 		u, err := a.st.GetUserByEmail(ctx, orgs[0].ID, email)
 		switch {
 		case err == nil:
 			user, found = u, true
+			noteActor(ctx, u.OrgID, u)
 		case !errors.Is(err, store.ErrNotFound):
 			return mapStoreError(opRead, err)
 		}

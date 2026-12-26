@@ -199,7 +199,7 @@ func budgetFrom(r sqlcgen.Budget) store.Budget {
 func auditFrom(r sqlcgen.AuditEvent) store.AuditEvent {
 	return store.AuditEvent{
 		ID: r.ID, TS: fromMS(r.Ts), ActorType: r.ActorType, ActorID: r.ActorID, Action: r.Action,
-		ResourceType: r.ResourceType, ResourceID: r.ResourceID, Detail: jsonRaw(r.Detail), IP: r.Ip,
+		ResourceType: r.ResourceType, ResourceID: r.ResourceID, Detail: jsonRaw(r.Detail), IP: r.Ip, OrgID: r.OrgID,
 	}
 }
 

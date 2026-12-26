@@ -62,3 +62,16 @@ func TestNativeMessagesStreamFailsAtOpen(t *testing.T) {
 		}
 	}
 }
+
+func TestCountMessagesTokens(t *testing.T) {
+	var path, body string
+	a := nativeAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		path, body = r.URL.Path, string(b)
+		_, _ = io.WriteString(w, `{"input_tokens":14}`)
+	}).(provider.MessagesTokenCounter)
+	n, err := a.CountMessagesTokens(context.Background(), &provider.NativeRequest{Body: []byte(`{"model":"alias"}`), Model: "up", Header: http.Header{}})
+	if err != nil || n != 14 || path != "/v1/messages/count_tokens" || body != `{"model":"up"}` {
+		t.Fatalf("%d %v %s %s", n, err, path, body)
+	}
+}

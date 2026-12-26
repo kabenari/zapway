@@ -19,7 +19,7 @@ func (c *call) authPolicy() (snap *snapshot.Snapshot, key *snapshot.Key, eff *po
 	key, authed := authenticate(snap, c.r.Header, c.h.now())
 	if !authed {
 		c.ev.ErrorKind = errUnauthorized.Code
-		writeUnauthorized(c.w)
+		writeUnauthorized(c.w, c.ev.Surface)
 		return nil, nil, nil, false
 	}
 	c.ev.OrgID, c.ev.KeyID, c.ev.UserID, c.ev.TeamID = key.OrgID, key.ID, key.UserID, key.TeamID

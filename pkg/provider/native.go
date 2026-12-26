@@ -42,6 +42,13 @@ type MessagesNative interface {
 	MessagesStream(ctx context.Context, req *NativeRequest) (NativeStream, error)
 }
 
+// MessagesTokenCounter is implemented by native Messages providers that can
+// count a request's input tokens. Body is a count_tokens body; a failure must
+// not mark the credential unusable for inference.
+type MessagesTokenCounter interface {
+	CountMessagesTokens(ctx context.Context, req *NativeRequest) (int, error)
+}
+
 // ResponsesNative is implemented by providers that speak /v1/responses
 // natively. It is detected by type assertion.
 type ResponsesNative interface {

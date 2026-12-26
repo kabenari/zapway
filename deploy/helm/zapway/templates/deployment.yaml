@@ -1,0 +1,118 @@
+{{- $secret := required "secret.existingSecret is required: a Secret holding GW_MASTER_KEY" .Values.secret.existingSecret }}
+{{- if and .Values.persistence.enabled (gt (int .Values.replicaCount) 1) }}
+{{- fail "replicaCount must be 1 with the SQLite volume (persistence.enabled)" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "zapway.fullname" . }}
+  labels: {{- include "zapway.labels" . | nindent 4 }}
+spec:
+  replicas: {{ int .Values.replicaCount }}
+  # A rolling update would briefly run two pods, each counting budgets alone.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {{- include "zapway.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "zapway.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "zapway.fullname" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 40 # longer than the 30 s shutdown deadline
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: gateway
+          image: {{ include "zapway.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - {name: data, containerPort: 8080}
+            - {name: admin, containerPort: 8081}
+          env:
+            - {name: GW_DATA_ADDR, value: ":8080"}
+            # The binary defaults to loopback; the admin Service needs this.
+            - {name: GW_ADMIN_ADDR, value: ":8081"}
+            - {name: GW_DB_PATH, value: /data/zapway.db}
+            {{- with .Values.config.allowedPrivateHosts }}
+            - {name: GW_ALLOWED_PRIVATE_HOSTS, value: {{ join "," . | quote }}}
+            {{- end }}
+            {{- with .Values.config.allowedIdentityHosts }}
+            - {name: GW_ALLOWED_IDENTITY_HOSTS, value: {{ join "," . | quote }}}
+            {{- end }}
+            {{- with .Values.config.publicURL }}
+            - {name: GW_PUBLIC_URL, value: {{ . | quote }}}
+            {{- end }}
+            - name: GW_MASTER_KEY
+              valueFrom:
+                secretKeyRef: {name: {{ $secret | quote }}, key: GW_MASTER_KEY}
+            {{- range list "GW_MASTER_KEY_PREVIOUS" "GW_ADMIN_EMAIL" "GW_ADMIN_PASSWORD" "GW_DATABASE_URL" "GW_LOG_DATABASE_URL" "GW_METRICS_TOKEN" }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef: {name: {{ $secret | quote }}, key: {{ . }}, optional: true}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          # Migrations run before the listeners open.
+          startupProbe:
+            httpGet: {path: /healthz, port: data}
+            periodSeconds: 2
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /healthz, port: data}
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: {path: /readyz, port: data}
+            periodSeconds: 5
+          resources:
+            requests: {{- toYaml .Values.resources.requests | nindent 14 }}
+            limits:
+              cpu: {{ required "resources.limits.cpu is required" (.Values.resources.limits).cpu | quote }}
+              memory: {{ required "resources.limits.memory is required" (.Values.resources.limits).memory | quote }}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-data" (include "zapway.fullname" .)) .Values.persistence.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}

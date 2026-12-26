@@ -26,8 +26,9 @@ usage analytics with CSV export; and an admin UI with a playground.
 
 Not built yet: the Anthropic Messages and OpenAI Responses endpoints, OIDC login
 and roles, Postgres and Redis, request-body tracing, circuit breakers,
-caching, guardrails, budget alerts, an audit log, GitOps `apply` and a Helm
-chart.
+caching, guardrails, budget alerts, an audit log and GitOps `apply`.
+
+On Kubernetes, use the [Helm chart](deploy/helm/zapway/README.md).
 
 ## Providers
 
@@ -230,6 +231,26 @@ Request hardening, set in a key's policy (`PUT /api/v1/keys/{id}/policy`):
 - A key may have 100 requests in flight; more get a 429. Set
   `rate_limits.max_parallel` to change it (0 means no limit).
 
+Claude Code and the Anthropic SDKs use `POST /v1/messages` (and
+`/v1/messages/count_tokens`), with the gateway key as a bearer token or
+`x-api-key`:
+
+```bash
+export ANTHROPIC_BASE_URL=http://localhost:8080
+export ANTHROPIC_AUTH_TOKEN="$GW_KEY"
+```
+
+Give the model names Claude Code sends (for example `claude-sonnet-4-6`) as
+aliases to your Claude targets, or pick a slug with `--model`. On this endpoint:
+
+- Hosted tools (web search, code execution and others billed beyond tokens) are
+  refused unless the key's `extra_fields` lists `tool:<type without date>`, for
+  example `tool:web_search` for Claude Code's WebSearch.
+- `anthropic-beta` values that could raise the price are dropped
+  (`x-gw-warning: betas_dropped`) unless it lists `beta:<name without date>`.
+
+This has been tested against a fake Bedrock only, not yet against AWS.
+
 The admin listener defaults to `127.0.0.1:8081`, so only this machine can reach
 it (the data plane defaults to `:8080`, all interfaces). To reach the admin UI,
 API or `/metrics` from another host, set `-admin-addr :8081`, and protect the
@@ -382,6 +403,43 @@ anything else a user typed is stored as plain text, so protect that database.
 Only admins can read the log (UI: Logs). Under load, bodies are dropped before
 anything else, so the log is not an audit trail. OTLP spans and metrics carry no
 content and are not affected by these settings.
+
+### Guardrails
+
+A `guardrails` list in an organisation, team, service account or key policy
+checks what goes to a provider and what comes back. The rules of all those
+levels apply together. Set it with the admin API; there is no UI form yet.
+
+```json
+{"guardrails": [
+  {"type": "pii", "entities": ["email", "credit_card"], "action": "redact"},
+  {"type": "regex", "pattern": "acct-[0-9]+", "action": "block", "on": "output"},
+  {"type": "blocked_words", "words": ["project tundra"], "action": "audit"},
+  {"type": "max_tokens", "limit": 8000, "action": "block", "on": "input"}
+]}
+```
+
+| Field | Values |
+|---|---|
+| `type` | `regex` (RE2 `pattern`), `pii` (`entities`: `email`, `credit_card`, `ssn`, `phone`, `ip_address`; default all), `blocked_words` (`words`: whole words, any case), `max_tokens` (`limit`, estimated tokens of text) |
+| `action` | `block`, `redact` (not for `max_tokens`), `audit` |
+| `on` | `input`, `output`, `both` (default) |
+| `buffer` | `full`: release nothing of a stream until all of it has been checked |
+| `on_error` | what happens to content a rule cannot read: `block` (default) or `allow` |
+
+- A blocked request gets 400 `content_blocked`. A blocked reply comes back with
+  no content and `finish_reason: content_filter` (`stop_reason: refusal` on
+  `/v1/messages`). On a stream the reply ends there.
+- Streams keep the last 256 characters back, so a match split across chunks is
+  redacted. A longer match can leak its start. Tool call arguments are held
+  until complete.
+- Cached replies are checked again on every read.
+- Images, audio and PDF files are not inspected. Token-array embeddings input
+  cannot be read, so it is refused unless every rule says `on_error: allow`.
+- Matched text is never logged. The log line and the `gw.guardrail` usage tag
+  (`blocked`, `terminated`, `redacted`, `audit`, `skipped`) name the rule and
+  count only. The request log keeps the redacted text, and no bodies at all
+  after a block or an audit match.
 
 ### First admin and the admin API
 

@@ -1,0 +1,334 @@
+package admin_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/zapway/zapway/internal/admin"
+)
+
+type auditEvent struct {
+	ID           string    `json:"id"`
+	Time         time.Time `json:"time"`
+	ActorType    string    `json:"actor_type"`
+	ActorID      string    `json:"actor_id"`
+	Action       string    `json:"action"`
+	ResourceType string    `json:"resource_type"`
+	ResourceID   string    `json:"resource_id"`
+	IP           string    `json:"ip"`
+	Detail       struct {
+		ActorEmail string            `json:"actor_email"`
+		Outcome    string            `json:"outcome"`
+		Fields     []string          `json:"fields"`
+		Changes    map[string]any    `json:"changes"`
+		Params     map[string]string `json:"params"`
+		Created    []string          `json:"created"`
+	} `json:"detail"`
+}
+
+type auditPage struct {
+	Data      []auditEvent `json:"data"`
+	NextAfter *string      `json:"next_after"`
+}
+
+func (f *fx) audit(query string) auditPage {
+	f.t.Helper()
+	r := f.do("GET", apiBase+"/audit"+query, nil)
+	f.must(r, 200)
+	var p auditPage
+	r.JSON(f.t, &p)
+	return p
+}
+
+// Every route that is not a read must say whether it is audited.
+func TestEveryWriteRouteHasAnAuditDecision(t *testing.T) {
+	audited, exempt := admin.AuditedOperations(), admin.AuditExemptOperations()
+	seen := map[string]bool{}
+	for _, rt := range admin.Routes() {
+		if rt.Method == http.MethodGet {
+			continue
+		}
+		seen[rt.OperationID] = true
+		if _, ok := audited[rt.OperationID]; ok == exempt[rt.OperationID] {
+			t.Errorf("%s: list it in exactly one of auditedOps and auditExempt", rt.OperationID)
+		}
+	}
+	for id := range audited {
+		if !seen[id] {
+			t.Errorf("auditedOps names %s, which is no write route", id)
+		}
+	}
+}
+
+// TestEveryAdminWriteIsAudited is the "done when" of WI-39: every audited
+// route is called successfully and each call leaves exactly one event, with
+// the right actor and resource and no secret in it.
+func TestEveryAdminWriteIsAudited(t *testing.T) {
+	f := newFx(t)
+	audited := admin.AuditedOperations()
+	ran := map[string]bool{}
+	known := map[string]bool{}
+	for _, e := range f.audit("?limit=1000").Data {
+		known[e.ID] = true // the bootstrap
+	}
+	var details []string
+
+	// event returns the one event that appeared since the last call.
+	event := func(what string) auditEvent {
+		t.Helper()
+		var fresh []auditEvent
+		for _, e := range f.audit("?limit=1000").Data {
+			if !known[e.ID] {
+				known[e.ID] = true
+				fresh = append(fresh, e)
+			}
+		}
+		if len(fresh) != 1 {
+			t.Fatalf("%s left %d events, want 1", what, len(fresh))
+		}
+		raw, err := json.Marshal(fresh[0].Detail)
+		if err != nil {
+			t.Fatal(err)
+		}
+		details = append(details, string(raw))
+		return fresh[0]
+	}
+	call := func(op, token, method, path string, body any, want int) (string, auditEvent) {
+		t.Helper()
+		id := f.must(f.send(req{method: method, path: apiBase + path, token: token, body: body}), want)
+		e := event(op)
+		ran[op] = true
+		if e.Action != audited[op] || e.ResourceID == "" || e.ResourceType == "" || e.ActorType != "user" || e.ActorID == "" || e.IP != "192.0.2.1" {
+			t.Errorf("%s event = %+v", op, e)
+		}
+		return id, e
+	}
+	do := func(op, method, path string, body any, want int) (string, auditEvent) {
+		t.Helper()
+		return call(op, f.token, method, path, body, want)
+	}
+
+	const (
+		pw1      = "first-secret-passphrase"
+		pw2      = "second-secret-passphrase"
+		pw3      = "third-secret-passphrase"
+		upstream = "sk-upstream-very-secret"
+		rotated  = "sk-rotated-very-secret"
+		budget   = 12.5
+	)
+
+	user, _ := do("createUser", "POST", "/users", map[string]any{"email": "bo@example.com", "name": "Bo", "role": "member", "password": pw1}, 201)
+	_, e := do("updateUser", "PATCH", "/users/"+user, map[string]any{"role": "admin", "password": pw2}, 200)
+	if e.Detail.Changes["role"] != "admin" || !slices.Contains(e.Detail.Fields, "password") || e.Detail.Changes["password"] != nil ||
+		e.Detail.ActorEmail != adminEmail || e.ResourceID != user {
+		t.Errorf("updateUser event = %+v", e)
+	}
+
+	team, _ := do("createTeam", "POST", "/teams", map[string]any{"slug": "ops"}, 201)
+	do("updateTeam", "PATCH", "/teams/"+team, map[string]any{"name": "Operations"}, 200)
+	_, e = do("addTeamMember", "POST", "/teams/"+team+"/members", map[string]any{"user_id": user}, 201)
+	if e.ResourceID != team || e.Detail.Changes["user_id"] != user {
+		t.Errorf("addTeamMember event = %+v", e)
+	}
+	_, e = do("removeTeamMember", "DELETE", "/teams/"+team+"/members/"+user, nil, 204)
+	if e.Detail.Params["user_id"] != user {
+		t.Errorf("removeTeamMember event = %+v", e)
+	}
+
+	sa, _ := do("createServiceAccount", "POST", "/service-accounts", map[string]any{"team_id": team, "name": "ci"}, 201)
+	do("updateServiceAccount", "PATCH", "/service-accounts/"+sa, map[string]any{"disabled": true}, 200)
+
+	policy := map[string]any{"deny": []string{"x/*"}}
+	do("putOrgPolicy", "PUT", "/org/policy", policy, 200)
+	do("putTeamPolicy", "PUT", "/teams/"+team+"/policy", policy, 200)
+	do("putServiceAccountPolicy", "PUT", "/service-accounts/"+sa+"/policy", policy, 200)
+
+	limit := map[string]any{"limit_usd": budget}
+	for _, s := range []struct{ kind, path string }{
+		{"Org", "/org"}, {"Team", "/teams/" + team}, {"ServiceAccount", "/service-accounts/" + sa},
+	} {
+		_, e = do("put"+s.kind+"Budget", "PUT", s.path+"/budgets/monthly", limit, 200)
+		if e.Detail.Changes["limit_usd"] != budget || e.Detail.Params["period"] != "monthly" {
+			t.Errorf("put%sBudget event = %+v", s.kind, e)
+		}
+		do("delete"+s.kind+"Budget", "DELETE", s.path+"/budgets/monthly", nil, 204)
+	}
+
+	provider, e := do("createProvider", "POST", "/providers", map[string]any{
+		"slug": "up", "type": "openai-compatible", "base_url": "http://127.0.0.1:9/v1",
+		"settings": map[string]any{"auth_mode": "api_key"},
+	}, 201)
+	if e.Detail.Changes["base_url"] != "http://127.0.0.1:9" {
+		t.Errorf("createProvider event = %+v", e)
+	}
+	do("updateProvider", "PATCH", "/providers/"+provider, map[string]any{"name": "Upstream"}, 200)
+	cred, _ := do("createCredential", "POST", "/providers/"+provider+"/credentials", map[string]any{"label": "main", "secret": upstream}, 201)
+	_, e = do("updateCredential", "PATCH", "/providers/"+provider+"/credentials/"+cred, map[string]any{"secret": rotated}, 200)
+	if e.ResourceID != cred || e.Detail.Params["id"] != provider || !slices.Equal(e.Detail.Fields, []string{"secret"}) {
+		t.Errorf("updateCredential event = %+v", e)
+	}
+
+	model, _ := do("createModel", "POST", "/models", map[string]any{"provider_id": provider, "name": "m1"}, 201)
+	do("updateModel", "PATCH", "/models/"+model, map[string]any{"enabled": true}, 200)
+	_, e = do("importModels", "POST", "/providers/"+provider+"/models/import",
+		map[string]any{"models": []map[string]any{{"upstream_id": "m2"}}}, 200)
+	if len(e.Detail.Created) != 1 || e.ResourceID != provider {
+		t.Errorf("importModels event = %+v", e)
+	}
+
+	cfgBody := map[string]any{"targets": []map[string]any{{"model": "up/m1"}}}
+	cfg, _ := do("createConfig", "POST", "/configs", map[string]any{"name": "c", "body": cfgBody}, 201)
+	do("updateConfig", "PATCH", "/configs/"+cfg, map[string]any{"name": "c2"}, 200)
+	alias, _ := do("createAlias", "POST", "/aliases", map[string]any{"name": "fast", "config_id": cfg}, 201)
+	do("updateAlias", "PATCH", "/aliases/"+alias, map[string]any{"name": "faster"}, 200)
+	dep, _ := do("createModelDeployment", "POST", "/model-deployments",
+		map[string]any{"name": "pool", "deployments": []map[string]any{{"model": "up/m1"}}}, 201)
+	do("updateModelDeployment", "PATCH", "/model-deployments/"+dep,
+		map[string]any{"deployments": []map[string]any{{"model": "up/m2", "weight": 2}}}, 200)
+
+	shared, _ := do("createSharedBudget", "POST", "/shared-budgets",
+		map[string]any{"name": "pot", "budgets": []map[string]any{{"period": "monthly", "limit_usd": budget}}}, 201)
+	do("updateSharedBudget", "PATCH", "/shared-budgets/"+shared, map[string]any{"name": "pot2"}, 200)
+	do("putSharedBudgetPeriod", "PUT", "/shared-budgets/"+shared+"/daily", limit, 200)
+	do("deleteSharedBudgetPeriod", "DELETE", "/shared-budgets/"+shared+"/daily", nil, 204)
+
+	r := f.do("POST", apiBase+"/keys", keyBody("k", map[string]any{"metadata": map[string]any{"note": "private-note"}}))
+	key := f.must(r, 201)
+	var created struct {
+		Key string `json:"key"`
+	}
+	r.JSON(t, &created)
+	ran["createKey"] = true
+	if e := event("createKey"); e.Action != "key.create" || e.ResourceID != key {
+		t.Errorf("createKey event = %+v", e)
+	}
+	do("updateKey", "PATCH", "/keys/"+key, map[string]any{"disabled": true}, 200)
+	do("putKeyPolicy", "PUT", "/keys/"+key+"/policy",
+		map[string]any{"allow": []string{"*"}, "rate_limits": map[string]any{"rpm": 1, "tpm": 0}, "unlimited_budget": true}, 200)
+	_, e = do("putKeyLimits", "PUT", "/keys/"+key+"/limits", map[string]any{
+		"allowed_models": []string{"*"}, "rate_limits": map[string]any{"rpm": 7, "tpm": 0}, "unlimited_budget": true,
+	}, 200)
+	if limits, _ := e.Detail.Changes["rate_limits"].(map[string]any); limits["rpm"] != 7.0 {
+		t.Errorf("putKeyLimits event = %+v", e)
+	}
+	do("putKeyBudget", "PUT", "/keys/"+key+"/budgets/monthly", limit, 200)
+	do("putKeyBudget", "PUT", "/keys/"+key+"/budgets/daily", limit, 200)
+	do("deleteKeyBudget", "DELETE", "/keys/"+key+"/budgets/daily", nil, 204)
+
+	do("deleteKey", "DELETE", "/keys/"+key, nil, 204)
+	do("deleteSharedBudget", "DELETE", "/shared-budgets/"+shared, nil, 204)
+	do("deleteModelDeployment", "DELETE", "/model-deployments/"+dep, nil, 204)
+	do("deleteAlias", "DELETE", "/aliases/"+alias, nil, 204)
+	do("deleteConfig", "DELETE", "/configs/"+cfg, nil, 204)
+	do("deleteModel", "DELETE", "/models/"+model, nil, 204)
+	do("deleteCredential", "DELETE", "/providers/"+provider+"/credentials/"+cred, nil, 204)
+	do("deleteProvider", "DELETE", "/providers/"+provider, nil, 204)
+	do("deleteServiceAccount", "DELETE", "/service-accounts/"+sa, nil, 204)
+	do("deleteTeam", "DELETE", "/teams/"+team, nil, 204)
+
+	// Logins: the user, a wrong password, and an email that matches nobody.
+	login := f.login("bo@example.com", pw2, nil, "")
+	f.must(login, 200)
+	var session struct {
+		Token string `json:"token"`
+	}
+	login.JSON(t, &session)
+	ran["login"] = true
+	if e := event("login"); e.Action != "user.login" || e.ActorID != user || e.ResourceID != user || e.Detail.Outcome != "" {
+		t.Errorf("login event = %+v", e)
+	}
+	f.must(f.login("bo@example.com", "wrong-secret-passphrase", nil, ""), 401)
+	if e := event("wrong password"); e.ActorID != user || e.Detail.Outcome != "failed" {
+		t.Errorf("failed login event = %+v", e)
+	}
+	// People type passwords into the email field, so an unknown one is not kept.
+	f.must(f.login("typed-secret-in-the-wrong-box", "wrong-secret-passphrase", nil, ""), 401)
+	if e := event("unknown email"); e.ActorType != "anonymous" || e.ActorID != "" || e.Detail.Outcome != "failed" {
+		t.Errorf("unknown login event = %+v", e)
+	}
+	f.must(f.send(req{method: "POST", path: apiBase + "/auth/password", token: session.Token,
+		body: map[string]any{"current_password": "wrong-secret-passphrase", "new_password": pw3}}), 400)
+	if e := event("wrong current password"); e.Action != "user.password_change" || e.Detail.Outcome != "failed" {
+		t.Errorf("failed password change event = %+v", e)
+	}
+	call("changePassword", session.Token, "POST", "/auth/password", map[string]any{"current_password": pw2, "new_password": pw3}, 204)
+	call("logout", session.Token, "POST", "/auth/logout", nil, 204)
+	do("deleteUser", "DELETE", "/users/"+user, nil, 204)
+
+	for op := range audited {
+		if !ran[op] {
+			t.Errorf("%s was never called: add it to this test", op)
+		}
+	}
+	all := strings.Join(details, "\n") + f.logs.String()
+	for _, secret := range []string{pw1, pw2, pw3, upstream, rotated, created.Key, session.Token, f.token,
+		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note"} {
+		if strings.Contains(all, secret) {
+			t.Errorf("audit detail or log holds %q", secret)
+		}
+	}
+}
+
+func TestFailedWritesLeaveNoEvent(t *testing.T) {
+	f := newFx(t)
+	before := len(f.audit("").Data)
+	f.must(f.do("POST", apiBase+"/teams", map[string]any{"slug": "Not A Slug"}), 400)
+	f.must(f.do("DELETE", apiBase+"/teams/team_missing", nil), 404)
+	if after := len(f.audit("").Data); after != before {
+		t.Errorf("events %d -> %d after refused writes", before, after)
+	}
+}
+
+func TestAuditListFiltersPagesAndExpires(t *testing.T) {
+	f := newFx(t)
+	for i := range 3 {
+		f.must(f.do("POST", apiBase+"/teams", map[string]any{"slug": "t" + strconv.Itoa(i)}), 201)
+		f.clock.Advance(time.Minute)
+	}
+	var seen []string
+	q := "?action=team.create&limit=2"
+	p := f.audit(q)
+	for {
+		for _, e := range p.Data {
+			seen = append(seen, e.ResourceID)
+		}
+		if p.NextAfter == nil {
+			break
+		}
+		p = f.audit(q + "&after=" + *p.NextAfter)
+	}
+	if len(seen) != 3 {
+		t.Fatalf("paged %d events, want 3", len(seen))
+	}
+	if got := f.audit("?resource_type=team&resource_id=" + seen[0]).Data; len(got) != 1 {
+		t.Errorf("by resource = %d events", len(got))
+	}
+	since := f.clock.Now().Add(-90 * time.Second).Format(time.RFC3339)
+	if got := f.audit("?action=team.create&since=" + since).Data; len(got) != 1 {
+		t.Errorf("since = %d events, want 1", len(got))
+	}
+	for _, bad := range []string{"?after=nonsense", "?since=yesterday", "?limit=0"} {
+		f.must(f.do("GET", apiBase+"/audit"+bad, nil), 400)
+	}
+	// Another org's events are not listed.
+	other := f.seedOtherOrg()
+	for _, e := range f.audit("?limit=1000").Data {
+		if e.ResourceID == other.keyID {
+			t.Errorf("listed another org's event %+v", e)
+		}
+	}
+
+	// After 90 days the events are gone.
+	f.clock.Advance(91 * 24 * time.Hour)
+	f.token = f.newSession(f.adminID)
+	f.must(f.do("POST", apiBase+"/teams", map[string]any{"slug": "late"}), 201)
+	got := f.audit("?action=team.create&since=2000-01-01T00:00:00Z").Data
+	if len(got) != 1 {
+		t.Errorf("after 90 days = %d team events, want 1", len(got))
+	}
+}

@@ -153,6 +153,8 @@ func (a *api) routes() []route {
 		// people's prompts: admins only.
 		{http.MethodGet, "/logs", "listLogs", accAdmin, a.listLogs},
 		{http.MethodGet, "/logs/{trace_id}", "getLog", accAdmin, a.getLog},
+		// Events carry emails and addresses: admins only.
+		{http.MethodGet, "/audit", "listAuditEvents", accAdmin, a.listAuditEvents},
 		{http.MethodGet, "/playground/info", "getPlaygroundInfo", accAll, a.getPlaygroundInfo},
 		{http.MethodPost, "/playground/run", "runPlayground", accUse, a.runPlayground},
 	}
@@ -165,7 +167,11 @@ func (a *api) apiMux() http.Handler {
 	mux := http.NewServeMux()
 	rs := a.routes()
 	for _, rt := range rs {
-		h := a.serve(rt.handle)
+		handle := rt.handle
+		if op, ok := auditedOps[rt.OperationID]; ok {
+			handle = a.audited(op, pathParams(rt.Path), handle)
+		}
+		h := a.serve(handle)
 		if rt.Access != accPublic {
 			h = a.authenticate(rt.Access, h)
 		}

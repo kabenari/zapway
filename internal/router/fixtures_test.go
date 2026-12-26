@@ -49,6 +49,7 @@ type fixture struct {
 type fakeHealth struct{ down map[string]bool }
 
 func (h fakeHealth) Allow(l *Leaf) bool { return !h.down[l.Slug] }
+func (h fakeHealth) Admit(l *Leaf) bool { return h.Allow(l) }
 func (fakeHealth) Report(*Leaf, error)  {}
 
 // modelsIn collects every "model" string in a config body.

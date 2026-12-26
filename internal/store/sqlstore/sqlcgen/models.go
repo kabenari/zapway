@@ -27,6 +27,7 @@ type AuditEvent struct {
 	ResourceID   string
 	Detail       string
 	Ip           string
+	OrgID        string
 }
 
 type Budget struct {
