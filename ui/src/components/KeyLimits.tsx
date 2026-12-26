@@ -1,3 +1,4 @@
+import { useSharedBudgets } from "@/api/budgetQueries";
 import type { components } from "@/api/schema";
 import type { Budget, KeyPolicy, Period } from "@/api/wi24Queries";
 import { Input } from "@/components/ui/input";
@@ -26,6 +27,8 @@ export interface LimitsDraft {
   anyTpm: boolean;
   budgets: Partial<Record<Period, string>>;
   anyBudget: boolean;
+  /** The shared budgets ticked. Absent leaves the key's attachments as they are. */
+  shared?: string[];
 }
 
 export const emptyLimits: LimitsDraft = {
@@ -40,7 +43,7 @@ export const emptyLimits: LimitsDraft = {
 };
 
 /** draftFrom shows the stored limits. A limit the key does not state stays empty and unticked. */
-export function draftFrom(policy: KeyPolicy, budgets: Budget[]): LimitsDraft {
+export function draftFrom(policy: KeyPolicy, budgets: Budget[], shared: string[] = []): LimitsDraft {
   const allow = policy.allow ?? [];
   const anyModel = allow.length === 1 && allow[0] === "*";
   const rate = (v: number | null | undefined) => (v ? String(v) : "");
@@ -53,6 +56,7 @@ export function draftFrom(policy: KeyPolicy, budgets: Budget[]): LimitsDraft {
     anyTpm: policy.rate_limits?.tpm === 0,
     budgets: Object.fromEntries(budgets.map((b) => [b.period, String(b.limit_usd)])),
     anyBudget: budgets.length === 0 && policy.unlimited_budget === true,
+    ...(shared.length > 0 ? { shared } : {}),
   };
 }
 
@@ -71,7 +75,7 @@ export function readLimits(d: LimitsDraft): KeyLimitsBody | string {
     if (!/^\d+$/.test(v) || Number(v) < 1 || Number(v) > MAX) return `${name} is a whole number from 1 to ${MAX}.`;
     rate[field] = Number(v);
   }
-  const body: KeyLimitsBody = { allowed_models, rate_limits: rate };
+  const body: KeyLimitsBody = { allowed_models, rate_limits: rate, ...(d.shared ? { budget_ids: d.shared } : {}) };
   if (d.anyBudget) return { ...body, unlimited_budget: true };
   const budgets: NonNullable<KeyLimitsBody["budgets"]> = [];
   for (const period of periods) {
@@ -81,6 +85,8 @@ export function readLimits(d: LimitsDraft): KeyLimitsBody | string {
     if (!Number.isFinite(usd) || usd < 0 || usd > MAX) return `The ${period} budget is an amount in USD.`;
     budgets.push({ period, limit_usd: usd });
   }
+  // A shared budget can stand in for the key's own. The server checks that it counts every provider.
+  if (budgets.length === 0 && d.shared?.length) return body;
   if (budgets.length === 0) return "Enter a budget for at least one period, or tick No limit.";
   return { ...body, budgets };
 }
@@ -97,6 +103,8 @@ export function NoLimit({ what, checked, onChange }: { what: string; checked: bo
 /** KeyLimitsFields are the model, rate and budget limits, shared by creating and editing a key. */
 export function KeyLimitsFields({ value: d, onChange }: { value: LimitsDraft; onChange: (d: LimitsDraft) => void }) {
   const set = (patch: Partial<LimitsDraft>) => onChange({ ...d, ...patch });
+  const shared = useSharedBudgets();
+  const ticked = d.shared ?? [];
   return (
     <>
       <div className="space-y-1">
@@ -143,6 +151,23 @@ export function KeyLimitsFields({ value: d, onChange }: { value: LimitsDraft; on
         <p className="text-xs text-slate-500">Fill at least one period. A budget refuses models that have no price.</p>
         <NoLimit what="budget" checked={d.anyBudget} onChange={(anyBudget) => set({ anyBudget })} />
       </fieldset>
+      {(shared.data?.length ?? 0) > 0 && (
+        <fieldset className="space-y-1">
+          <legend className="text-sm font-medium">Shared budgets</legend>
+          {shared.data?.map((b) => (
+            <label key={b.id} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={ticked.includes(b.id)}
+                onChange={(e) => set({ shared: e.target.checked ? [...ticked, b.id] : ticked.filter((id) => id !== b.id) })}
+              />
+              {b.name}
+              {b.provider_id !== null && " (one provider)"}
+            </label>
+          ))}
+          <p className="text-xs text-slate-500">One that counts every provider can replace the budget above.</p>
+        </fieldset>
+      )}
     </>
   );
 }

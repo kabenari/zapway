@@ -39,9 +39,12 @@ const (
 	dimProvider = "provider"
 	dimStatus   = "status"
 	dimTag      = "tag"
+	// dimServiceAccount reads the rollup's user column: a service account's
+	// keys record the account id there.
+	dimServiceAccount = "service_account"
 )
 
-var analyticsDims = []string{dimUser, dimKey, dimTeam, dimModel, dimProvider, dimStatus, dimTag}
+var analyticsDims = []string{dimUser, dimKey, dimTeam, dimModel, dimProvider, dimStatus, dimTag, dimServiceAccount}
 
 type analyticsQuery struct {
 	from, to  time.Time
@@ -241,10 +244,22 @@ type usageReport struct {
 	TagKeys   []string     `json:"tag_keys"`
 }
 
+func isServiceAccount(id string) bool {
+	return strings.HasPrefix(id, store.PrefixServiceAccount+"_")
+}
+
 func dimensionOf(d string, r store.UsageRollup) string {
 	switch d {
 	case dimUser:
+		if isServiceAccount(r.UserID) {
+			return ""
+		}
 		return r.UserID
+	case dimServiceAccount:
+		if isServiceAccount(r.UserID) {
+			return r.UserID
+		}
+		return ""
 	case dimKey:
 		return r.KeyID
 	case dimTeam:
@@ -445,6 +460,14 @@ func (a *api) labels(ctx context.Context, dims []string) (map[string]map[string]
 			for _, u := range users {
 				m[u.ID] = u.Email
 			}
+		case dimServiceAccount:
+			accounts, err := a.st.ListServiceAccounts(ctx, orgID)
+			if err != nil {
+				return nil, mapStoreError(opRead, err)
+			}
+			for _, s := range accounts {
+				m[s.ID] = s.Name
+			}
 		default:
 			continue
 		}
@@ -613,9 +636,17 @@ func (a *api) listBudgetStatus(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return mapStoreError(opRead, err)
 	}
-	names, err := a.labels(ctx, []string{dimKey, dimTeam})
+	names, err := a.labels(ctx, []string{dimKey, dimTeam, dimServiceAccount})
 	if err != nil {
 		return err
+	}
+	sharedBudgets, err := a.st.ListSharedBudgets(ctx, orgID)
+	if err != nil {
+		return mapStoreError(opRead, err)
+	}
+	shared := make(map[string]string, len(sharedBudgets))
+	for _, b := range sharedBudgets {
+		shared[b.ID] = b.Name
 	}
 	out := []budgetStatus{}
 	for _, b := range budgets {
@@ -626,10 +657,19 @@ func (a *api) listBudgetStatus(w http.ResponseWriter, r *http.Request) error {
 				continue
 			}
 			label = "Organization"
-		case store.ScopeTeam, store.ScopeKey:
+		case store.ScopeShared:
+			name, ok := shared[b.ScopeID]
+			if !ok {
+				continue // another org's, or deleted
+			}
+			label = name
+		case store.ScopeTeam, store.ScopeKey, store.ScopeServiceAccount:
 			d := dimTeam
-			if b.ScopeType == store.ScopeKey {
+			switch b.ScopeType {
+			case store.ScopeKey:
 				d = dimKey
+			case store.ScopeServiceAccount:
+				d = dimServiceAccount
 			}
 			name, ok := names[d][b.ScopeID]
 			if !ok {

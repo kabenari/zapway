@@ -28,9 +28,9 @@ export function AppShell() {
   const link = "rounded px-2 py-1 text-sm hover:bg-slate-200";
   return (
     <div className="min-h-screen">
-      <header className="flex items-center gap-4 border-b border-slate-200 bg-white px-6 py-3">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-white px-6 py-3">
         <span className="font-semibold">zapway</span>
-        <nav aria-label="Main" className="flex gap-1">
+        <nav aria-label="Main" className="flex flex-wrap gap-1">
           <Link to="/overview" className={link} activeProps={{ className: "bg-slate-200" }}>
             Overview
           </Link>
@@ -43,11 +43,23 @@ export function AppShell() {
           <Link to="/providers" className={link} activeProps={{ className: "bg-slate-200" }}>
             Providers
           </Link>
+          <Link to="/models" className={link} activeProps={{ className: "bg-slate-200" }}>
+            Models
+          </Link>
           <Link to="/configs" className={link} activeProps={{ className: "bg-slate-200" }}>
             Configs
           </Link>
           <Link to="/keys" className={link} activeProps={{ className: "bg-slate-200" }}>
             Keys
+          </Link>
+          <Link to="/budgets" className={link} activeProps={{ className: "bg-slate-200" }}>
+            Budgets
+          </Link>
+          <Link to="/teams" className={link} activeProps={{ className: "bg-slate-200" }}>
+            Teams
+          </Link>
+          <Link to="/users" className={link} activeProps={{ className: "bg-slate-200" }}>
+            Users
           </Link>
           <Link to="/playground" className={link} activeProps={{ className: "bg-slate-200" }}>
             Playground

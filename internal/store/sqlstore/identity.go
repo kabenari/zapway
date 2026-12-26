@@ -302,3 +302,61 @@ func (s *Store) ListUserTeams(ctx context.Context, userID string) ([]store.Team,
 	rows, err := s.r.ListUserTeams(ctx, userID)
 	return many(s.d, "list user teams", rows, err, teamFrom)
 }
+
+// CreateServiceAccount implements store.ServiceAccounts.
+func (s *Store) CreateServiceAccount(ctx context.Context, a store.ServiceAccount) (store.ServiceAccount, error) {
+	if err := required("service account name", a.Name); err != nil {
+		return store.ServiceAccount{}, fmt.Errorf("create service account: %w", err)
+	}
+	now := s.now()
+	var row sqlcgen.ServiceAccount
+	err := s.write(ctx, "create service account", true, func(q *sqlcgen.Queries) (err error) {
+		row, err = q.CreateServiceAccount(ctx, sqlcgen.CreateServiceAccountParams{
+			ID: idOr(a.ID, store.PrefixServiceAccount), OrgID: a.OrgID, TeamID: a.TeamID, Name: a.Name,
+			Disabled: a.Disabled, CreatedBy: a.CreatedBy,
+			CreatedAt: tsOr(a.CreatedAt, now), UpdatedAt: tsOr(a.UpdatedAt, now),
+		})
+		return err
+	})
+	if err != nil {
+		return store.ServiceAccount{}, err
+	}
+	return serviceAccountFrom(row), nil
+}
+
+// GetServiceAccount implements store.ServiceAccounts.
+func (s *Store) GetServiceAccount(ctx context.Context, id string) (store.ServiceAccount, error) {
+	row, err := s.r.GetServiceAccount(ctx, id)
+	return one(s.d, "get service account", row, err, serviceAccountFrom)
+}
+
+// ListServiceAccounts implements store.ServiceAccounts.
+func (s *Store) ListServiceAccounts(ctx context.Context, orgID string) ([]store.ServiceAccount, error) {
+	rows, err := s.r.ListServiceAccounts(ctx, orgID)
+	return many(s.d, "list service accounts", rows, err, serviceAccountFrom)
+}
+
+// UpdateServiceAccount implements store.ServiceAccounts.
+func (s *Store) UpdateServiceAccount(ctx context.Context, a store.ServiceAccount) (store.ServiceAccount, error) {
+	if err := required("service account name", a.Name); err != nil {
+		return store.ServiceAccount{}, fmt.Errorf("update service account: %w", err)
+	}
+	var row sqlcgen.ServiceAccount
+	err := s.write(ctx, "update service account", true, func(q *sqlcgen.Queries) (err error) {
+		row, err = q.UpdateServiceAccount(ctx, sqlcgen.UpdateServiceAccountParams{
+			Name: a.Name, Disabled: a.Disabled, UpdatedAt: s.now().UnixMilli(), ID: a.ID,
+		})
+		return err
+	})
+	if err != nil {
+		return store.ServiceAccount{}, err
+	}
+	return serviceAccountFrom(row), nil
+}
+
+// DeleteServiceAccount implements store.ServiceAccounts.
+func (s *Store) DeleteServiceAccount(ctx context.Context, id string) error {
+	return s.deleteScoped(ctx, "delete service account", store.ScopeServiceAccount, id, func(q *sqlcgen.Queries) (int64, error) {
+		return q.DeleteServiceAccount(ctx, id)
+	})
+}

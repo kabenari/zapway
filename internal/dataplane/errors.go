@@ -144,6 +144,9 @@ func quotaError(surface canonical.Surface, err error) apiError {
 		e.Type, e.Code = "insufficient_quota", "insufficient_quota"
 		e.Header = map[string]string{headerBudgetExhausted: string(qe.Scope)}
 		e.Message = fmt.Sprintf("The %s budget for this %s is exhausted.", qe.Period, scopeNoun(string(qe.Scope)))
+		if qe.Scope == "shared" {
+			e.Message = fmt.Sprintf("A %s shared budget used by this API key is exhausted.", qe.Period)
+		}
 		if qe.Strict {
 			e.Message = fmt.Sprintf("The remaining %s budget for this %s allows only %d output tokens; the minimum is %d.", qe.Period, scopeNoun(string(qe.Scope)), qe.MaxOutput, policy.StrictMinOutput)
 		}

@@ -309,6 +309,58 @@ standard `OTEL_*` variables apply (headers, sampler, service name; default
 `zapway`). The span's trace id is the response's `x-gw-trace-id`. Spans carry no
 request or response bodies. OTLP over gRPC is not supported.
 
+### Teams, users and budgets
+
+Admins manage them in the UI (Teams, Users) or the API. A key created for a
+team spends from the team's budget and the organisation's, on top of its own
+limits:
+
+```bash
+curl -s -X PUT $A/teams/$TEAM_ID/budgets/monthly -H "$H" -H 'content-type: application/json' \
+  -d '{"limit_usd":100}'
+```
+
+The organisation's is at `$A/org/budgets/monthly`; `DELETE` removes one. A new
+budget counts spend from the moment it is set, and while one applies, models
+without a price are refused. The rate limits in a team or organisation policy
+apply to each key on its own: they are not a shared total. Disabling a user
+does not disable their keys.
+
+#### Shared and provider budgets
+
+A shared budget is a named limit that any number of keys spend from, as one
+total. Give it a `provider_id` and only calls that provider serves count.
+
+```bash
+curl -s -X POST $A/shared-budgets -H "$H" -H 'content-type: application/json' \
+  -d '{"name":"azure cap","provider_id":"'$PROVIDER_ID'","budgets":[{"period":"monthly","limit_usd":500}]}'
+```
+
+Attach keys with `budget_ids` in `POST /keys` or `PUT /keys/{id}/limits` (absent
+keeps the attachments, `[]` removes them). A key may have up to 20, and every
+applying budget is checked: its own, shared, team, service account and
+organisation. A shared budget without a provider also satisfies the key's
+budget requirement; a provider one does not.
+
+When a provider budget is spent, requests move to the config's other
+deployments, and get 429 when there is none. A shared budget cannot be deleted
+while a key uses it, nor a provider while a budget names it.
+
+#### Service accounts
+
+A service account is an identity for a program, owned by a team. It cannot sign
+in, and its keys keep working when the person who made it leaves. Disabling the
+account stops all its keys. It can have its own policy and budgets
+(`$A/service-accounts/{id}/policy` and `/budgets/{period}`), shared by its keys.
+
+```bash
+curl -s -X POST $A/service-accounts -H "$H" -H 'content-type: application/json' \
+  -d '{"team_id":"'$TEAM_ID'","name":"nightly-job"}'
+```
+
+Create its keys with `service_account_id` in `POST /keys`. Analytics can group
+by `service_account`.
+
 ### Request logging and zero retention
 
 Request and response bodies are not stored unless you ask. It takes both of:

@@ -41,6 +41,18 @@ var roleMatrix = map[string]string{
 	"listTeams": "amv", "createTeam": "a", "getTeam": "amv", "updateTeam": "a", "deleteTeam": "a",
 	"listTeamMembers": "amv", "addTeamMember": "a", "removeTeamMember": "a",
 
+	"listOrgBudgets": "av", "putOrgBudget": "a", "deleteOrgBudget": "a",
+	"listTeamBudgets": "amv", "putTeamBudget": "a", "deleteTeamBudget": "a",
+
+	"listSharedBudgets": "av", "createSharedBudget": "a", "getSharedBudget": "av",
+	"updateSharedBudget": "a", "deleteSharedBudget": "a",
+	"putSharedBudgetPeriod": "a", "deleteSharedBudgetPeriod": "a",
+
+	"listServiceAccounts": "amv", "createServiceAccount": "a", "getServiceAccount": "amv",
+	"updateServiceAccount": "a", "deleteServiceAccount": "a",
+	"getServiceAccountPolicy": "amv", "putServiceAccountPolicy": "a",
+	"listServiceAccountBudgets": "amv", "putServiceAccountBudget": "a", "deleteServiceAccountBudget": "a",
+
 	"listProviderTypes": "av", "listProviders": "av", "createProvider": "a", "getProvider": "av",
 	"updateProvider": "a", "deleteProvider": "a",
 	"listCredentials": "a", "createCredential": "a", "updateCredential": "a", "deleteCredential": "a",
@@ -54,6 +66,7 @@ var roleMatrix = map[string]string{
 
 	"listConfigs": "av", "createConfig": "a", "getConfig": "av", "updateConfig": "a", "deleteConfig": "a",
 	"listAliases": "amv", "createAlias": "a", "updateAlias": "a", "deleteAlias": "a",
+	"listModelDeployments": "amv", "createModelDeployment": "a", "updateModelDeployment": "a", "deleteModelDeployment": "a",
 
 	"getUsageAnalytics": "av", "exportUsageCSV": "av", "listBudgetStatus": "av",
 

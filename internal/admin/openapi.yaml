@@ -440,6 +440,8 @@ paths:
       parameters:
         - {$ref: "#/components/parameters/Limit"}
         - {$ref: "#/components/parameters/After"}
+        - {name: team_id, in: query, description: "Only the keys of this team.", schema: {type: string}}
+        - {name: service_account_id, in: query, description: "Only the keys of this service account.", schema: {type: string}}
       responses:
         "200":
           description: A page of keys.
@@ -534,7 +536,7 @@ paths:
       parameters:
         - {name: from, in: query, description: Start, default 7 days before to. Truncated to the minute., schema: {type: string, format: date-time}}
         - {name: to, in: query, description: End (exclusive), default now. The range is at most 400 days., schema: {type: string, format: date-time}}
-        - {name: group_by, in: query, description: "Comma list of user, key, team, model, provider, status, tag.", schema: {type: string}}
+        - {name: group_by, in: query, description: "Comma list of user, key, team, model, provider, status, tag, service_account.", schema: {type: string}}
         - {name: tag_key, in: query, description: Required when grouping by tag., schema: {type: string}}
         - name: filter
           in: query
@@ -561,7 +563,7 @@ paths:
       parameters:
         - {name: from, in: query, description: Start, default 7 days before to. Truncated to the minute., schema: {type: string, format: date-time}}
         - {name: to, in: query, description: End (exclusive), default now. The range is at most 400 days., schema: {type: string, format: date-time}}
-        - {name: group_by, in: query, description: "Comma list of user, key, team, model, provider, status, tag.", schema: {type: string}}
+        - {name: group_by, in: query, description: "Comma list of user, key, team, model, provider, status, tag, service_account.", schema: {type: string}}
         - {name: tag_key, in: query, description: Required when grouping by tag., schema: {type: string}}
         - name: filter
           in: query
@@ -748,6 +750,255 @@ paths:
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /org/budgets:
+    get:
+      operationId: listOrgBudgets
+      x-roles: [admin, viewer]
+      tags: [teams]
+      summary: Organisation-scope budgets
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BudgetList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /shared-budgets:
+    get:
+      operationId: listSharedBudgets
+      x-roles: [admin, viewer]
+      tags: [budgets]
+      summary: Shared budgets
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: The budgets.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SharedBudgetList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createSharedBudget
+      x-roles: [admin]
+      tags: [budgets]
+      summary: Create a named budget, optionally for one provider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SharedBudgetCreate"}
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SharedBudget"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /shared-budgets/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getSharedBudget
+      x-roles: [admin, viewer]
+      tags: [budgets]
+      summary: One shared budget
+      responses:
+        "200":
+          description: The budget.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SharedBudget"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    patch:
+      operationId: updateSharedBudget
+      x-roles: [admin]
+      tags: [budgets]
+      summary: Rename a shared budget
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SharedBudgetPatch"}
+      responses:
+        "200":
+          description: Renamed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SharedBudget"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteSharedBudget
+      x-roles: [admin]
+      tags: [budgets]
+      summary: Remove a shared budget no key uses
+      responses:
+        "204": {description: Removed.}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /shared-budgets/{id}/{period}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - name: period
+        in: path
+        required: true
+        schema: {type: string, enum: [daily, weekly, monthly, total]}
+    put:
+      operationId: putSharedBudgetPeriod
+      x-roles: [admin]
+      tags: [budgets]
+      summary: Set a budget limit (recorded spend is kept)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/BudgetPut"}
+      responses:
+        "200":
+          description: The budget.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Budget"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteSharedBudgetPeriod
+      x-roles: [admin]
+      tags: [budgets]
+      summary: Remove a period; the last one stays
+      responses:
+        "204": {description: Removed.}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /org/budgets/{period}:
+    parameters:
+      - name: period
+        in: path
+        required: true
+        schema: {type: string, enum: [daily, weekly, monthly, total]}
+    put:
+      operationId: putOrgBudget
+      x-roles: [admin]
+      tags: [teams]
+      summary: Set a budget limit (recorded spend is kept)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/BudgetPut"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Budget"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteOrgBudget
+      x-roles: [admin]
+      tags: [teams]
+      summary: Remove a budget
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /teams/{id}/budgets:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: listTeamBudgets
+      x-roles: [admin, member, viewer]
+      tags: [teams]
+      summary: Team-scope budgets
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BudgetList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /teams/{id}/budgets/{period}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - name: period
+        in: path
+        required: true
+        schema: {type: string, enum: [daily, weekly, monthly, total]}
+    put:
+      operationId: putTeamBudget
+      x-roles: [admin]
+      tags: [teams]
+      summary: Set a budget limit (recorded spend is kept)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/BudgetPut"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Budget"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteTeamBudget
+      x-roles: [admin]
+      tags: [teams]
+      summary: Remove a budget
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
   /logs:
     get:
@@ -1096,6 +1347,84 @@ paths:
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /model-deployments:
+    get:
+      operationId: listModelDeployments
+      x-roles: [admin, member, viewer]
+      tags: [aliases]
+      summary: List public model names and their deployments
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelDeploymentList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createModelDeployment
+      x-roles: [admin]
+      tags: [aliases]
+      summary: Create a public model name backed by deployments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ModelDeploymentCreate"}
+      responses:
+        "201":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelDeployment"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /model-deployments/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    patch:
+      operationId: updateModelDeployment
+      x-roles: [admin]
+      tags: [aliases]
+      summary: Rename a model or replace its deployments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ModelDeploymentPatch"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelDeployment"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteModelDeployment
+      x-roles: [admin]
+      tags: [aliases]
+      summary: Delete a public model name
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /playground/info:
     get:
       operationId: getPlaygroundInfo
@@ -1207,7 +1536,7 @@ paths:
       x-roles: [admin]
       tags: [users]
       summary: Update a user
-      description: Disabling a user or setting a password ends their sessions. The last enabled administrator cannot be demoted or disabled (409 last_admin).
+      description: Disabling a user or setting a password ends their sessions. Your own password can only be changed with POST /auth/password (403 here). The last enabled administrator cannot be demoted or disabled (409 last_admin).
       requestBody:
         required: true
         content:
@@ -1238,6 +1567,199 @@ paths:
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /service-accounts:
+    get:
+      operationId: listServiceAccounts
+      x-roles: [admin, member, viewer]
+      tags: [teams]
+      summary: List service accounts (a member sees their teams')
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+        - {name: team_id, in: query, description: "Only the accounts of this team.", schema: {type: string}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ServiceAccountList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createServiceAccount
+      x-roles: [admin]
+      tags: [teams]
+      summary: Create a service account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ServiceAccountCreate"}
+      responses:
+        "201":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ServiceAccount"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /service-accounts/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getServiceAccount
+      x-roles: [admin, member, viewer]
+      tags: [teams]
+      summary: Get a service account
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ServiceAccount"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    patch:
+      operationId: updateServiceAccount
+      x-roles: [admin]
+      tags: [teams]
+      summary: Rename, disable or enable (disabling stops all its keys)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ServiceAccountPatch"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ServiceAccount"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteServiceAccount
+      x-roles: [admin]
+      tags: [teams]
+      summary: Delete a service account with no keys (409 in_use)
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /service-accounts/{id}/policy:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getServiceAccountPolicy
+      x-roles: [admin, member, viewer]
+      tags: [teams]
+      summary: Service-account-scope policy ({} when none)
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyPolicy"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putServiceAccountPolicy
+      x-roles: [admin]
+      tags: [teams]
+      summary: Replace the policy ({} removes it)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/KeyPolicy"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyPolicy"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /service-accounts/{id}/budgets:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: listServiceAccountBudgets
+      x-roles: [admin, member, viewer]
+      tags: [teams]
+      summary: Budgets shared by all the account's keys
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BudgetList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /service-accounts/{id}/budgets/{period}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - name: period
+        in: path
+        required: true
+        schema: {type: string, enum: [daily, weekly, monthly, total]}
+    put:
+      operationId: putServiceAccountBudget
+      x-roles: [admin]
+      tags: [teams]
+      summary: Set a budget limit (recorded spend is kept)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/BudgetPut"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Budget"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteServiceAccountBudget
+      x-roles: [admin]
+      tags: [teams]
+      summary: Remove a budget
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
   /teams:
     get:
@@ -1495,6 +2017,38 @@ components:
       properties:
         slug: {type: string}
         name: {type: string, maxLength: 120}
+    ServiceAccount:
+      type: object
+      required: [id, team_id, name, disabled, created_by, created_at, updated_at]
+      properties:
+        id: {type: string}
+        team_id: {type: string}
+        name: {type: string}
+        disabled: {type: boolean}
+        created_by: {type: string, description: The user who created it. A record only.}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ServiceAccountList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/ServiceAccount"}
+        next_after: {type: [string, "null"]}
+    ServiceAccountCreate:
+      type: object
+      additionalProperties: false
+      required: [team_id, name]
+      properties:
+        team_id: {type: string}
+        name: {type: string, minLength: 1, maxLength: 120}
+    ServiceAccountPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        disabled: {type: boolean}
     TeamMember:
       type: object
       required: [user_id, email, name, created_at]
@@ -1627,11 +2181,49 @@ components:
         tag_keys:
           type: array
           items: {type: string}
+    SharedBudget:
+      type: object
+      required: [id, name, provider_id, budgets, key_count, created_at, updated_at]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        provider_id: {type: [string, "null"], description: "Set: only calls this provider serves count."}
+        budgets:
+          type: array
+          items: {$ref: "#/components/schemas/Budget"}
+        key_count: {type: integer}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    SharedBudgetList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/SharedBudget"}
+        next_after: {type: [string, "null"]}
+    SharedBudgetCreate:
+      type: object
+      required: [name, budgets]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        provider_id: {type: [string, "null"]}
+        budgets:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/KeyBudget"}
+    SharedBudgetPatch:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
     BudgetStatus:
       type: object
       required: [scope_type, scope_id, label, period, limit_nanousd, spent_nanousd, reset_at]
       properties:
-        scope_type: {type: string, enum: [org, team, key]}
+        scope_type: {type: string, enum: [org, team, key, service_account, shared]}
         scope_id: {type: string}
         label: {type: string}
         period: {type: string, enum: [daily, weekly, monthly, total]}
@@ -1890,13 +2482,14 @@ components:
         next_after: {type: [string, "null"]}
     Key:
       type: object
-      required: [id, name, prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, has_limits]
+      required: [id, name, prefix, user_id, team_id, service_account_id, config_id, metadata, disabled, expires_at, created_at, updated_at, has_limits, budget_ids]
       properties:
         id: {type: string}
         name: {type: string}
         prefix: {type: string, description: Display prefix of the key, safe to show.}
         user_id: {type: [string, "null"]}
         team_id: {type: [string, "null"]}
+        service_account_id: {type: [string, "null"]}
         config_id: {type: [string, "null"]}
         metadata:
           type: object
@@ -1906,6 +2499,7 @@ components:
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
         has_limits: {type: boolean, description: False means the data plane refuses the key until its limits are set.}
+        budget_ids: {type: array, items: {type: string}, description: The shared budgets the key draws from.}
     KeyCreated:
       allOf:
         - $ref: "#/components/schemas/Key"
@@ -1929,7 +2523,7 @@ components:
         limit_usd: {type: number, minimum: 0, maximum: 1000000000}
     KeyLimits:
       type: object
-      description: Exactly one of budgets or unlimited_budget true is required.
+      description: Exactly one of budgets or unlimited_budget true is required, unless budget_ids names a shared budget without a provider.
       required: [allowed_models, rate_limits]
       additionalProperties: false
       properties:
@@ -1944,9 +2538,14 @@ components:
           minItems: 1
           items: {$ref: "#/components/schemas/KeyBudget"}
         unlimited_budget: {type: boolean}
+        budget_ids:
+          type: array
+          maxItems: 20
+          items: {type: string}
+          description: "Shared budgets the key draws from. Absent keeps them, [] removes them. One without a provider can replace budgets and unlimited_budget."
     KeyCreate:
       type: object
-      description: Exactly one of budgets or unlimited_budget true is required.
+      description: Exactly one of budgets or unlimited_budget true is required, unless budget_ids names a shared budget without a provider.
       required: [name, allowed_models, rate_limits, expires_at]
       additionalProperties: false
       properties:
@@ -1961,9 +2560,15 @@ components:
           minItems: 1
           items: {$ref: "#/components/schemas/KeyBudget"}
         unlimited_budget: {type: boolean}
+        budget_ids:
+          type: array
+          maxItems: 20
+          items: {type: string}
+          description: "Shared budgets the key draws from. Absent keeps them, [] removes them. One without a provider can replace budgets and unlimited_budget."
         name: {type: string, minLength: 1, maxLength: 120}
         team_id: {type: string}
         user_id: {type: string, description: Defaults to the creating admin when neither team_id nor user_id is given.}
+        service_account_id: {type: string, description: "Makes a service account's key. Its team is the account's, so team_id and user_id must be absent."}
         config_id: {type: string}
         metadata:
           type: object
@@ -2201,6 +2806,60 @@ components:
         data:
           type: array
           items: {$ref: "#/components/schemas/Config"}
+        next_after: {type: [string, "null"]}
+    Deployment:
+      type: object
+      required: [model, weight]
+      properties:
+        model: {type: string, description: "A provider/model slug."}
+        weight: {type: number, minimum: 0, maximum: 1000}
+    DeploymentInput:
+      type: object
+      required: [model]
+      additionalProperties: false
+      properties:
+        model: {type: string, description: "A provider/model slug."}
+        weight: {type: number, minimum: 0, maximum: 1000, description: "Share of requests; 1 when omitted, 0 turns it off."}
+    ModelDeployment:
+      type: object
+      required: [id, name, config_id, deployments, created_at, updated_at]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        config_id: {type: string}
+        deployments:
+          type: array
+          items: {$ref: "#/components/schemas/Deployment"}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ModelDeploymentCreate:
+      type: object
+      required: [name, deployments]
+      additionalProperties: false
+      properties:
+        name: {type: string, pattern: "^[a-z0-9][a-z0-9._-]{0,62}$"}
+        deployments:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items: {$ref: "#/components/schemas/DeploymentInput"}
+    ModelDeploymentPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string}
+        deployments:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items: {$ref: "#/components/schemas/DeploymentInput"}
+    ModelDeploymentList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/ModelDeployment"}
         next_after: {type: [string, "null"]}
     Alias:
       type: object

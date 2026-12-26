@@ -78,25 +78,28 @@ func toModelDTO(m store.Model, providerSlug string) modelDTO {
 }
 
 type keyDTO struct {
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Prefix    string          `json:"prefix"`
-	UserID    *string         `json:"user_id"`
-	TeamID    *string         `json:"team_id"`
-	ConfigID  *string         `json:"config_id"`
-	Metadata  json.RawMessage `json:"metadata"`
-	Disabled  bool            `json:"disabled"`
-	ExpiresAt *time.Time      `json:"expires_at"`
-	CreatedAt time.Time       `json:"created_at"`
-	UpdatedAt time.Time       `json:"updated_at"`
+	ID               string          `json:"id"`
+	Name             string          `json:"name"`
+	Prefix           string          `json:"prefix"`
+	UserID           *string         `json:"user_id"`
+	TeamID           *string         `json:"team_id"`
+	ServiceAccountID *string         `json:"service_account_id"`
+	ConfigID         *string         `json:"config_id"`
+	Metadata         json.RawMessage `json:"metadata"`
+	Disabled         bool            `json:"disabled"`
+	ExpiresAt        *time.Time      `json:"expires_at"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
 	// HasLimits is false for a key the data plane refuses until limits are set.
 	HasLimits bool `json:"has_limits"`
+	// BudgetIDs are the shared budgets the key draws from.
+	BudgetIDs []string `json:"budget_ids"`
 }
 
 func toKeyDTO(k store.VirtualKey, hasLimits bool) keyDTO {
 	d := keyDTO{ID: k.ID, Name: k.Name, Prefix: k.KeyPrefix, UserID: k.UserID, TeamID: k.TeamID,
-		ConfigID: k.ConfigID, Metadata: orRaw(k.Metadata, "{}"), Disabled: k.Disabled,
-		CreatedAt: k.CreatedAt.UTC(), UpdatedAt: k.UpdatedAt.UTC(), HasLimits: hasLimits}
+		ConfigID: k.ConfigID, ServiceAccountID: k.ServiceAccountID, Metadata: orRaw(k.Metadata, "{}"), Disabled: k.Disabled,
+		CreatedAt: k.CreatedAt.UTC(), UpdatedAt: k.UpdatedAt.UTC(), HasLimits: hasLimits, BudgetIDs: []string{}}
 	if !k.ExpiresAt.IsZero() {
 		t := k.ExpiresAt.UTC()
 		d.ExpiresAt = &t

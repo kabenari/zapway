@@ -13,14 +13,20 @@ import { ApiContext, meQuery } from "@/api/queries";
 import { AppShell } from "@/components/AppShell";
 import { safeRedirect } from "@/lib/redirect";
 import { AnalyticsPage } from "@/pages/AnalyticsPage";
+import { BudgetsPage } from "@/pages/BudgetsPage";
 import { OverviewPage } from "@/pages/OverviewPage";
 import { PlaygroundPage } from "@/pages/PlaygroundPage";
 import { ConfigsPage } from "@/pages/ConfigsPage";
 import { KeysPage } from "@/pages/KeysPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { LogsPage } from "@/pages/LogsPage";
+import { ModelsPage } from "@/pages/ModelsPage";
 import { ProviderDetailPage } from "@/pages/ProviderDetailPage";
 import { ProvidersPage } from "@/pages/ProvidersPage";
+import { ServiceAccountPage } from "@/pages/ServiceAccountPage";
+import { TeamDetailPage } from "@/pages/TeamDetailPage";
+import { TeamsPage } from "@/pages/TeamsPage";
+import { UsersPage } from "@/pages/UsersPage";
 
 interface RouterContext {
   api: ApiClient;
@@ -71,8 +77,19 @@ const providerRoute = createRoute({
   path: "/providers/$providerId",
   component: ProviderDetailPage,
 });
+const modelsRoute = createRoute({ getParentRoute: () => appRoute, path: "/models", component: ModelsPage });
 const configsRoute = createRoute({ getParentRoute: () => appRoute, path: "/configs", component: ConfigsPage });
 const keysRoute = createRoute({ getParentRoute: () => appRoute, path: "/keys", component: KeysPage });
+
+const teamsRoute = createRoute({ getParentRoute: () => appRoute, path: "/teams", component: TeamsPage });
+const teamRoute = createRoute({ getParentRoute: () => appRoute, path: "/teams/$teamId", component: TeamDetailPage });
+const accountRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/service-accounts/$accountId",
+  component: ServiceAccountPage,
+});
+const budgetsRoute = createRoute({ getParentRoute: () => appRoute, path: "/budgets", component: BudgetsPage });
+const usersRoute = createRoute({ getParentRoute: () => appRoute, path: "/users", component: UsersPage });
 
 const playgroundRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -84,7 +101,7 @@ const playgroundRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   indexRoute,
-  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, providersRoute, providerRoute, configsRoute, keysRoute, playgroundRoute]),
+  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, usersRoute, playgroundRoute]),
 ]);
 
 declare module "@tanstack/react-router" {

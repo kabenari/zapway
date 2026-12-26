@@ -13,16 +13,19 @@ import (
 
 // fakeData is the table content of a fakeSource.
 type fakeData struct {
-	orgs      []store.Org
-	teams     []store.Team
-	keys      []store.VirtualKey
-	providers []store.Provider
-	creds     []store.ProviderCredential
-	models    []store.Model
-	aliases   []store.Alias
-	configs   []store.Config
-	policies  []store.Policy
-	budgets   []store.Budget
+	orgs            []store.Org
+	teams           []store.Team
+	keys            []store.VirtualKey
+	providers       []store.Provider
+	creds           []store.ProviderCredential
+	models          []store.Model
+	aliases         []store.Alias
+	configs         []store.Config
+	serviceAccounts []store.ServiceAccount
+	policies        []store.Policy
+	budgets         []store.Budget
+	shared          []store.SharedBudget
+	attached        []store.SharedBudgetAttachment
 }
 
 // fakeSource is an in-memory Source that counts calls, can fail them, and can
@@ -175,6 +178,13 @@ func (f *fakeSource) ListConfigs(ctx context.Context, orgID string) ([]store.Con
 	return filterOrg(read(f, func(d *fakeData) []store.Config { return d.configs }), orgID, func(c store.Config) string { return c.OrgID }), nil
 }
 
+func (f *fakeSource) ListServiceAccounts(ctx context.Context, orgID string) ([]store.ServiceAccount, error) {
+	if err := f.enter(ctx, "ListServiceAccounts"); err != nil {
+		return nil, err
+	}
+	return filterOrg(read(f, func(d *fakeData) []store.ServiceAccount { return d.serviceAccounts }), orgID, func(s store.ServiceAccount) string { return s.OrgID }), nil
+}
+
 func (f *fakeSource) ListPolicies(ctx context.Context) ([]store.Policy, error) {
 	if err := f.enter(ctx, "ListPolicies"); err != nil {
 		return nil, err
@@ -189,6 +199,22 @@ func (f *fakeSource) ListBudgets(ctx context.Context) ([]store.Budget, error) {
 	return read(f, func(d *fakeData) []store.Budget { return d.budgets }), nil
 }
 
+func (f *fakeSource) ListSharedBudgets(ctx context.Context, orgID string) ([]store.SharedBudget, error) {
+	if err := f.enter(ctx, "ListSharedBudgets"); err != nil {
+		return nil, err
+	}
+	return read(f, func(d *fakeData) []store.SharedBudget {
+		return filterOrg(d.shared, orgID, func(b store.SharedBudget) string { return b.OrgID })
+	}), nil
+}
+
+func (f *fakeSource) ListSharedBudgetAttachments(ctx context.Context) ([]store.SharedBudgetAttachment, error) {
+	if err := f.enter(ctx, "ListSharedBudgetAttachments"); err != nil {
+		return nil, err
+	}
+	return read(f, func(d *fakeData) []store.SharedBudgetAttachment { return d.attached }), nil
+}
+
 func filterOrg[T any](rows []T, orgID string, org func(T) string) []T {
 	var out []T
 	for _, r := range rows {
@@ -201,8 +227,9 @@ func filterOrg[T any](rows []T, orgID string, org func(T) string) []T {
 
 // readerMethods lists every Reader method name, for table tests.
 var readerMethods = []string{
-	"ListOrgs", "ListTeams", "ListVirtualKeys", "ListProviders", "ListAllCredentials",
+	"ListOrgs", "ListTeams", "ListVirtualKeys", "ListServiceAccounts", "ListProviders", "ListAllCredentials",
 	"ListAllModels", "ListAliases", "ListConfigs", "ListPolicies", "ListBudgets",
+	"ListSharedBudgets", "ListSharedBudgetAttachments",
 }
 
 // guardSource wraps a Source and counts every call, including Changes. After
@@ -284,6 +311,16 @@ func (g *guardSource) ListPolicies(ctx context.Context) ([]store.Policy, error) 
 func (g *guardSource) ListBudgets(ctx context.Context) ([]store.Budget, error) {
 	g.count()
 	return g.Source.ListBudgets(ctx)
+}
+
+func (g *guardSource) ListSharedBudgets(ctx context.Context, orgID string) ([]store.SharedBudget, error) {
+	g.count()
+	return g.Source.ListSharedBudgets(ctx, orgID)
+}
+
+func (g *guardSource) ListSharedBudgetAttachments(ctx context.Context) ([]store.SharedBudgetAttachment, error) {
+	g.count()
+	return g.Source.ListSharedBudgetAttachments(ctx)
 }
 
 // fakeDecrypter records the ciphertexts it is asked to open and returns a

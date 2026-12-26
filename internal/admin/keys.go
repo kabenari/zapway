@@ -154,12 +154,27 @@ func (a *api) listKeys(w http.ResponseWriter, r *http.Request) error {
 		}
 		items = slices.DeleteFunc(items, func(k store.VirtualKey) bool { return !ownKey(k, u.ID, teams) })
 	}
-	complete, err := completeKeys(ctx, a.st)
+	// Filtered after member scoping, so it cannot widen what a caller sees.
+	if team := r.URL.Query().Get("team_id"); team != "" {
+		items = slices.DeleteFunc(items, func(k store.VirtualKey) bool { return k.TeamID == nil || *k.TeamID != team })
+	}
+	if sa := r.URL.Query().Get("service_account_id"); sa != "" {
+		items = slices.DeleteFunc(items, func(k store.VirtualKey) bool { return k.ServiceAccountID == nil || *k.ServiceAccountID != sa })
+	}
+	shared, err := sharedByKey(ctx, a.st, u.OrgID)
+	if err != nil {
+		return err
+	}
+	complete, err := completeKeys(ctx, a.st, shared)
 	if err != nil {
 		return err
 	}
 	page, err := paginate(items, func(k store.VirtualKey) string { return k.ID }, r.URL.Query(),
-		func(k store.VirtualKey) any { return toKeyDTO(k, complete[k.ID]) })
+		func(k store.VirtualKey) any {
+			d := toKeyDTO(k, complete[k.ID])
+			d.BudgetIDs = append(d.BudgetIDs, shared[k.ID].ids...)
+			return d
+		})
 	if err != nil {
 		return err
 	}
@@ -169,7 +184,7 @@ func (a *api) listKeys(w http.ResponseWriter, r *http.Request) error {
 
 // completeKeys returns the ids of the keys that state every limit, from one
 // read of each table.
-func completeKeys(ctx context.Context, st store.Store) (map[string]bool, error) {
+func completeKeys(ctx context.Context, st store.Store, shared map[string]keyShared) (map[string]bool, error) {
 	budgets, err := st.ListBudgets(ctx)
 	if err != nil {
 		return nil, mapStoreError(opRead, err)
@@ -187,7 +202,7 @@ func completeKeys(ctx context.Context, st store.Store) (map[string]bool, error) 
 	out := map[string]bool{}
 	for _, p := range policies {
 		if p.ScopeType == store.ScopeKey {
-			out[p.ScopeID] = hasLimits(p.Body, budgeted[p.ScopeID])
+			out[p.ScopeID] = hasLimits(p.Body, budgeted[p.ScopeID] || shared[p.ScopeID].covers)
 		}
 	}
 	return out, nil
@@ -207,11 +222,14 @@ func (a *api) getKey(w http.ResponseWriter, r *http.Request) error {
 }
 
 type keyCreateRequest struct {
-	Name     string          `json:"name"`
-	TeamID   *string         `json:"team_id"`
-	UserID   *string         `json:"user_id"`
-	ConfigID *string         `json:"config_id"`
-	Metadata json.RawMessage `json:"metadata"`
+	Name   string  `json:"name"`
+	TeamID *string `json:"team_id"`
+	UserID *string `json:"user_id"`
+	// ServiceAccountID makes the key a service account's. Its team is the
+	// account's, so team_id and user_id must be absent.
+	ServiceAccountID *string         `json:"service_account_id"`
+	ConfigID         *string         `json:"config_id"`
+	Metadata         json.RawMessage `json:"metadata"`
 	// ExpiresAt must be present; null means the key never expires.
 	ExpiresAt nullable[time.Time] `json:"expires_at"`
 	limitsInput
@@ -250,6 +268,19 @@ func (a *api) createKey(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	actor := principalFrom(ctx).User
+	if id := req.ServiceAccountID; id != nil {
+		if req.TeamID != nil || req.UserID != nil {
+			return badRequest("a service account key takes no team_id or user_id")
+		}
+		sa, err := a.st.GetServiceAccount(ctx, *id)
+		switch {
+		case errors.Is(err, store.ErrNotFound), err == nil && sa.OrgID != actor.OrgID:
+			return invalidReference("service_account_id does not refer to an existing resource")
+		case err != nil:
+			return mapStoreError(opRead, err)
+		}
+		req.TeamID = &sa.TeamID
+	}
 	if req.TeamID == nil && req.UserID == nil {
 		req.UserID = &actor.ID
 	}
@@ -266,6 +297,7 @@ func (a *api) createKey(w http.ResponseWriter, r *http.Request) error {
 		k, err = tx.CreateVirtualKey(ctx, store.VirtualKey{
 			OrgID: actor.OrgID, Name: req.Name, KeyHash: gen.Hash, KeyPrefix: gen.Prefix,
 			UserID: req.UserID, TeamID: req.TeamID, ConfigID: req.ConfigID, Metadata: meta, ExpiresAt: expires,
+			ServiceAccountID: req.ServiceAccountID,
 		})
 		if err != nil {
 			return mapStoreError(opWrite, err)
@@ -275,7 +307,11 @@ func (a *api) createKey(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, keyCreatedDTO{keyDTO: toKeyDTO(k, true), Key: gen.Plaintext.Reveal()})
+	out, err := keyResponse(ctx, a.st, k)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusCreated, keyCreatedDTO{keyDTO: out, Key: gen.Plaintext.Reveal()})
 	return nil
 }
 
@@ -319,6 +355,9 @@ func (a *api) updateKey(w http.ResponseWriter, r *http.Request) error {
 		cur, err := a.orgKey(ctx, tx, r.PathValue("id"))
 		if err != nil {
 			return err
+		}
+		if cur.ServiceAccountID != nil && (req.TeamID.Set || req.UserID.Set) {
+			return badRequest("a service account key has a fixed owner")
 		}
 		if req.Name != nil {
 			cur.Name = *req.Name

@@ -180,6 +180,11 @@ func (a *api) updateUser(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		// The password change route asks for the current password; this one
+		// does not, so it is for other people only.
+		if req.Password != nil && cur.ID == principalFrom(ctx).User.ID {
+			return forbidden("change your own password with POST /auth/password")
+		}
 		next := cur
 		if req.Name != nil {
 			next.Name = *req.Name

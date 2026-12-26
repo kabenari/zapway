@@ -82,3 +82,21 @@ FROM teams t
 JOIN team_members m ON m.team_id = t.id
 WHERE m.user_id = ?
 ORDER BY t.created_at, t.id;
+
+-- name: CreateServiceAccount :one
+INSERT INTO service_accounts (id, org_id, team_id, name, disabled, created_by, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING *;
+
+-- name: GetServiceAccount :one
+SELECT * FROM service_accounts WHERE id = ?;
+
+-- name: ListServiceAccounts :many
+SELECT * FROM service_accounts WHERE org_id = ? ORDER BY created_at, id;
+
+-- name: UpdateServiceAccount :one
+UPDATE service_accounts SET name = ?, disabled = ?, updated_at = ? WHERE id = ?
+RETURNING *;
+
+-- name: DeleteServiceAccount :execrows
+DELETE FROM service_accounts WHERE id = ?;

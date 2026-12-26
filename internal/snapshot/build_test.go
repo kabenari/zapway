@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -457,9 +459,10 @@ func TestBuildDoesNotRetainUsers(t *testing.T) {
 
 func TestBuildReadErrors(t *testing.T) {
 	want := map[string]string{
-		"ListOrgs": "list orgs", "ListTeams": "list teams", "ListVirtualKeys": "list virtual keys",
+		"ListOrgs": "list orgs", "ListServiceAccounts": "list service accounts", "ListTeams": "list teams", "ListVirtualKeys": "list virtual keys",
 		"ListProviders": "list providers", "ListAllCredentials": "list credentials", "ListAllModels": "list models",
 		"ListAliases": "list aliases", "ListConfigs": "list configs", "ListPolicies": "list policies", "ListBudgets": "list budgets",
+		"ListSharedBudgets": "list shared budgets", "ListSharedBudgetAttachments": "list shared budget attachments",
 	}
 	if len(want) != len(readerMethods) {
 		t.Fatalf("table covers %d methods, Reader has %d", len(want), len(readerMethods))
@@ -579,5 +582,86 @@ func TestSnapshotUnaffectedByLaterStoreWrites(t *testing.T) {
 	}
 	if _, ok := s2.Key("hash1"); ok {
 		t.Error("new build still has a key of a vanished org")
+	}
+}
+
+// lateKeySource commits a key with its limits just before the keys are read,
+// after the policies and budgets were.
+type lateKeySource struct{ *fakeSource }
+
+func (s lateKeySource) ListVirtualKeys(ctx context.Context, orgID string) ([]store.VirtualKey, error) {
+	s.mu.Lock()
+	if !slices.ContainsFunc(s.data.keys, func(k store.VirtualKey) bool { return k.ID == "key_late" }) {
+		s.data.keys = append(s.data.keys, store.VirtualKey{ID: "key_late", OrgID: orgID, KeyHash: "late"})
+		s.data.policies = append(s.data.policies, store.Policy{ID: "pol_late", ScopeType: store.ScopeKey, ScopeID: "key_late"})
+		s.data.budgets = append(s.data.budgets, store.Budget{ID: "bud_late", ScopeType: store.ScopeKey, ScopeID: "key_late", Period: store.PeriodDaily})
+	}
+	s.mu.Unlock()
+	return s.fakeSource.ListVirtualKeys(ctx, orgID)
+}
+
+func TestBuildKeyCreatedMidBuildHasItsLimits(t *testing.T) {
+	src := lateKeySource{newFakeSource(baseData())}
+	s, err := Build(t.Context(), src, &fakeDecrypter{}, 1, buildNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Policy(store.ScopeKey, "key_late"); !ok {
+		t.Error("the late key has no policy")
+	}
+	if got := len(s.Budgets(store.ScopeKey, "key_late")); got != 1 {
+		t.Errorf("late key budgets = %d, want 1", got)
+	}
+}
+
+// A key committed with its shared budget while a build runs must never be seen
+// without it: that would serve it unbudgeted until the next build.
+func TestBuildKeyCreatedMidBuildHasItsSharedBudget(t *testing.T) {
+	// The commit lands just before each read in turn.
+	for _, method := range []string{"ListPolicies", "ListBudgets", "ListSharedBudgetAttachments", "ListVirtualKeys", "ListSharedBudgets", "ListProviders"} {
+		t.Run(method, func(t *testing.T) {
+			src := newFakeSource(baseData())
+			var once sync.Once
+			src.setHook(func(_ context.Context, m string) {
+				if m != method {
+					return
+				}
+				once.Do(func() {
+					src.update(func(d *fakeData) {
+						d.keys = append(d.keys, store.VirtualKey{ID: "key_late", OrgID: "org_1", KeyHash: "late"})
+						d.shared = append(d.shared, store.SharedBudget{ID: "sbud_late", OrgID: "org_1"})
+						d.attached = append(d.attached, store.SharedBudgetAttachment{KeyID: "key_late", BudgetID: "sbud_late"})
+						d.budgets = append(d.budgets, store.Budget{ID: "bud_late", ScopeType: store.ScopeShared, ScopeID: "sbud_late", Period: store.PeriodDaily})
+					})
+				})
+			})
+			s := mustBuild(t, src, nil)
+			if _, ok := s.Key("late"); !ok {
+				return // not served at all
+			}
+			if got := len(s.SharedBudgets("key_late")); got != 1 {
+				t.Errorf("shared budgets = %d, want 1", got)
+			}
+			if got := len(s.Budgets(store.ScopeShared, "sbud_late")); got != 1 {
+				t.Errorf("shared budget periods = %d, want 1", got)
+			}
+		})
+	}
+}
+
+// A key deleted mid-build loses its attachments with it; if the build still
+// holds the key it keeps the budget.
+func TestBuildKeyDeletedMidBuildKeepsItsSharedBudget(t *testing.T) {
+	d := baseData()
+	d.shared = []store.SharedBudget{{ID: "sbud_1", OrgID: "org_1"}}
+	d.attached = []store.SharedBudgetAttachment{{KeyID: "key_1", BudgetID: "sbud_1"}}
+	src := newFakeSource(d)
+	src.setHook(func(_ context.Context, m string) {
+		if m == "ListSharedBudgets" {
+			src.update(func(d *fakeData) { d.attached = nil })
+		}
+	})
+	if got := len(mustBuild(t, src, nil).SharedBudgets("key_1")); got != 1 {
+		t.Errorf("shared budgets = %d, want 1", got)
 	}
 }

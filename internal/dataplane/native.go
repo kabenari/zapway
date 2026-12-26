@@ -255,16 +255,17 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 		}
 		c.routeFailed(err, key.OrgID, req.model)
 	}
-	plan, err := c.h.router.Resolve(snap, key, req.model, router.Input{Tags: tags, Stream: req.stream, Deny: eff, Check: check})
+	input := router.Input{Tags: tags, Stream: req.stream, Deny: eff, Check: check}
+	plan, err := c.h.router.Resolve(snap, key, req.model, input)
 	if err != nil {
 		fail(err)
 		return
 	}
 
-	rates, maxOutput := c.h.planPricing(plan)
+	rates, providers, maxOutput := c.h.planPricing(plan)
 	tk, err := c.h.adm.Admit(policy.AdmitRequest{
 		Snap: snap, Key: key, Eff: eff,
-		Rates:       rates,
+		Rates: rates, Providers: providers,
 		InputTokens: estimateTokens(promptBytes), ModelMaxOutput: maxOutput,
 		RequestedOutput: derefInt(req.limit),
 	})
@@ -273,6 +274,13 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 		return
 	}
 	c.ticket = tk
+	if spent := tk.SpentProviders(); len(spent) > 0 {
+		input.Check = withoutProviders(check, spent)
+		if plan, err = c.h.router.Resolve(snap, key, req.model, input); err != nil {
+			fail(err)
+			return
+		}
+	}
 	body, err := c.filterBody(eff, in.surface, req.body)
 	if err != nil {
 		c.reject(errInvalidRequest("The request body has an unsupported shape."))

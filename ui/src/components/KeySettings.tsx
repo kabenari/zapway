@@ -18,7 +18,7 @@ import { Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 /** nextDeny keeps "[] denies nothing" as written when the box was and still is empty. */
-function nextDeny(text: string, before: string[] | null | undefined): string[] | undefined {
+export function nextDeny(text: string, before: string[] | null | undefined): string[] | undefined {
   const list = lines(text);
   if (list.length > 0) return list;
   return before && before.length === 0 ? [] : undefined;
@@ -38,7 +38,7 @@ function SettingsForm({ k, configs, policy, budgets, onDone }: FormProps) {
   const [deny, setDeny] = useState((policy.deny ?? []).join("\n"));
   const [tracing, setTracing] = useState(policy.tracing === true ? "on" : policy.tracing === false ? "off" : "");
   const [zeroRetention, setZeroRetention] = useState(policy.zero_retention === true);
-  const [draft, setDraft] = useState(() => draftFrom(policy, budgets));
+  const [draft, setDraft] = useState(() => draftFrom(policy, budgets, k.budget_ids));
   const [problem, setProblem] = useState<string>();
 
   const submit = (ev: FormEvent) => {

@@ -58,9 +58,8 @@ func (c *call) runEmbeddings() {
 
 	req = c.filterEmbeddings(eff, req)
 
-	plan, err := c.h.router.Resolve(snap, key, req.Model, router.Input{
-		Tags: tags, Deny: eff, Check: c.h.checkLeaf(snap, provider.CapEmbeddings, false),
-	})
+	in := router.Input{Tags: tags, Deny: eff, Check: c.h.checkLeaf(snap, provider.CapEmbeddings, false)}
+	plan, err := c.h.router.Resolve(snap, key, req.Model, in)
 	if err != nil {
 		c.routeFailed(err, key.OrgID, req.Model)
 		return
@@ -68,17 +67,24 @@ func (c *call) runEmbeddings() {
 
 	// Admission (D3), once per request after the in-memory resolve. Embeddings
 	// produce no output, so only the input is reserved.
-	rates, _ := c.h.planPricing(plan)
+	rates, providers, _ := c.h.planPricing(plan)
 	estimated := estimateTokens(req.Input.TextBytes()) + req.Input.Tokens()
 	tk, err := c.h.adm.Admit(policy.AdmitRequest{
 		Snap: snap, Key: key, Eff: eff,
-		Rates: rates, InputTokens: estimated, NoOutput: true,
+		Rates: rates, Providers: providers, InputTokens: estimated, NoOutput: true,
 	})
 	if err != nil {
 		c.reject(quotaError(c.ev.Surface, err))
 		return
 	}
 	c.ticket = tk
+	if spent := tk.SpentProviders(); len(spent) > 0 {
+		in.Check = withoutProviders(in.Check, spent)
+		if plan, err = c.h.router.Resolve(snap, key, req.Model, in); err != nil {
+			c.routeFailed(err, key.OrgID, req.Model)
+			return
+		}
+	}
 
 	var resp *canonical.EmbeddingResponse
 	attempt := func(ctx context.Context, l *router.Leaf) error {

@@ -116,11 +116,11 @@ func (a *api) putPolicy(w http.ResponseWriter, r *http.Request, scope store.Scop
 	switch {
 	case scope == store.ScopeKey:
 		err = a.st.InTx(ctx, func(tx store.Store) error {
-			budgets, err := keyBudgets(ctx, tx, id)
+			budgeted, err := keyHasBudget(ctx, tx, id)
 			if err != nil {
 				return err
 			}
-			if len(budgets) == 0 && !unlimited(parsed) {
+			if !budgeted && !unlimited(parsed) {
 				return badRequest("a key without a budget must set unlimited_budget to true")
 			}
 			if _, err := tx.UpsertPolicy(ctx, scope, id, body); err != nil {
@@ -162,18 +162,18 @@ var budgetPeriods = []store.Period{store.PeriodDaily, store.PeriodWeekly, store.
 
 // keyBudgets returns the key-scope budget rows in period order.
 func keyBudgets(ctx context.Context, st store.Store, keyID string) ([]store.Budget, error) {
-	var out []store.Budget
-	for _, p := range budgetPeriods {
-		b, err := st.GetBudget(ctx, store.ScopeKey, keyID, p)
-		if errors.Is(err, store.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, mapStoreError(opRead, err)
-		}
-		out = append(out, b)
+	return scopeBudgets(ctx, st, store.ScopeKey, keyID)
+}
+
+// keyHasBudget reports whether the key has a budget of its own or a shared one
+// that counts every provider.
+func keyHasBudget(ctx context.Context, st store.Store, keyID string) (bool, error) {
+	own, err := keyBudgets(ctx, st, keyID)
+	if err != nil || len(own) > 0 {
+		return len(own) > 0, err
 	}
-	return out, nil
+	shared, err := sharedByKey(ctx, st, principalFrom(ctx).User.OrgID)
+	return shared[keyID].covers, err
 }
 
 // keyPolicyBody returns the key-scope policy body, nil when there is none.
@@ -195,7 +195,14 @@ func keyResponse(ctx context.Context, st store.Store, k store.VirtualKey) (keyDT
 	if err != nil {
 		return keyDTO{}, err
 	}
-	return toKeyDTO(k, hasLimits(body, len(budgets) > 0)), nil
+	shared, err := sharedByKey(ctx, st, k.OrgID)
+	if err != nil {
+		return keyDTO{}, err
+	}
+	s := shared[k.ID]
+	out := toKeyDTO(k, hasLimits(body, len(budgets) > 0 || s.covers))
+	out.BudgetIDs = append(out.BudgetIDs, s.ids...)
+	return out, nil
 }
 
 // limitsInput is the set of limits a key is created or edited with. Every
@@ -208,6 +215,9 @@ type limitsInput struct {
 	} `json:"rate_limits"`
 	Budgets         []budgetInput `json:"budgets"`
 	UnlimitedBudget *bool         `json:"unlimited_budget"`
+	// BudgetIDs names the shared budgets the key draws from. Absent keeps what
+	// the key has; [] removes them.
+	BudgetIDs []string `json:"budget_ids"`
 }
 
 type budgetInput struct {
@@ -221,6 +231,7 @@ type keyLimits struct {
 	rpm, tpm  int64
 	budgets   []store.Budget // no ScopeID yet
 	unlimited bool
+	budgetIDs []string // nil: keep the attachments
 }
 
 func (in limitsInput) check() (keyLimits, error) {
@@ -233,23 +244,15 @@ func (in limitsInput) check() (keyLimits, error) {
 	}
 	l.allow, l.rpm, l.tpm = in.AllowedModels, *in.RateLimits.RPM, *in.RateLimits.TPM
 	l.unlimited = in.UnlimitedBudget != nil && *in.UnlimitedBudget
-	if l.unlimited == (in.Budgets != nil) || (!l.unlimited && len(in.Budgets) == 0) {
-		return l, badRequest("set exactly one of budgets (at least one) or unlimited_budget: true")
+	// Neither is checked in save: a shared budget may stand in.
+	if (l.unlimited && in.Budgets != nil) || (in.Budgets != nil && len(in.Budgets) == 0) {
+		return l, badRequest(budgetRule)
 	}
-	for _, b := range in.Budgets {
-		period := store.Period(b.Period)
-		if !period.Valid() {
-			return l, badRequest("period must be daily, weekly, monthly or total")
-		}
-		if slices.ContainsFunc(l.budgets, func(x store.Budget) bool { return x.Period == period }) {
-			return l, badRequest("budgets may list each period once")
-		}
-		nano, err := limitNanoUSD(b.LimitUSD)
-		if err != nil {
-			return l, err
-		}
-		l.budgets = append(l.budgets, store.Budget{ScopeType: store.ScopeKey, Period: period, LimitNanoUSD: nano})
+	var err error
+	if l.budgets, err = budgetRows(store.ScopeKey, in.Budgets); err != nil {
+		return l, err
 	}
+	l.budgetIDs = in.BudgetIDs
 	body, err := l.policyBody(nil)
 	if err != nil {
 		return l, err
@@ -258,6 +261,28 @@ func (in limitsInput) check() (keyLimits, error) {
 		return l, badRequest(err.Error()) // never echoes body content
 	}
 	return l, nil
+}
+
+const budgetRule = "set exactly one of budgets (at least one) or unlimited_budget: true, or attach a shared budget that counts every provider"
+
+// budgetRows validates a list of period limits. The rows have no ScopeID yet.
+func budgetRows(scope store.ScopeType, in []budgetInput) ([]store.Budget, error) {
+	var out []store.Budget
+	for _, b := range in {
+		period := store.Period(b.Period)
+		if !period.Valid() {
+			return nil, badRequest("period must be daily, weekly, monthly or total")
+		}
+		if slices.ContainsFunc(out, func(x store.Budget) bool { return x.Period == period }) {
+			return nil, badRequest("budgets may list each period once")
+		}
+		nano, err := limitNanoUSD(b.LimitUSD)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, store.Budget{ScopeType: scope, Period: period, LimitNanoUSD: nano})
+	}
+	return out, nil
 }
 
 // policyBody is the key policy old with these limits set. Other fields are kept.
@@ -293,6 +318,25 @@ func (l keyLimits) policyBody(old json.RawMessage) (json.RawMessage, error) {
 // save writes the policy and replaces the budgets of a key. Spend recorded for
 // a period that stays is kept. It must run inside a transaction.
 func (l keyLimits) save(ctx context.Context, tx store.Store, keyID string) error {
+	orgID := principalFrom(ctx).User.OrgID
+	if l.budgetIDs != nil {
+		ids, err := checkBudgetIDs(ctx, tx, orgID, l.budgetIDs)
+		if err != nil {
+			return err
+		}
+		if err := tx.SetKeySharedBudgets(ctx, keyID, ids); err != nil {
+			return mapStoreError(opWrite, err)
+		}
+	}
+	if !l.unlimited && len(l.budgets) == 0 {
+		shared, err := sharedByKey(ctx, tx, orgID)
+		if err != nil {
+			return err
+		}
+		if !shared[keyID].covers {
+			return badRequest(budgetRule)
+		}
+	}
 	old, err := keyPolicyBody(ctx, tx, keyID)
 	if err != nil {
 		return err
@@ -342,8 +386,8 @@ func (a *api) putKeyLimits(w http.ResponseWriter, r *http.Request) error {
 		if err := limits.save(ctx, tx, k.ID); err != nil {
 			return err
 		}
-		out = toKeyDTO(k, true)
-		return nil
+		out, err = keyResponse(ctx, tx, k)
+		return err
 	})
 	if err != nil {
 		return err
@@ -445,8 +489,8 @@ func (a *api) deleteKeyBudget(w http.ResponseWriter, r *http.Request) error {
 		if err := tx.DeleteBudget(ctx, store.ScopeKey, k.ID, period); err != nil {
 			return mapStoreError(opDelete, err)
 		}
-		budgets, err := keyBudgets(ctx, tx, k.ID)
-		if err != nil || len(budgets) > 0 {
+		budgeted, err := keyHasBudget(ctx, tx, k.ID)
+		if err != nil || budgeted {
 			return err
 		}
 		body, err := keyPolicyBody(ctx, tx, k.ID)

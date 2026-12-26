@@ -51,6 +51,11 @@ type Config struct {
 	UpdatedAt int64
 }
 
+type KeySharedBudget struct {
+	KeyID    string
+	BudgetID string
+}
+
 type Model struct {
 	ID              string
 	ProviderID      string
@@ -105,10 +110,30 @@ type ProviderCredential struct {
 	UpdatedAt  int64
 }
 
+type ServiceAccount struct {
+	ID        string
+	OrgID     string
+	TeamID    string
+	Name      string
+	Disabled  bool
+	CreatedBy string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
 type Setting struct {
 	Key       string
 	Value     string
 	UpdatedAt int64
+}
+
+type SharedBudget struct {
+	ID         string
+	OrgID      string
+	Name       string
+	ProviderID sql.NullString
+	CreatedAt  int64
+	UpdatedAt  int64
 }
 
 type SsoConnection struct {
@@ -183,17 +208,18 @@ type User struct {
 }
 
 type VirtualKey struct {
-	ID        string
-	OrgID     string
-	Name      string
-	KeyHash   string
-	KeyPrefix string
-	UserID    sql.NullString
-	TeamID    sql.NullString
-	ConfigID  sql.NullString
-	Metadata  string
-	Disabled  bool
-	ExpiresAt int64
-	CreatedAt int64
-	UpdatedAt int64
+	ID               string
+	OrgID            string
+	Name             string
+	KeyHash          string
+	KeyPrefix        string
+	UserID           sql.NullString
+	TeamID           sql.NullString
+	ConfigID         sql.NullString
+	Metadata         string
+	Disabled         bool
+	ExpiresAt        int64
+	CreatedAt        int64
+	UpdatedAt        int64
+	ServiceAccountID sql.NullString
 }

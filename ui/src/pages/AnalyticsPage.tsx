@@ -17,7 +17,7 @@ const METRICS = {
 };
 type Metric = keyof typeof METRICS;
 
-const DIMENSIONS = ["model", "provider", "team", "key", "user", "status", "tag"] as const;
+const DIMENSIONS = ["model", "provider", "team", "key", "user", "status", "tag", "service_account"] as const;
 type Dimension = (typeof DIMENSIONS)[number];
 
 const RANGES = { "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", month: "Month to date" };

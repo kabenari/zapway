@@ -145,6 +145,7 @@ var suite = []testCase{
 	{"crud teams", crudTeams},
 	{"crud team_members", crudTeamMembers},
 	{"crud virtual_keys", crudKeys},
+	{"crud service_accounts", crudServiceAccounts},
 	{"crud providers", crudProviders},
 	{"crud provider_credentials", crudCredentials},
 	{"crud models", crudModels},
@@ -182,6 +183,7 @@ var suite = []testCase{
 	// Scope cleanup.
 	{"delete team removes its policy and budgets", scopeCleanupTeam},
 	{"delete key removes its policy and budgets", scopeCleanupKey},
+	{"a shared budget or its provider in use is not deleted", sharedBudgets},
 	{"delete org removes its policy and budgets", scopeCleanupOrg},
 	{"delete org with children fails and keeps its policy", deleteOrgWithChildren},
 
@@ -698,6 +700,31 @@ func deleteTeamCascade(t *testing.T, e *env) {
 	eq(t, "members", len(must(e.s.ListTeamMembers(e.ctx, b.team.ID))), 0)
 }
 
+// sharedBudgets: a budget or provider in use cannot be deleted, and deleting
+// releases what it held.
+func sharedBudgets(t *testing.T, e *env) {
+	b := e.base()
+	k := e.key(b, "hash-1")
+	sb := must(e.s.CreateSharedBudget(e.ctx, store.SharedBudget{OrgID: b.org.ID, Name: "team", ProviderID: &b.provider.ID}))
+	must(e.s.UpsertBudget(e.ctx, store.Budget{ScopeType: store.ScopeShared, ScopeID: sb.ID, Period: store.PeriodMonthly, LimitNanoUSD: 1}))
+	_, err := e.s.CreateSharedBudget(e.ctx, store.SharedBudget{OrgID: b.org.ID, Name: "team"})
+	wantErr(t, err, store.ErrConflict)
+	ok(e.s.SetKeySharedBudgets(e.ctx, k.ID, []string{sb.ID}))
+	eq(t, "attachments", must(e.s.ListSharedBudgetAttachments(e.ctx)), []store.SharedBudgetAttachment{{KeyID: k.ID, BudgetID: sb.ID}})
+
+	wantErr(t, e.s.DeleteSharedBudget(e.ctx, sb.ID), store.ErrReference)
+	wantErr(t, e.s.DeleteProvider(e.ctx, b.provider.ID), store.ErrReference)
+	eq(t, "budget rows after refused delete", len(must(e.s.ListBudgets(e.ctx))), 1)
+
+	ok(e.s.DeleteVirtualKey(e.ctx, k.ID))
+	eq(t, "attachments of a deleted key", len(must(e.s.ListSharedBudgetAttachments(e.ctx))), 0)
+	eq(t, "name", must(e.s.RenameSharedBudget(e.ctx, sb.ID, "squad")).Name, "squad")
+	ok(e.s.DeleteSharedBudget(e.ctx, sb.ID))
+	assertScopeGone(t, e, store.ScopeShared, sb.ID)
+	eq(t, "shared budgets", len(must(e.s.ListSharedBudgets(e.ctx, b.org.ID))), 0)
+	ok(e.s.DeleteProvider(e.ctx, b.provider.ID))
+}
+
 // seedScope attaches a policy and a budget to a scope.
 func seedScope(t *testing.T, e *env, scope store.ScopeType, id string) {
 	t.Helper()
@@ -1168,4 +1195,26 @@ func listOrdering(t *testing.T, e *env) {
 	tieA := must(e.s.CreateOrg(e.ctx, store.Org{ID: "org_b", Slug: "b", Name: "B", CreatedAt: epoch}))
 	got := must(e.s.ListOrgs(e.ctx))
 	eq(t, "order", []string{got[0].ID, got[1].ID, got[2].ID}, []string{tieA.ID, tieB.ID, newest.ID})
+}
+
+func crudServiceAccounts(t *testing.T, e *env) {
+	b := e.base()
+	sa := must(e.s.CreateServiceAccount(e.ctx, store.ServiceAccount{OrgID: b.org.ID, TeamID: b.team.ID, Name: "ci", CreatedBy: "usr_gone"}))
+	eq(t, "GetServiceAccount", must(e.s.GetServiceAccount(e.ctx, sa.ID)), sa)
+	_, err := e.s.CreateServiceAccount(e.ctx, store.ServiceAccount{OrgID: b.org.ID, TeamID: b.team.ID, Name: "ci"})
+	wantErr(t, err, store.ErrConflict)
+
+	sa.Name, sa.Disabled = "deploy", true
+	got := must(e.s.UpdateServiceAccount(e.ctx, sa))
+	eq(t, "ListServiceAccounts", must(e.s.ListServiceAccounts(e.ctx, b.org.ID)), []store.ServiceAccount{got})
+
+	k := must(e.s.CreateVirtualKey(e.ctx, store.VirtualKey{OrgID: b.org.ID, Name: "k", KeyHash: "sa-hash", KeyPrefix: "gw-sa",
+		TeamID: &b.team.ID, ServiceAccountID: &sa.ID}))
+	eq(t, "key account", must(e.s.GetVirtualKey(e.ctx, k.ID)).ServiceAccountID, &sa.ID)
+	wantErr(t, e.s.DeleteServiceAccount(e.ctx, sa.ID), store.ErrReference)
+
+	seedScope(t, e, store.ScopeServiceAccount, sa.ID)
+	ok(e.s.DeleteVirtualKey(e.ctx, k.ID))
+	ok(e.s.DeleteServiceAccount(e.ctx, sa.ID))
+	assertScopeGone(t, e, store.ScopeServiceAccount, sa.ID)
 }

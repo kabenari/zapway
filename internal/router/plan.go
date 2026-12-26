@@ -33,7 +33,10 @@ const (
 	ReasonIncompatibleSurface Reason = "incompatible_surface"
 	ReasonCircuitOpen         Reason = "circuit_open" // Health.Allow said no (execute time)
 	ReasonNoMatch             Reason = "no_match"     // no condition matched and the config has no default targets
-	ReasonUnavailable         Reason = "unavailable"  // several different reasons
+	// ReasonBudgetSpent: the budget limited to the leaf's provider cannot take
+	// the request.
+	ReasonBudgetSpent Reason = "budget_exhausted"
+	ReasonUnavailable Reason = "unavailable" // several different reasons
 )
 
 // Denier is satisfied by *policy.Effective.
@@ -88,6 +91,31 @@ func (p *Plan) Matched() int { return p.matched }
 
 // Leaves returns the usable leaves in tree order, one per slug. Read-only.
 func (p *Plan) Leaves() []*Leaf { return p.leaves }
+
+// Servable returns the leaves Run can actually pick, one per slug: Leaves
+// without the targets a loadbalance or roundrobin group turned off with weight 0.
+func (p *Plan) Servable() []*Leaf {
+	out := make([]*Leaf, 0, len(p.leaves))
+	seen := make(map[string]bool, len(p.leaves))
+	var walk func(n *rnode)
+	walk = func(n *rnode) {
+		if n.leaf != nil {
+			if !seen[n.leaf.Slug] {
+				seen[n.leaf.Slug] = true
+				out = append(out, n.leaf)
+			}
+			return
+		}
+		weighted := n.n.mode == strategyLB || n.n.mode == strategyRR
+		for _, k := range n.kids {
+			if !weighted || k.n.weight > 0 {
+				walk(k)
+			}
+		}
+	}
+	walk(p.root)
+	return out
+}
 
 // IdleTimeout is the maximum gap between stream events, or 0 for none.
 func (p *Plan) IdleTimeout() time.Duration { return p.idle }
