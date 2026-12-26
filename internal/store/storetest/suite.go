@@ -188,6 +188,7 @@ var suite = []testCase{
 	{"delete key removes its policy and budgets", scopeCleanupKey},
 	{"a shared budget or its provider in use is not deleted", sharedBudgets},
 	{"a budget alert is claimed once until released", budgetAlerts},
+	{"response affinities are upserted, listed, pruned and deleted", responseAffinities},
 	{"delete org removes its policy and budgets", scopeCleanupOrg},
 	{"delete org with children fails and keeps its policy", deleteOrgWithChildren},
 
@@ -1279,4 +1280,42 @@ func budgetAlerts(t *testing.T, e *env) {
 		t.Fatal(err)
 	}
 	claim(a, true)
+}
+
+func responseAffinities(t *testing.T, e *env) {
+	row := func(key, id string, ttl time.Duration) store.ResponseAffinity {
+		return store.ResponseAffinity{ResponseRef: store.ResponseRef{KeyID: key, ResponseID: id}, OrgID: "org_x",
+			ProviderID: "prov_x", CredentialID: "cred_x", Slug: "p/m", Tokens: 9, ExpiresAt: epoch.Add(ttl)}
+	}
+	save := func(put []store.ResponseAffinity, del []store.ResponseRef) {
+		t.Helper()
+		if err := e.s.SaveResponseAffinities(e.ctx, put, del); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(limit int) []store.ResponseAffinity {
+		t.Helper()
+		got, err := e.s.ListResponseAffinities(e.ctx, epoch, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	a, b := row("key_a", "resp_1", time.Hour), row("key_b", "resp_1", 2*time.Hour)
+	save([]store.ResponseAffinity{a, b, row("key_a", "old", -time.Hour)}, nil)
+	a.Tokens = 11
+	save([]store.ResponseAffinity{a}, nil)
+	if got := list(10); !reflect.DeepEqual(got, []store.ResponseAffinity{b, a}) {
+		t.Fatalf("list = %+v", got)
+	}
+	if got := list(1); len(got) != 1 || got[0].KeyID != "key_b" {
+		t.Fatalf("limited list = %+v", got)
+	}
+	if err := e.s.PruneResponseAffinities(e.ctx, epoch.Add(90*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	save(nil, []store.ResponseRef{{KeyID: "key_a", ResponseID: "resp_1"}})
+	if got := list(10); len(got) != 1 || got[0].KeyID != "key_b" {
+		t.Fatalf("after prune and delete = %+v", got)
+	}
 }

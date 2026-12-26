@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zapway/zapway/internal/affinity"
 	"github.com/zapway/zapway/internal/cache"
 	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/credpool"
@@ -90,10 +91,13 @@ type Deps struct {
 	// are configured.
 	Admitter *policy.Admitter
 	// Health is the circuit breaker. nil means a router.Breaker.
-	Health  router.Health
-	Logger  *slog.Logger
-	Options Options
-	Now     func() time.Time // tests only; default time.Now
+	Health router.Health
+	// Affinity is the /v1/responses affinity table (D2). nil keeps one in
+	// memory only.
+	Affinity *affinity.Table
+	Logger   *slog.Logger
+	Options  Options
+	Now      func() time.Time // tests only; default time.Now
 }
 
 // methodNotAllowed answers a known route called with the wrong method: a 405
@@ -148,6 +152,9 @@ func New(d Deps) *Gateway {
 	if d.Health == nil {
 		d.Health = router.NewBreaker(router.BreakerOptions{Now: d.Now, Logger: d.Logger})
 	}
+	if d.Affinity == nil {
+		d.Affinity = affinity.New(affinity.Options{Logger: d.Logger, Now: d.Now})
+	}
 	opts := d.Options.withDefaults()
 	if opts.CredentialPool.Now == nil {
 		opts.CredentialPool.Now = d.Now
@@ -165,6 +172,8 @@ func New(d Deps) *Gateway {
 		router:  router.New(router.Options{Health: d.Health, DefaultTimeout: opts.RequestTimeout, Logger: d.Logger}),
 		adm:     d.Admitter,
 		cache:   cache.NewMemory(cache.Options{Now: d.Now}),
+
+		affinity: d.Affinity,
 	}
 
 	v1 := http.NewServeMux()
@@ -174,6 +183,8 @@ func New(d Deps) *Gateway {
 	v1.HandleFunc("/v1/messages", methodNotAllowed(http.MethodPost))
 	v1.HandleFunc("POST /v1/messages/count_tokens", chat.serveCountTokens)
 	v1.HandleFunc("/v1/messages/count_tokens", methodNotAllowed(http.MethodPost))
+	v1.HandleFunc("POST /v1/responses", chat.serveSurface(surfaceIngress{surface: canonical.SurfaceResponses, translator: responsesTranslator{}}))
+	v1.HandleFunc("/v1/responses", methodNotAllowed(http.MethodPost))
 	v1.HandleFunc("POST /v1/embeddings", chat.serveEmbeddings)
 	v1.HandleFunc("/v1/embeddings", methodNotAllowed(http.MethodPost))
 	v1.HandleFunc("GET /v1/models", chat.serveModels) // HEAD is served by the same pattern

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/zapway/zapway/internal/admin"
+	"github.com/zapway/zapway/internal/affinity"
 	"github.com/zapway/zapway/internal/alerts"
 	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/dataplane"
@@ -237,6 +238,21 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		}
 	}()
 
+	// Which target holds each stored response (D2): read from memory on the
+	// request path, written by its own goroutine. Deferred like the admitter.
+	responses := affinity.New(affinity.Options{Store: st, Logger: log})
+	if err := responses.Start(context.WithoutCancel(ctx)); err != nil {
+		log.Error("response affinity failed to load", "error", err)
+		return 1
+	}
+	defer func() {
+		dctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+		defer cancel()
+		if err := responses.Shutdown(dctx); err != nil {
+			log.Error("response affinity shutdown failed", "error", err)
+		}
+	}()
+
 	// Budget alerts read the spend the flusher writes, on their own goroutine.
 	// Deferred after the admitter and the store, so it stops before both.
 	if cfg.Alerts != nil {
@@ -282,6 +298,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		Usage:     usage,
 		Pricing:   catalogue,
 		Admitter:  adm,
+		Affinity:  responses,
 		Logger:    log,
 		Options: dataplane.Options{
 			RequestTimeout:  cfg.RequestTimeout,

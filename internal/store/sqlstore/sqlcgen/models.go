@@ -120,6 +120,17 @@ type ProviderCredential struct {
 	UpdatedAt  int64
 }
 
+type ResponseAffinity struct {
+	KeyID        string
+	ResponseID   string
+	OrgID        string
+	ProviderID   string
+	CredentialID string
+	Slug         string
+	Tokens       int64
+	ExpiresAt    int64
+}
+
 type ServiceAccount struct {
 	ID        string
 	OrgID     string

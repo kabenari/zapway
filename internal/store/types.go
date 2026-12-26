@@ -321,6 +321,23 @@ type BudgetAlert struct {
 	Threshold int       // percent of the limit
 }
 
+// ResponseRef names a stored response as one virtual key sees it.
+type ResponseRef struct {
+	KeyID      string
+	ResponseID string
+}
+
+// ResponseAffinity says where a stored response lives. It holds no content.
+type ResponseAffinity struct {
+	ResponseRef
+	OrgID        string
+	ProviderID   string
+	CredentialID string // "" when the provider uses none
+	Slug         string // provider/model that served it
+	Tokens       int64  // total tokens of that response, history included
+	ExpiresAt    time.Time
+}
+
 // AuditEvent records one administrative action. Detail must never hold
 // secrets or request/response bodies.
 type AuditEvent struct {

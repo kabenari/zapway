@@ -75,8 +75,16 @@ func skipped(parent string, obj map[string]any, key, val string) bool {
 	switch key {
 	case "type", "role", "signature", "encrypted_content", "media_type",
 		// Ids pair a tool call with its result; a rewrite would break that.
-		"id", "tool_use_id", "tool_call_id", "call_id":
+		"id", "tool_use_id", "tool_call_id", "call_id", "item_id", "previous_response_id", "approval_request_id":
 		return true
+	case "status":
+		t, _ := obj["type"].(string)
+		return t != ""
+	case "partial_image_b64":
+		return true
+	case "result":
+		t, _ := obj["type"].(string)
+		return t == "image_generation_call"
 	case "data":
 		t, _ := obj["type"].(string)
 		return t == "base64" || t == "redacted_thinking" || parent == "input_audio"
@@ -283,10 +291,15 @@ func (s *Set) Output(surface canonical.Surface, body []byte) ([]byte, Report, er
 		}
 	case canonical.SurfaceMessages:
 		meta = []string{"id", "type", "role", "model", "usage", "stop_reason"}
+	case canonical.SurfaceResponses:
+		w.response(top)
 	default:
 		return unreadable()
 	}
 	for k, x := range top {
+		if surface == canonical.SurfaceResponses {
+			break
+		}
 		if !slices.Contains(meta, k) {
 			top[k] = w.value(x, k, false)
 		}
@@ -311,6 +324,9 @@ func (s *Set) Output(surface canonical.Surface, body []byte) ([]byte, Report, er
 
 // blocked is top with every content field replaced.
 func blocked(surface canonical.Surface, top map[string]any) map[string]any {
+	if surface == canonical.SurfaceResponses {
+		return blockedResponse(top)
+	}
 	out := map[string]any{}
 	for _, k := range []string{"id", "object", "created", "model", "usage", "type", "role"} {
 		if v, ok := top[k]; ok {

@@ -243,3 +243,40 @@ func TestParseRefusesWhatCannotRun(t *testing.T) {
 		t.Error("null is no rules")
 	}
 }
+
+// Responses events: text is held back across deltas, arguments are checked
+// whole, and an event no rule can read ends the stream.
+func TestResponsesStream(t *testing.T) {
+	rules, err := Parse(json.RawMessage(`[{"type":"pii","entities":["email"],"action":"redact"}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := func(typ, rest string) string {
+		return "event: " + typ + "\ndata: {\"type\":\"" + typ + "\"," + rest + "}\n\n"
+	}
+	in := ev("response.created", `"response":{"id":"resp_1","output":[]}`) +
+		ev("response.function_call_arguments.delta", `"output_index":1,"item_id":"fc","delta":"{\"to\":\"bob@"`) +
+		ev("response.function_call_arguments.delta", `"output_index":1,"item_id":"fc","delta":"example.com\"}"`) +
+		ev("response.function_call_arguments.done", `"output_index":1,"item_id":"fc","arguments":"{\"to\":\"bob@example.com\"}"`) +
+		ev("response.reasoning_summary_text.delta", `"output_index":0,"summary_index":0,"delta":"ann@","obfuscation":"x"`) +
+		ev("response.reasoning_summary_text.delta", `"output_index":0,"summary_index":0,"delta":"example.com"`) +
+		ev("response.output_item.done", `"output_index":0,"item":{"type":"reasoning","summary":[{"type":"summary_text","text":"ann@example.com"}]}`) +
+		ev("response.completed", `"response":{"id":"resp_1","output":[]}`)
+	s := NewSet(rules).NewStream(canonical.SurfaceResponses, "id", "m")
+	var out []byte
+	for i := 0; i < len(in); i += 7 {
+		out = append(out, s.Write([]byte(in[i:min(i+7, len(in))]))...)
+	}
+	out = append(out, s.Close()...)
+	got := string(out)
+	if strings.Contains(got, "example.com") || strings.Contains(got, "obfuscation") || !strings.Contains(got, "response.completed") ||
+		!strings.Contains(got, "function_call_arguments.delta") || s.Terminated() {
+		t.Fatal(got)
+	}
+
+	s = NewSet(rules).NewStream(canonical.SurfaceResponses, "id", "m")
+	got = string(s.Write([]byte(ev("response.audio.delta", `"delta":"AAAA"`))))
+	if !s.Terminated() || strings.Contains(got, "AAAA") || !strings.Contains(got, "response.incomplete") {
+		t.Fatal(got)
+	}
+}

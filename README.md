@@ -24,10 +24,6 @@ Virtual keys with budgets and RPM/TPM limits; aliases and routing configs
 (fallback, load balancing, conditions, retries, timeouts); credential pools;
 usage analytics with CSV export; and an admin UI with a playground.
 
-Not built yet: the Anthropic Messages and OpenAI Responses endpoints, OIDC login
-and roles, Postgres and Redis, request-body tracing, circuit breakers,
-caching, guardrails, an audit log and GitOps `apply`.
-
 On Kubernetes, use the [Helm chart](deploy/helm/zapway/README.md).
 
 ## Providers
@@ -250,6 +246,25 @@ aliases to your Claude targets, or pick a slug with `--model`. On this endpoint:
   (`x-gw-warning: betas_dropped`) unless it lists `beta:<name without date>`.
 
 This has been tested against a fake Bedrock only, not yet against AWS.
+
+`POST /v1/responses` works with any chat target. On OpenAI and Azure OpenAI the
+provider keeps the response, and `previous_response_id` follow-ups go back to the
+same target and credential, with no fallback:
+
+- Only the key that created a response can continue it, for 30 days. Any other id
+  gets `previous_response_not_found`; a target that is down gets a 503
+  `affinity_target_unavailable`. Another replica learns of a response only when it
+  restarts.
+- Responses are not kept by translated targets (`x-gw-warning: store_ignored`),
+  under `zero_retention`, or with `store: false`.
+- Because tenants can share a provider credential, references to other provider
+  state are refused: `conversation`, `item_reference` and other id-only items,
+  stored `prompt` templates and `file_id` (the last two unless the key's
+  `extra_fields` lists them). Retrieving, deleting and cancelling responses, and
+  `background`, are not offered.
+- Hosted tools need `tool:<type without date>` in `extra_fields`, as above.
+
+This has been tested against a fake OpenAI only.
 
 The admin listener defaults to `127.0.0.1:8081`, so only this machine can reach
 it (the data plane defaults to `:8080`, all interfaces). To reach the admin UI,

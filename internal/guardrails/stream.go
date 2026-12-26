@@ -7,6 +7,7 @@ package guardrails
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -44,6 +45,7 @@ type channel struct {
 	key       channelKey
 	ctx, pend string
 	audit     strings.Builder
+	event     map[string]any // Responses: the last delta event, without its delta
 }
 
 // Stream filters one streamed reply. It is not safe for concurrent use.
@@ -65,6 +67,7 @@ type Stream struct {
 	choices   map[int]bool // chat: seen, true once finished
 	open      []int        // messages: open content blocks
 	started   bool         // messages: message_start went out
+	seq       int          // responses: the next sequence_number
 	out       bytes.Buffer
 }
 
@@ -210,6 +213,10 @@ func (s *Stream) terminate() {
 
 // stop writes the frames that end a reply as filtered.
 func (s *Stream) stop() {
+	if s.surface == canonical.SurfaceResponses {
+		s.stopResponses()
+		return
+	}
 	if s.surface == canonical.SurfaceMessages {
 		if !s.started {
 			s.started = true
@@ -294,6 +301,10 @@ func (s *Stream) emit(k channelKey, text string) {
 		return
 	}
 	switch {
+	case s.surface == canonical.SurfaceResponses:
+		ev := maps.Clone(s.channel(k).event)
+		ev["delta"] = text
+		s.numbered(ev)
 	case s.surface == canonical.SurfaceMessages:
 		field, typ := "text", "text_delta"
 		switch k.kind {
@@ -338,7 +349,7 @@ func (s *Stream) push(k channelKey, text string) {
 			return
 		}
 	}
-	if k.kind == kindArgs {
+	if held(k) {
 		if s.args += len(text); s.args > maxHeld {
 			s.cannotRead(nil)
 		}
@@ -434,7 +445,7 @@ func (s *Stream) flush(match func(channelKey) bool) {
 		if c.pend == "" || !match(c.key) {
 			continue
 		}
-		if c.key.kind != kindArgs {
+		if !held(c.key) {
 			if !s.blocks(c, true) {
 				s.release(c, true)
 			}
@@ -460,15 +471,23 @@ func (s *Stream) flush(match func(channelKey) bool) {
 func (s *Stream) walk(v any, key string) (any, bool) {
 	w := &walker{rules: s.rules}
 	v = w.value(v, key, false)
+	if !s.took(w) {
+		return nil, false
+	}
+	return v, true
+}
+
+// took records what w matched. It reports false when the stream was ended.
+func (s *Stream) took(w *walker) bool {
 	for _, h := range w.rep.Hits {
 		i := slices.IndexFunc(s.rules, func(r Rule) bool { return r.ID == h.Rule })
 		s.rep.add(&s.rules[i], h.Action, h.Count)
 	}
 	if w.rep.Has(Block) {
 		s.terminate()
-		return nil, false
+		return false
 	}
-	return v, true
+	return true
 }
 
 func (s *Stream) event(raw []byte) {
@@ -504,6 +523,10 @@ func (s *Stream) event(raw []byte) {
 	}
 	if s.surface == canonical.SurfaceMessages {
 		s.messagesEvent(name, obj)
+		return
+	}
+	if s.surface == canonical.SurfaceResponses {
+		s.responsesEvent(name, obj, raw)
 		return
 	}
 	if s.surface != canonical.SurfaceChatCompletions {

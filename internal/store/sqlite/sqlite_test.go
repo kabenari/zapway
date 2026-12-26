@@ -52,7 +52,7 @@ func TestStoreSuite(t *testing.T) {
 var coreTables = []string{
 	"orgs", "users", "teams", "team_members", "sso_connections", "virtual_keys", "providers",
 	"provider_credentials", "models", "aliases", "configs", "policies", "budgets",
-	"usage_rollups", "audit_events", "settings", "service_accounts",
+	"usage_rollups", "audit_events", "settings", "service_accounts", "response_affinity",
 }
 
 func tableExists(t *testing.T, db *sql.DB, name string) bool {
@@ -71,8 +71,8 @@ func TestMigrationsApplyToFreshDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v != 10 {
-		t.Fatalf("SchemaVersion = %d, want 10", v)
+	if v != 11 {
+		t.Fatalf("SchemaVersion = %d, want 11", v)
 	}
 	for _, name := range coreTables {
 		if !tableExists(t, s.c.rdb, name) {
@@ -80,7 +80,7 @@ func TestMigrationsApplyToFreshDB(t *testing.T) {
 		}
 	}
 	// Owned by later work items.
-	for _, name := range []string{"request_logs", "request_attempts", "response_affinity"} {
+	for _, name := range []string{"request_logs", "request_attempts"} {
 		if tableExists(t, s.c.rdb, name) {
 			t.Errorf("table %s exists but belongs to a later work item", name)
 		}
@@ -101,8 +101,8 @@ func TestMigrationsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v != 10 {
-		t.Fatalf("SchemaVersion after reopen = %d, want 10", v)
+	if v != 11 {
+		t.Fatalf("SchemaVersion after reopen = %d, want 11", v)
 	}
 }
 
@@ -171,8 +171,8 @@ func TestMigrationsPortableSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if files != 8 {
-		t.Errorf("found %d migration files, want 8", files)
+	if files != 9 {
+		t.Errorf("found %d migration files, want 9", files)
 	}
 }
 
