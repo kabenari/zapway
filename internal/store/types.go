@@ -175,8 +175,11 @@ type VirtualKey struct {
 	// ServiceAccountID is set for a service account's key, which has no
 	// UserID. It is fixed at creation: UpdateVirtualKey ignores it.
 	ServiceAccountID *string
-	Metadata         json.RawMessage
-	Disabled         bool
+	// PolicyID is the limit policy the key is on; nil for a key that states its
+	// own limits.
+	PolicyID *string
+	Metadata json.RawMessage
+	Disabled bool
 	// ExpiresAt is the zero time for a key that never expires.
 	ExpiresAt time.Time
 	CreatedAt time.Time
@@ -422,6 +425,9 @@ type UsageRollup struct {
 	CachedTokens int64
 	CostNanoUSD  int64
 	LatencyMsSum int64
+	// LimitRejections counts requests the gateway's own rate, parallel or
+	// budget limits refused.
+	LimitRejections int64
 	// LatencyBuckets holds non-cumulative counts, indexed by LatencyBucket.
 	LatencyBuckets [10]int64
 }

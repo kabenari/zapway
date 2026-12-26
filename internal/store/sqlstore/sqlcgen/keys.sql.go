@@ -11,9 +11,9 @@ import (
 )
 
 const createVirtualKey = `-- name: CreateVirtualKey :one
-INSERT INTO virtual_keys (id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id
+INSERT INTO virtual_keys (id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id, policy_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id, policy_id
 `
 
 type CreateVirtualKeyParams struct {
@@ -31,6 +31,7 @@ type CreateVirtualKeyParams struct {
 	CreatedAt        int64
 	UpdatedAt        int64
 	ServiceAccountID sql.NullString
+	PolicyID         sql.NullString
 }
 
 func (q *Queries) CreateVirtualKey(ctx context.Context, arg CreateVirtualKeyParams) (VirtualKey, error) {
@@ -49,6 +50,7 @@ func (q *Queries) CreateVirtualKey(ctx context.Context, arg CreateVirtualKeyPara
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.ServiceAccountID,
+		arg.PolicyID,
 	)
 	var i VirtualKey
 	err := row.Scan(
@@ -66,6 +68,7 @@ func (q *Queries) CreateVirtualKey(ctx context.Context, arg CreateVirtualKeyPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ServiceAccountID,
+		&i.PolicyID,
 	)
 	return i, err
 }
@@ -196,7 +199,7 @@ func (q *Queries) GetPolicy(ctx context.Context, arg GetPolicyParams) (Policy, e
 }
 
 const getVirtualKey = `-- name: GetVirtualKey :one
-SELECT id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id FROM virtual_keys WHERE id = ?
+SELECT id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id, policy_id FROM virtual_keys WHERE id = ?
 `
 
 func (q *Queries) GetVirtualKey(ctx context.Context, id string) (VirtualKey, error) {
@@ -217,12 +220,13 @@ func (q *Queries) GetVirtualKey(ctx context.Context, id string) (VirtualKey, err
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ServiceAccountID,
+		&i.PolicyID,
 	)
 	return i, err
 }
 
 const getVirtualKeyByHash = `-- name: GetVirtualKeyByHash :one
-SELECT id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id FROM virtual_keys WHERE key_hash = ?
+SELECT id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id, policy_id FROM virtual_keys WHERE key_hash = ?
 `
 
 func (q *Queries) GetVirtualKeyByHash(ctx context.Context, keyHash string) (VirtualKey, error) {
@@ -243,6 +247,7 @@ func (q *Queries) GetVirtualKeyByHash(ctx context.Context, keyHash string) (Virt
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ServiceAccountID,
+		&i.PolicyID,
 	)
 	return i, err
 }
@@ -319,7 +324,7 @@ func (q *Queries) ListPolicies(ctx context.Context) ([]Policy, error) {
 }
 
 const listVirtualKeys = `-- name: ListVirtualKeys :many
-SELECT id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id FROM virtual_keys WHERE org_id = ? ORDER BY created_at, id
+SELECT id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id, policy_id FROM virtual_keys WHERE org_id = ? ORDER BY created_at, id
 `
 
 func (q *Queries) ListVirtualKeys(ctx context.Context, orgID string) ([]VirtualKey, error) {
@@ -346,6 +351,7 @@ func (q *Queries) ListVirtualKeys(ctx context.Context, orgID string) ([]VirtualK
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ServiceAccountID,
+			&i.PolicyID,
 		); err != nil {
 			return nil, err
 		}
@@ -388,9 +394,9 @@ func (q *Queries) UpdateBudgetSpend(ctx context.Context, arg UpdateBudgetSpendPa
 
 const updateVirtualKey = `-- name: UpdateVirtualKey :one
 UPDATE virtual_keys
-SET name = ?, key_hash = ?, key_prefix = ?, user_id = ?, team_id = ?, config_id = ?, metadata = ?, disabled = ?, expires_at = ?, updated_at = ?
+SET name = ?, key_hash = ?, key_prefix = ?, user_id = ?, team_id = ?, config_id = ?, metadata = ?, disabled = ?, expires_at = ?, updated_at = ?, policy_id = ?
 WHERE id = ?
-RETURNING id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id
+RETURNING id, org_id, name, key_hash, key_prefix, user_id, team_id, config_id, metadata, disabled, expires_at, created_at, updated_at, service_account_id, policy_id
 `
 
 type UpdateVirtualKeyParams struct {
@@ -404,6 +410,7 @@ type UpdateVirtualKeyParams struct {
 	Disabled  bool
 	ExpiresAt int64
 	UpdatedAt int64
+	PolicyID  sql.NullString
 	ID        string
 }
 
@@ -419,6 +426,7 @@ func (q *Queries) UpdateVirtualKey(ctx context.Context, arg UpdateVirtualKeyPara
 		arg.Disabled,
 		arg.ExpiresAt,
 		arg.UpdatedAt,
+		arg.PolicyID,
 		arg.ID,
 	)
 	var i VirtualKey
@@ -437,6 +445,7 @@ func (q *Queries) UpdateVirtualKey(ctx context.Context, arg UpdateVirtualKeyPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ServiceAccountID,
+		&i.PolicyID,
 	)
 	return i, err
 }

@@ -72,6 +72,12 @@ var roleMatrix = map[string]string{
 
 	"getPlaygroundInfo": "amv", "runPlayground": "am",
 
+	"listLimitPolicies": "amv", "createLimitPolicy": "a", "getLimitPolicy": "amv",
+	"updateLimitPolicy": "a", "deleteLimitPolicy": "a",
+	"listPolicyRequests": "a", "listKeyPolicyRequests": "amv", "createPolicyRequest": "am",
+	"approvePolicyRequest": "a", "rejectPolicyRequest": "a",
+	"getKeyLimits": "amv", "getKeyUsage": "amv", "listKeyRequests": "amv", "listRecentRequests": "av",
+
 	"getOrgPolicy": "av", "putOrgPolicy": "a", "getTeamPolicy": "amv", "putTeamPolicy": "a",
 	"listLogs": "a", "getLog": "a", "listAuditEvents": "a",
 }

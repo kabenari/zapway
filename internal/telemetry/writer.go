@@ -68,6 +68,7 @@ func (p *Pipeline) backingOff() bool {
 
 // fold adds one queued item to the aggregator and buffers its trace.
 func (p *Pipeline) fold(it item) {
+	p.remember(it)
 	if dropped := p.agg.add(it, p.opts.MaxTagSlices, p.opts.MaxPendingRows); dropped > 0 {
 		p.tagSlicesDropped.Add(int64(dropped))
 	}
@@ -107,6 +108,7 @@ func (p *Pipeline) flush(ctx context.Context, force bool) error {
 	p.pendingRows.Store(int64(len(p.agg.rows)))
 
 	err := p.flushRollups(ctx, force)
+	p.flushRecent(ctx)
 	p.handOffTraces(ctx)
 	return err
 }

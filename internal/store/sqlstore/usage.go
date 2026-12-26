@@ -20,7 +20,7 @@ func validateRollup(r store.UsageRollup) error {
 		return fmt.Errorf("%w: rollup bucket_start is required", store.ErrInvalid)
 	}
 	counters := []int64{
-		r.Requests, r.CacheHits, r.InputTokens, r.OutputTokens, r.CachedTokens, r.CostNanoUSD, r.LatencyMsSum,
+		r.Requests, r.CacheHits, r.InputTokens, r.OutputTokens, r.CachedTokens, r.CostNanoUSD, r.LatencyMsSum, r.LimitRejections,
 	}
 	counters = append(counters, r.LatencyBuckets[:]...)
 	for _, c := range counters {
@@ -80,6 +80,7 @@ func (s *Store) UpsertUsageRollups(ctx context.Context, rows []store.UsageRollup
 				CachedTokens: r.CachedTokens, CostNanousd: r.CostNanoUSD, LatencyMsSum: r.LatencyMsSum,
 				LatLe50ms: b[0], LatLe100ms: b[1], LatLe250ms: b[2], LatLe500ms: b[3], LatLe1s: b[4],
 				LatLe2500ms: b[5], LatLe5s: b[6], LatLe10s: b[7], LatLe30s: b[8], LatGt30s: b[9],
+				LimitRejections: r.LimitRejections,
 			})
 			if err != nil {
 				return err

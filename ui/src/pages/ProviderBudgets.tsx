@@ -4,13 +4,12 @@ import {
   useCreateSharedBudget,
   useDeleteSharedBudget,
   useSaveSharedBudget,
-  useSharedBudgets,
 } from "@/api/budgetQueries";
-import { useProviders } from "@/api/queries";
+import { type Provider, useProviders } from "@/api/queries";
 import type { Period } from "@/api/wi24Queries";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice } from "@/components/ErrorNotice";
-import { periods } from "@/components/KeyLimits";
+import { periods } from "@/components/fields";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
@@ -62,10 +61,11 @@ function CreateBudget() {
     ev.preventDefault();
     setProblem(undefined);
     if (name.trim() === "") return setProblem("Enter a name.");
+    if (providerId === "") return setProblem("Choose a provider. A budget for every provider is a policy.");
     const budgets = readPeriods(draft);
     if (typeof budgets === "string") return setProblem(budgets);
     create.mutate(
-      { name: name.trim(), budgets, ...(providerId ? { provider_id: providerId } : {}) },
+      { name: name.trim(), budgets, provider_id: providerId },
       {
         onSuccess: () => {
           setName("");
@@ -86,7 +86,7 @@ function CreateBudget() {
         <div className="space-y-1">
           <Label htmlFor="nb-provider">Counts calls to</Label>
           <Select id="nb-provider" value={providerId} onChange={(e) => setProviderId(e.target.value)}>
-            <option value="">Every provider</option>
+            <option value="">Choose a provider</option>
             {providers.data?.pages.flatMap((p) => p.data).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} only
@@ -154,22 +154,17 @@ function BudgetCard({ b, provider }: { b: SharedBudget; provider: string }) {
   );
 }
 
-/** BudgetsPage lists and edits the budgets several keys share. */
-export function BudgetsPage() {
-  const q = useSharedBudgets();
-  const providers = useProviders();
-  const name = (id: string | null) =>
-    id === null ? "every provider" : `${providers.data?.pages.flatMap((p) => p.data).find((p) => p.id === id)?.name ?? id} only`;
+/** ProviderBudgets are limits on the calls one provider serves, which policies can list. */
+export function ProviderBudgets({ budgets, providers }: { budgets: SharedBudget[]; providers: Provider[] }) {
+  const name = (id: string | null) => `${providers.find((p) => p.id === id)?.name ?? id ?? ""} only`;
   return (
-    <section className="space-y-4">
-      <h1 className="text-xl font-semibold">Budgets</h1>
-      <p className="text-sm text-slate-600">
-        A shared budget is one limit that every key attached to it spends from. Attach keys in a key's settings.
-      </p>
+    <div className="space-y-4">
+      <h2 className="text-lg font-semibold">Provider budgets</h2>
+      <p className="text-sm text-slate-600">One limit on the calls a provider serves, shared by the keys of the policies that list it.</p>
       <CreateBudget />
-      <ErrorNotice error={q.error} />
-      {q.isSuccess && q.data.length === 0 && <p className="text-slate-600">No shared budgets yet.</p>}
-      {q.data?.map((b) => <BudgetCard key={b.id} b={b} provider={name(b.provider_id)} />)}
-    </section>
+      {budgets.map((b) => (
+        <BudgetCard key={b.id} b={b} provider={name(b.provider_id)} />
+      ))}
+    </div>
   );
 }

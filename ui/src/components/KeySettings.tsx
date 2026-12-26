@@ -1,110 +1,72 @@
 import { type FormEvent, useState } from "react";
-import type { Key } from "@/api/queries";
-import {
-  type Budget,
-  type Config,
-  type KeyPolicy,
-  useConfigs,
-  useKeyBudgets,
-  useKeyPolicy,
-  useSaveKeySettings,
-} from "@/api/wi24Queries";
+import type { Key, KeyPatch } from "@/api/queries";
+import { useUpdateKey } from "@/api/queries";
+import { useConfigs } from "@/api/wi24Queries";
 import { ErrorNotice } from "@/components/ErrorNotice";
-import { draftFrom, KeyLimitsFields, lines, readLimits, textarea } from "@/components/KeyLimits";
+import { NoLimit } from "@/components/fields";
+import { PolicySelect } from "@/components/PolicySelect";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Select } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-/** nextDeny keeps "[] denies nothing" as written when the box was and still is empty. */
-export function nextDeny(text: string, before: string[] | null | undefined): string[] | undefined {
-  const list = lines(text);
-  if (list.length > 0) return list;
-  return before && before.length === 0 ? [] : undefined;
+/** localTime is iso as a datetime-local value. */
+function localTime(iso: string): string {
+  const t = new Date(iso);
+  return new Date(t.getTime() - t.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-interface FormProps {
-  k: Key;
-  configs: Config[];
-  policy: KeyPolicy;
-  budgets: Budget[];
-  onDone: () => void;
-}
-
-function SettingsForm({ k, configs, policy, budgets, onDone }: FormProps) {
-  const save = useSaveKeySettings();
+function SettingsForm({ k, onDone }: { k: Key; onDone: () => void }) {
+  const update = useUpdateKey();
+  const configs = useConfigs();
+  const [policyId, setPolicyId] = useState(k.policy_id ?? "");
   const [configId, setConfigId] = useState(k.config_id ?? "");
-  const [deny, setDeny] = useState((policy.deny ?? []).join("\n"));
-  const [tracing, setTracing] = useState(policy.tracing === true ? "on" : policy.tracing === false ? "off" : "");
-  const [zeroRetention, setZeroRetention] = useState(policy.zero_retention === true);
-  const [draft, setDraft] = useState(() => draftFrom(policy, budgets, k.budget_ids));
+  const before = k.expires_at ? localTime(k.expires_at) : "";
+  const [expiry, setExpiry] = useState(before);
+  const [never, setNever] = useState(!k.expires_at);
   const [problem, setProblem] = useState<string>();
 
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     setProblem(undefined);
-    const limits = readLimits(draft);
-    if (typeof limits === "string") return setProblem(limits);
-    // The limits route keeps the other policy fields. The policy is written only when one of those changed.
-    const next: KeyPolicy = {
-      ...policy,
-      allow: limits.allowed_models,
-      rate_limits: { ...policy.rate_limits, ...limits.rate_limits },
-      unlimited_budget: limits.unlimited_budget,
-      deny: nextDeny(deny, policy.deny),
-      tracing: tracing === "" ? undefined : tracing === "on",
-      zero_retention: zeroRetention || undefined,
-    };
-    const changed =
-      deny !== (policy.deny ?? []).join("\n") ||
-      next.tracing !== (policy.tracing ?? undefined) ||
-      zeroRetention !== (policy.zero_retention === true);
-    save.mutate(
-      {
-        id: k.id,
-        ...(configId !== (k.config_id ?? "") ? { configId: configId || null } : {}),
-        limits,
-        ...(changed ? { policy: next } : {}),
-      },
-      { onSuccess: onDone },
-    );
+    const body: KeyPatch = {};
+    if (policyId !== (k.policy_id ?? "") && policyId !== "") body.policy_id = policyId;
+    if (configId !== (k.config_id ?? "")) body.config_id = configId || null;
+    if (never) {
+      if (k.expires_at) body.expires_at = null;
+    } else if (expiry !== before) {
+      const t = new Date(expiry);
+      if (expiry === "" || Number.isNaN(t.getTime())) return setProblem("Expiry: pick a date, or tick No limit.");
+      body.expires_at = t.toISOString();
+    }
+    if (Object.keys(body).length === 0) return onDone();
+    update.mutate({ id: k.id, body }, { onSuccess: onDone });
   };
 
   return (
     <form noValidate onSubmit={submit} className="space-y-3">
+      <PolicySelect id="ks-policy" value={policyId} onChange={setPolicyId} none={k.policy_id ? "Choose a policy" : "Keep its own limits"} />
       <div className="space-y-1">
         <Label htmlFor="ks-config">Routing config</Label>
         <Select id="ks-config" value={configId} onChange={(e) => setConfigId(e.target.value)}>
           <option value="">None (call models by slug or alias)</option>
-          {configs.map((c) => (
+          {configs.data?.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
           ))}
         </Select>
       </div>
-      <KeyLimitsFields value={draft} onChange={setDraft} />
       <div className="space-y-1">
-        <Label htmlFor="ks-deny">Denied models</Label>
-        <textarea id="ks-deny" rows={2} className={textarea} value={deny} onChange={(e) => setDeny(e.target.value)} />
+        <Label htmlFor="ks-expiry">Expires</Label>
+        <Input id="ks-expiry" type="datetime-local" disabled={never} value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+        <NoLimit what="expiry" checked={never} onChange={setNever} />
       </div>
-      <div className="space-y-1">
-        <Label htmlFor="ks-tracing">Request logging</Label>
-        <Select id="ks-tracing" value={tracing} onChange={(e) => setTracing(e.target.value)}>
-          <option value="">Inherit from team or organisation</option>
-          <option value="on">On: log request and response bodies</option>
-          <option value="off">Off</option>
-        </Select>
-      </div>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={zeroRetention} onChange={(e) => setZeroRetention(e.target.checked)} />
-        Zero retention (never keep content, whatever any other level says)
-      </label>
       {problem && <Alert>{problem}</Alert>}
-      <ErrorNotice error={save.error} />
+      <ErrorNotice error={configs.error ?? update.error} />
       <div className="flex justify-end">
-        <Button type="submit" disabled={save.isPending}>
+        <Button type="submit" disabled={update.isPending}>
           Save
         </Button>
       </div>
@@ -112,17 +74,7 @@ function SettingsForm({ k, configs, policy, budgets, onDone }: FormProps) {
   );
 }
 
-function Loader({ k, onDone }: { k: Key; onDone: () => void }) {
-  const configs = useConfigs();
-  const policy = useKeyPolicy(k.id);
-  const budgets = useKeyBudgets(k.id);
-  const error = configs.error ?? policy.error ?? budgets.error;
-  if (error) return <ErrorNotice error={error} />;
-  if (!configs.data || !policy.data || !budgets.data) return <p>Loading…</p>;
-  return <SettingsForm k={k} configs={configs.data} policy={policy.data} budgets={budgets.data} onDone={onDone} />;
-}
-
-/** KeySettings edits a key's config, model lists, rate limits and budgets. */
+/** KeySettings changes a key's policy, routing config and expiry. */
 export function KeySettings({ k }: { k: Key }) {
   const [open, setOpen] = useState(false);
   return (
@@ -134,7 +86,7 @@ export function KeySettings({ k }: { k: Key }) {
         <DialogContent className="max-h-[90vh] overflow-y-auto whitespace-normal">
           <DialogTitle>Settings for {k.name}</DialogTitle>
           <DialogDescription>Changes apply after the next config publish, usually within a second.</DialogDescription>
-          <Loader k={k} onDone={() => setOpen(false)} />
+          <SettingsForm k={k} onDone={() => setOpen(false)} />
         </DialogContent>
       </Dialog>
     </>

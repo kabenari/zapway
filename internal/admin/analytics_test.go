@@ -212,7 +212,7 @@ func TestAnalyticsCSV(t *testing.T) {
 	}
 
 	recs := get("group_by=team,tag&tag_key=env")
-	if got := strings.Join(recs[0], ","); got != "team_id,team,tag:env,requests,errors,input_tokens,output_tokens,cached_tokens,cost_usd,latency_avg_ms,latency_p95_ms" {
+	if got := strings.Join(recs[0], ","); got != "team_id,team,tag:env,requests,errors,input_tokens,output_tokens,cached_tokens,cost_usd,latency_avg_ms,latency_p95_ms,limit_rejections" {
 		t.Errorf("header = %s", got)
 	}
 	rows := map[string]string{} // team/tag -> cost

@@ -1,6 +1,5 @@
 import type { components } from "@/api/schema";
 import type { ModelDeployment } from "@/api/deploymentQueries";
-import type { KeyLimitsBody } from "@/components/KeyLimits";
 import type { Alias, Budget, Config, KeyPolicy } from "@/api/wi24Queries";
 import type { Credential, Key, Model, Provider, ProviderManifest, User } from "@/api/queries";
 
@@ -72,11 +71,35 @@ export function key(over: Partial<Key> = {}): Key {
     updated_at: NOW,
     has_limits: true,
     budget_ids: [],
+    policy_id: null,
+    ...over,
+  };
+}
+
+export function limitPolicy(over: Partial<components["schemas"]["LimitPolicy"]> = {}): components["schemas"]["LimitPolicy"] {
+  return {
+    id: "lpol_1",
+    name: "tier-1",
+    budget_mode: "per_key",
+    allowed_models: ["*"],
+    denied_models: [],
+    rate_limits: { rpm: 60, tpm: 0 },
+    budgets: [{ period: "monthly", limit_usd: 50, spent_usd: 0, reset_at: null }],
+    unlimited_budget: false,
+    provider_budget_ids: [],
+    request_logging: null,
+    zero_retention: null,
+    complete: true,
+    key_count: 0,
+    created_at: NOW,
+    updated_at: NOW,
     ...over,
   };
 }
 
 export interface FakeState {
+  limitPolicies: components["schemas"]["LimitPolicy"][];
+  policyRequests: components["schemas"]["PolicyRequest"][];
   session: boolean;
   user: User;
   types: ProviderManifest[];
@@ -163,6 +186,8 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     policy: {},
     budgets: [],
     sharedBudgets: [],
+    limitPolicies: [],
+    policyRequests: [],
     dataPlaneUrl: "https://gw.example.test",
     pageSize: 100,
     ...init,
@@ -351,15 +376,61 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
       if (req.method === "PUT") state.policy = body as KeyPolicy;
       return json(200, state.policy);
     }
-    if ((m = path.match(/^\/keys\/([^/]+)\/limits$/)) && req.method === "PUT") {
+    // WI-65: limit policies, the key page and its requests
+    if (path === "/limit-policies") {
+      if (req.method === "GET") return json(200, { data: state.limitPolicies, next_after: null });
+      const b = body as components["schemas"]["LimitPolicyWrite"];
+      const made = limitPolicy({ ...b, id: id("lpol"), budgets: (b.budgets ?? []).map((x) => ({ ...x, spent_usd: 0, reset_at: null })) });
+      state.limitPolicies.push(made);
+      return json(201, made);
+    }
+    if ((m = path.match(/^\/limit-policies\/([^/]+)$/)) && req.method === "PUT") {
+      const p = state.limitPolicies.find((x) => x.id === m?.[1]);
+      return p ? json(200, p) : json(404, errBody("not_found", "Policy not found."));
+    }
+    if ((m = path.match(/^\/keys\/([^/]+)\/limits$/)) && req.method === "GET") {
       const k = state.keys.find((x) => x.id === m?.[1]);
       if (!k) return json(404, errBody("not_found", "Key not found."));
-      const b = body as KeyLimitsBody;
-      state.policy = { ...state.policy, allow: b.allowed_models, rate_limits: b.rate_limits, unlimited_budget: b.unlimited_budget };
-      state.budgets = (b.budgets ?? []).map((x) => ({ ...x, spent_usd: 0, reset_at: null }));
-      k.has_limits = true;
-      return json(200, k);
+      const p = state.limitPolicies.find((x) => x.id === k.policy_id);
+      return json(200, {
+        policy: p ? { id: p.id, name: p.name } : null,
+        budget_mode: p?.budget_mode ?? "",
+        allowed_models: p?.allowed_models ?? [],
+        denied_models: [],
+        rpm: p?.rate_limits?.rpm ?? null,
+        tpm: p?.rate_limits?.tpm ?? null,
+        unlimited_budget: false,
+        request_logging: null,
+        budgets: [{ source: "key", name: "", provider_id: null, period: "monthly", limit_usd: 50, spent_usd: 20, left_usd: 30, reset_at: NOW }],
+        config: null,
+        owner: state.user.email,
+        expires_at: k.expires_at,
+      });
     }
+    if (path === "/policy-requests") return json(200, { data: state.policyRequests.filter((r) => r.status === "pending") });
+    if ((m = path.match(/^\/keys\/([^/]+)\/policy-requests$/))) {
+      const kid = m[1] ?? "";
+      if (req.method === "GET") return json(200, { data: state.policyRequests.filter((r) => r.key_id === kid) });
+      const b = body as { policy_id: string; reason: string };
+      const made = {
+        id: id("preq"), key_id: kid, key_name: state.keys.find((k) => k.id === kid)?.name ?? "", policy_id: b.policy_id,
+        policy_name: state.limitPolicies.find((p) => p.id === b.policy_id)?.name ?? "", requested_by: state.user.id,
+        requester: state.user.email, reason: b.reason, status: "pending" as const, decided_by: "", note: "", created_at: NOW, decided_at: null,
+      };
+      state.policyRequests.push(made);
+      return json(201, made);
+    }
+    if ((m = path.match(/^\/keys\/[^/]+\/policy-requests\/([^/]+)\/(approve|reject)$/))) {
+      const r = state.policyRequests.find((x) => x.id === m?.[1]);
+      if (!r) return json(404, errBody("not_found", "Request not found."));
+      r.status = m[2] === "approve" ? "approved" : "rejected";
+      return json(200, r);
+    }
+    if (/^\/keys\/[^/]+\/usage$/.test(path)) {
+      const stats = { requests: 0, errors: 0, input_tokens: 0, output_tokens: 0, cached_tokens: 0, cost_nanousd: 0, latency_avg_ms: null, latency_p95_ms: null, limit_rejections: 0 };
+      return json(200, { from: NOW, to: NOW, totals: stats, groups: [], truncated: false, series: [], tag_keys: [] });
+    }
+    if (path === "/analytics/requests" || /^\/keys\/[^/]+\/requests$/.test(path)) return json(200, { data: [] });
     if (/^\/keys\/[^/]+\/budgets$/.test(path)) return json(200, { data: state.budgets });
     if ((m = path.match(/^\/keys\/[^/]+\/budgets\/([^/]+)$/))) {
       if (req.method === "DELETE") return new Response(null, { status: 204 });
@@ -377,7 +448,7 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
       if (req.method === "GET") return json(200, page(state.keys, url.searchParams, state.pageSize));
       if (req.method === "POST") {
         const b = body as { name: string; expires_at: string | null };
-        const k = key({ id: id("key"), name: b.name, expires_at: b.expires_at, prefix: "gw-newk" });
+        const k = key({ id: id("key"), name: b.name, expires_at: b.expires_at, prefix: "gw-newk", policy_id: (body as { policy_id?: string }).policy_id ?? null });
         state.keys.push(k);
         return json(201, { ...k, key: "gw-PLAINTEXT-ONLY-ONCE" });
       }
@@ -385,6 +456,7 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     if ((m = path.match(/^\/keys\/([^/]+)$/))) {
       const k = state.keys.find((x) => x.id === m?.[1]);
       if (!k) return json(404, errBody("not_found", "Key not found."));
+      if (req.method === "GET") return json(200, k);
       if (req.method === "PATCH") return json(200, Object.assign(k, body));
       if (req.method === "DELETE") {
         state.keys = state.keys.filter((x) => x !== k);

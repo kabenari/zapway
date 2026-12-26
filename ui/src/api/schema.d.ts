@@ -671,7 +671,8 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** A key's policy, limits, spend and owner */
+        get: operations["getKeyLimits"];
         /**
          * Replace a key's model, rate and budget limits
          * @description Saved in one transaction. Other policy fields and the key string stay. Budgets are replaced; spend recorded for a period that stays is kept.
@@ -1105,10 +1106,314 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/limit-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Limit policies
+         * @description A member gets no key_count and no spend.
+         */
+        get: operations["listLimitPolicies"];
+        put?: never;
+        /** Define a limit policy */
+        post: operations["createLimitPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/limit-policies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One limit policy */
+        get: operations["getLimitPolicy"];
+        /**
+         * Replace a limit policy
+         * @description Every key on the policy gets the new limits in the same transaction.
+         */
+        put: operations["updateLimitPolicy"];
+        post?: never;
+        /** Delete a policy no key uses */
+        delete: operations["deleteLimitPolicy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policy-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All policy change requests */
+        get: operations["listPolicyRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/keys/{id}/policy-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Policy change requests of a key */
+        get: operations["listKeyPolicyRequests"];
+        put?: never;
+        /**
+         * Ask for another policy
+         * @description Only the key's owner. Nothing changes until another admin approves.
+         */
+        post: operations["createPolicyRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/keys/{id}/policy-requests/{request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a request and give the key the policy
+         * @description Nobody decides their own request.
+         */
+        post: operations["approvePolicyRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/keys/{id}/policy-requests/{request_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject a request */
+        post: operations["rejectPolicyRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/keys/{id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One key's usage report */
+        get: operations["getKeyUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/keys/{id}/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** A key's newest requests, metadata only */
+        get: operations["listKeyRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Newest requests of the organisation, metadata only */
+        get: operations["listRecentRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        LimitPolicy: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            budget_mode: "per_key" | "shared";
+            allowed_models: string[];
+            denied_models: string[];
+            rate_limits: components["schemas"]["KeyRateLimits"] | null;
+            budgets: components["schemas"]["Budget"][];
+            unlimited_budget: boolean;
+            provider_budget_ids: string[];
+            request_logging: boolean | null;
+            zero_retention: boolean | null;
+            /** @description False until it states models, rate limits and a budget; such a policy cannot be given to a key. */
+            complete: boolean;
+            key_count: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        LimitPolicyList: {
+            data: components["schemas"]["LimitPolicy"][];
+            next_after: string | null;
+        };
+        LimitPolicyWrite: {
+            name: string;
+            /** @enum {string} */
+            budget_mode: "per_key" | "shared";
+            allowed_models: string[];
+            denied_models?: string[];
+            rate_limits: components["schemas"]["KeyRateLimits"];
+            budgets?: components["schemas"]["KeyBudget"][];
+            unlimited_budget?: boolean;
+            provider_budget_ids?: string[];
+            request_logging?: boolean | null;
+            zero_retention?: boolean | null;
+        };
+        PolicyRequest: {
+            id: string;
+            key_id: string;
+            key_name: string;
+            policy_id: string;
+            policy_name: string;
+            requested_by: string;
+            requester: string;
+            reason: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected";
+            decided_by: string;
+            note: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+        };
+        PolicyRequestList: {
+            data: components["schemas"]["PolicyRequest"][];
+        };
+        PolicyRequestCreate: {
+            policy_id: string;
+            reason: string;
+        };
+        PolicyDecision: {
+            note?: string;
+        };
+        NamedRef: {
+            id: string;
+            name: string;
+        };
+        KeyBudgetStatus: {
+            /** @enum {string} */
+            source: "key" | "shared";
+            name: string;
+            provider_id: string | null;
+            period: string;
+            limit_usd: number;
+            spent_usd: number;
+            left_usd: number;
+            /** Format: date-time */
+            reset_at: string | null;
+        };
+        KeyLimitsView: {
+            policy: components["schemas"]["NamedRef"] | null;
+            budget_mode: string;
+            allowed_models: string[];
+            denied_models: string[];
+            rpm: number | null;
+            tpm: number | null;
+            unlimited_budget: boolean;
+            request_logging: boolean | null;
+            budgets: components["schemas"]["KeyBudgetStatus"][];
+            config: components["schemas"]["NamedRef"] | null;
+            owner: string;
+            /** Format: date-time */
+            expires_at: string | null;
+        };
+        RecentRequest: {
+            /** Format: date-time */
+            time: string;
+            trace_id: string;
+            key_id: string;
+            provider: string;
+            model: string;
+            status: number;
+            outcome: string;
+            error_kind: string;
+            stream: boolean;
+            input_tokens: number;
+            output_tokens: number;
+            cached_tokens: number;
+            /** Format: int64 */
+            cost_nanousd: number;
+            latency_ms: number;
+            tags: {
+                [key: string]: string;
+            };
+        };
+        RecentRequestList: {
+            data: components["schemas"]["RecentRequest"][];
+        };
         /** @description org: policy, budgets. teams: slug, name, policy, budgets. providers: slug, type, name, base_url, settings, enabled, credentials (label, secret, weight, enabled), models (name, upstream_id, pricing_override, capabilities, enabled). configs: name, body. model_deployments: name, deployments. aliases: name, config. service_accounts: team, name, disabled, policy, budgets. shared_budgets: name, provider, budgets (period, limit_usd). */
         ApplyBundle: {
             org?: Record<string, never>;
@@ -1285,6 +1590,8 @@ export interface components {
             latency_avg_ms: number | null;
             /** @description Estimated from a histogram; 30000 means 30 s or more. */
             latency_p95_ms: number | null;
+            /** @description Requests the gateway's rate */
+            limit_rejections: number;
         };
         UsageDimension: {
             /** @description The dimension, or tag:<key>. */
@@ -1302,6 +1609,12 @@ export interface components {
             totals: components["schemas"]["UsageStats"];
             /** @description Sorted by cost, then requests. */
             groups: {
+                /** @description The group over time, for the largest groups when interval and group_by are set. */
+                series: {
+                    /** Format: date-time */
+                    time: string;
+                    stats: components["schemas"]["UsageStats"];
+                }[];
                 dimensions: components["schemas"]["UsageDimension"][];
                 stats: components["schemas"]["UsageStats"];
             }[];
@@ -1552,6 +1865,8 @@ export interface components {
             has_limits: boolean;
             /** @description The shared budgets the key draws from. */
             budget_ids: string[];
+            /** @description The limit policy the key is on; null for limits of its own. */
+            policy_id: string | null;
         };
         KeyCreated: components["schemas"]["Key"] & {
             /** @description The plaintext virtual key (gw-...). Shown once. */
@@ -1580,9 +1895,11 @@ export interface components {
         };
         /** @description Exactly one of budgets or unlimited_budget true is required, unless budget_ids names a shared budget without a provider. */
         KeyCreate: {
+            /** @description Gives the key a limit policy; the limit fields must then be absent. Without it allowed_models and rate_limits are required. */
+            policy_id?: string;
             /** @description Model slugs, aliases or globs. ["*"] allows any. */
-            allowed_models: string[];
-            rate_limits: components["schemas"]["KeyRateLimits"];
+            allowed_models?: string[];
+            rate_limits?: components["schemas"]["KeyRateLimits"];
             budgets?: components["schemas"]["KeyBudget"][];
             unlimited_budget?: boolean;
             /** @description Shared budgets the key draws from. Absent keeps them, [] removes them. One without a provider can replace budgets and unlimited_budget. */
@@ -1614,6 +1931,8 @@ export interface components {
             disabled?: boolean;
             /** Format: date-time */
             expires_at?: string | null;
+            /** @description Gives the key another limit policy; null keeps its limits as its own. */
+            policy_id?: string | null;
         };
         KeyList: {
             data: components["schemas"]["Key"][];
@@ -3481,6 +3800,35 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getKeyLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyLimitsView"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     putKeyLimits: {
         parameters: {
             query?: never;
@@ -4681,6 +5029,422 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listLimitPolicies: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description The id of the last item of the previous page. */
+                after?: components["parameters"]["After"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitPolicyList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createLimitPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LimitPolicyWrite"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitPolicy"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getLimitPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitPolicy"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateLimitPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LimitPolicyWrite"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitPolicy"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteLimitPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listPolicyRequests: {
+        parameters: {
+            query?: {
+                status?: "pending" | "approved" | "rejected";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyRequestList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listKeyPolicyRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyRequestList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createPolicyRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyRequestCreate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    approvePolicyRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyDecision"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    rejectPolicyRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyDecision"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getKeyUsage: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                group_by?: string;
+                tag_key?: string;
+                /** @description As on /analytics/usage. */
+                filter?: string[];
+                interval?: "hour" | "day";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReport"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listKeyRequests: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description As on /analytics/usage. */
+                filter?: string[];
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentRequestList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listRecentRequests: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description As on /analytics/usage. */
+                filter?: string[];
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentRequestList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

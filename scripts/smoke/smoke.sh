@@ -201,6 +201,31 @@ admin_wi54() {
   [[ "$HTTP_CODE" == 204 ]] && pass "delete shared budget" || fail "delete shared budget" "HTTP $HTTP_CODE: $(short_err)"
 }
 
+# WI-65: a key given a limit policy alone, its key page, and the policy in use
+# refusing deletion. Removes what it creates. Reads AH and A from admin_smoke.
+admin_wi65() {
+  local pid="" kid=""
+  http POST "$A/limit-policies" "$(jq -nc --arg n "smoke-policy-$$" '{name:$n, budget_mode:"per_key", allowed_models:["*"], rate_limits:{rpm:60,tpm:0}, budgets:[{period:"monthly",limit_usd:5}]}')" "$AH"
+  if [[ "$HTTP_CODE" != 201 ]]; then fail "admin create policy" "HTTP $HTTP_CODE: $(short_err)"; return; fi
+  pid="$(jq -r .id <<<"$HTTP_BODY")"; pass "admin create policy"
+  http POST "$A/keys" "$(jq -nc --arg n "smoke-policy-key-$$" --arg p "$pid" '{name:$n, policy_id:$p, expires_at:null}')" "$AH"
+  if [[ "$HTTP_CODE" == 201 ]]; then
+    kid="$(jq -r .id <<<"$HTTP_BODY")"; pass "create key from a policy alone"
+    http GET "$A/keys/$kid/limits" "" "$AH"
+    jq -e '.rpm == 60 and .budgets[0].limit_usd == 5' <<<"$HTTP_BODY" >/dev/null 2>&1 \
+      && pass "key page shows the policy's limits" || fail "key page shows the policy's limits" "HTTP $HTTP_CODE"
+    http GET "$A/keys/$kid/usage" "" "$AH"
+    [[ "$HTTP_CODE" == 200 ]] && pass "key usage" || fail "key usage" "HTTP $HTTP_CODE: $(short_err)"
+    http GET "$A/keys/$kid/requests" "" "$AH"
+    [[ "$HTTP_CODE" == 200 ]] && pass "key recent requests" || fail "key recent requests" "HTTP $HTTP_CODE: $(short_err)"
+    http DELETE "$A/limit-policies/$pid" "" "$AH"
+    [[ "$HTTP_CODE" == 409 ]] && pass "policy in use stays" || fail "policy in use stays" "HTTP $HTTP_CODE"
+    http DELETE "$A/keys/$kid" "" "$AH"
+  else fail "create key from a policy alone" "HTTP $HTTP_CODE: $(short_err)"; fi
+  http DELETE "$A/limit-policies/$pid" "" "$AH"
+  [[ "$HTTP_CODE" == 204 ]] && pass "delete policy" || fail "delete policy" "HTTP $HTTP_CODE: $(short_err)"
+}
+
 # WI-10: drives the admin API end to end. Everything it creates is deleted at the
 # end. The data plane picks up admin writes after the next snapshot publish, so
 # the data-plane calls retry for up to 5 seconds (20 x 250ms).
@@ -233,6 +258,7 @@ admin_smoke() {
   admin_wi27
   admin_wi43
   admin_wi54
+  admin_wi65
   admin_wi55
   admin_wi56
   admin_wi40

@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { Account, Team, TeamMember } from "@/api/teamQueries";
 import type { Budget, KeyPolicy } from "@/api/wi24Queries";
-import { adminUser, key } from "@/test/fakeApi";
+import { adminUser, key, limitPolicy } from "@/test/fakeApi";
 import { renderApp } from "@/test/render";
 
 const NOW = "2026-06-01T12:00:00Z";
@@ -79,7 +79,7 @@ function teamsFake() {
 describe("teams and users (WI-55 done-when)", () => {
   it("creates a user and a team, adds the member, gives the team two keys and a budget", async () => {
     const fake = teamsFake();
-    const { user, app } = await renderApp("/users", { wrapFetch: fake.wrap });
+    const { user, app } = await renderApp("/users", { wrapFetch: fake.wrap, state: { limitPolicies: [limitPolicy()] } });
 
     await user.click(await screen.findByRole("button", { name: "Create user" }));
     let dialog = await screen.findByRole("dialog");
@@ -115,9 +115,9 @@ describe("teams and users (WI-55 done-when)", () => {
       await user.click(screen.getByRole("button", { name: "Create key" }));
       dialog = await screen.findByRole("dialog");
       await user.type(within(dialog).getByLabelText("Name"), name);
-      for (const what of ["expiry", "models", "requests per minute", "tokens per minute", "budget"]) {
-        await user.click(within(dialog).getByLabelText(`No limit on ${what}`));
-      }
+      await within(dialog).findByRole("option", { name: "tier-1" });
+      await user.selectOptions(within(dialog).getByLabelText("Policy"), "lpol_1");
+      await user.click(within(dialog).getByLabelText("No limit on expiry"));
       await user.click(within(dialog).getByRole("button", { name: "Create" }));
       await user.click(await screen.findByRole("button", { name: /done|close/i }));
     }

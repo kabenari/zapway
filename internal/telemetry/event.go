@@ -63,16 +63,19 @@ type Event struct {
 	Status       int // HTTP status sent; 0 when none (client closed before any byte)
 	Outcome      Outcome
 	ErrorKind    string // gwerr.Kind, or a gateway code; "" on success
-	Usage        canonical.Usage
-	UsageSource  UsageSource
-	CostNanoUSD  int64 // cost of the request in nano-USD; 0 when unpriced or free (see Priced)
-	Priced       bool  // true when the model had a price, so CostNanoUSD == 0 means free
-	Latency      time.Duration
-	TTFB         time.Duration     // streams: time to first byte written; else 0
-	Tags         map[string]string // from x-gw-metadata
-	Attempts     int               // upstream tries, retries included; 0 when none was made
-	Fallbacks    int               // distinct targets tried minus one
-	Trace        *Trace            // optional payload; nil unless tracing is on for the scope
+	// LimitRejected marks a request the gateway's own rate, parallel or budget
+	// limits refused. An upstream 429 is not one.
+	LimitRejected bool
+	Usage         canonical.Usage
+	UsageSource   UsageSource
+	CostNanoUSD   int64 // cost of the request in nano-USD; 0 when unpriced or free (see Priced)
+	Priced        bool  // true when the model had a price, so CostNanoUSD == 0 means free
+	Latency       time.Duration
+	TTFB          time.Duration     // streams: time to first byte written; else 0
+	Tags          map[string]string // from x-gw-metadata
+	Attempts      int               // upstream tries, retries included; 0 when none was made
+	Fallbacks     int               // distinct targets tried minus one
+	Trace         *Trace            // optional payload; nil unless tracing is on for the scope
 }
 
 // Sink receives events. Emit must never block the caller and must not retain

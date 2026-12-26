@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ServiceAccount } from "@/api/serviceAccountQueries";
-import { key } from "@/test/fakeApi";
+import { key, limitPolicy } from "@/test/fakeApi";
 import { renderApp } from "@/test/render";
 
 const NOW = "2026-06-01T12:00:00Z";
@@ -56,7 +56,7 @@ function accountsFake() {
 describe("service accounts (WI-56)", () => {
   it("creates an account on a team, gives it a key and disables it", async () => {
     const fake = accountsFake();
-    const { user } = await renderApp("/teams/team_1", { wrapFetch: fake.wrap });
+    const { user } = await renderApp("/teams/team_1", { wrapFetch: fake.wrap, state: { limitPolicies: [limitPolicy()] } });
 
     await user.type(await screen.findByLabelText("Service account name"), "ci");
     await user.click(screen.getByRole("button", { name: "Create service account" }));
@@ -65,9 +65,9 @@ describe("service accounts (WI-56)", () => {
     await user.click(await screen.findByRole("button", { name: "Create key" }));
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Name"), "one");
-    for (const what of ["expiry", "models", "requests per minute", "tokens per minute", "budget"]) {
-      await user.click(within(dialog).getByLabelText(`No limit on ${what}`));
-    }
+    await within(dialog).findByRole("option", { name: "tier-1" });
+    await user.selectOptions(within(dialog).getByLabelText("Policy"), "lpol_1");
+    await user.click(within(dialog).getByLabelText("No limit on expiry"));
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
     await user.click(await screen.findByRole("button", { name: /done|close/i }));
 

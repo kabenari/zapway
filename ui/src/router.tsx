@@ -14,7 +14,8 @@ import { AppShell } from "@/components/AppShell";
 import { safeRedirect } from "@/lib/redirect";
 import { AuditPage } from "@/pages/AuditPage";
 import { AnalyticsPage } from "@/pages/AnalyticsPage";
-import { BudgetsPage } from "@/pages/BudgetsPage";
+import { PoliciesPage } from "@/pages/PoliciesPage";
+import { KeyPage } from "@/pages/KeyPage";
 import { OverviewPage } from "@/pages/OverviewPage";
 import { PlaygroundPage } from "@/pages/PlaygroundPage";
 import { ConfigsPage } from "@/pages/ConfigsPage";
@@ -90,7 +91,16 @@ const accountRoute = createRoute({
   path: "/service-accounts/$accountId",
   component: ServiceAccountPage,
 });
-const budgetsRoute = createRoute({ getParentRoute: () => appRoute, path: "/budgets", component: BudgetsPage });
+const policiesRoute = createRoute({ getParentRoute: () => appRoute, path: "/policies", component: PoliciesPage });
+// The Budgets page became Policies; old links still work.
+const budgetsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/budgets",
+  beforeLoad: () => {
+    throw redirect({ to: "/policies" });
+  },
+});
+const keyRoute = createRoute({ getParentRoute: () => appRoute, path: "/keys/$keyId", component: KeyPage });
 const usersRoute = createRoute({ getParentRoute: () => appRoute, path: "/users", component: UsersPage });
 
 const playgroundRoute = createRoute({
@@ -103,7 +113,7 @@ const playgroundRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   indexRoute,
-  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, usersRoute, playgroundRoute]),
+  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute]),
 ]);
 
 declare module "@tanstack/react-router" {

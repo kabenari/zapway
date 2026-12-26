@@ -1155,6 +1155,24 @@ paths:
   /keys/{id}/limits:
     parameters:
       - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getKeyLimits
+      x-roles: [admin, member, viewer]
+      tags: [keys]
+      summary: A key's policy, limits, spend and owner
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyLimitsView"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
     put:
       operationId: putKeyLimits
       x-roles: [admin]
@@ -1982,6 +2000,315 @@ paths:
         "404": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
 
+  /limit-policies:
+    get:
+      operationId: listLimitPolicies
+      x-roles: [admin, member, viewer]
+      tags: [budgets]
+      summary: Limit policies
+      description: >-
+        A member gets no key_count and no spend.
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LimitPolicyList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createLimitPolicy
+      x-roles: [admin]
+      tags: [budgets]
+      summary: Define a limit policy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/LimitPolicyWrite"}
+      responses:
+        "201":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LimitPolicy"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /limit-policies/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getLimitPolicy
+      x-roles: [admin, member, viewer]
+      tags: [budgets]
+      summary: One limit policy
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LimitPolicy"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: updateLimitPolicy
+      x-roles: [admin]
+      tags: [budgets]
+      summary: Replace a limit policy
+      description: >-
+        Every key on the policy gets the new limits in the same transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/LimitPolicyWrite"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/LimitPolicy"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteLimitPolicy
+      x-roles: [admin]
+      tags: [budgets]
+      summary: Delete a policy no key uses
+      responses:
+        "204": {description: Done.}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /policy-requests:
+    get:
+      operationId: listPolicyRequests
+      x-roles: [admin]
+      tags: [keys]
+      summary: All policy change requests
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, approved, rejected]}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PolicyRequestList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/policy-requests:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: listKeyPolicyRequests
+      x-roles: [admin, member, viewer]
+      tags: [keys]
+      summary: Policy change requests of a key
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PolicyRequestList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createPolicyRequest
+      x-roles: [admin, member]
+      tags: [keys]
+      summary: Ask for another policy
+      description: >-
+        Only the key's owner. Nothing changes until another admin approves.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PolicyRequestCreate"}
+      responses:
+        "201":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PolicyRequest"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/policy-requests/{request_id}/approve:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - {name: request_id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: approvePolicyRequest
+      x-roles: [admin]
+      tags: [keys]
+      summary: Approve a request and give the key the policy
+      description: >-
+        Nobody decides their own request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PolicyDecision"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PolicyRequest"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/policy-requests/{request_id}/reject:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - {name: request_id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: rejectPolicyRequest
+      x-roles: [admin]
+      tags: [keys]
+      summary: Reject a request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PolicyDecision"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PolicyRequest"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/usage:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getKeyUsage
+      x-roles: [admin, member, viewer]
+      tags: [analytics]
+      summary: One key's usage report
+      parameters:
+        - {name: from, in: query, schema: {type: string, format: date-time}}
+        - {name: to, in: query, schema: {type: string, format: date-time}}
+        - {name: group_by, in: query, schema: {type: string}}
+        - {name: tag_key, in: query, schema: {type: string}}
+        - {name: filter, in: query, description: "As on /analytics/usage.", schema: {type: array, items: {type: string}}}
+        - {name: interval, in: query, schema: {type: string, enum: [hour, day]}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 1000}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/UsageReport"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/requests:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: listKeyRequests
+      x-roles: [admin, member, viewer]
+      tags: [analytics]
+      summary: A key's newest requests, metadata only
+      parameters:
+        - {name: from, in: query, schema: {type: string, format: date-time}}
+        - {name: to, in: query, schema: {type: string, format: date-time}}
+        - {name: filter, in: query, description: "As on /analytics/usage.", schema: {type: array, items: {type: string}}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 100}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RecentRequestList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /analytics/requests:
+    get:
+      operationId: listRecentRequests
+      x-roles: [admin, viewer]
+      tags: [analytics]
+      summary: Newest requests of the organisation, metadata only
+      parameters:
+        - {name: from, in: query, schema: {type: string, format: date-time}}
+        - {name: to, in: query, schema: {type: string, format: date-time}}
+        - {name: filter, in: query, description: "As on /analytics/usage.", schema: {type: array, items: {type: string}}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 100}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RecentRequestList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
 components:
   securitySchemes:
     bearerAuth:
@@ -2014,6 +2341,138 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
   schemas:
+    LimitPolicy:
+      type: object
+      required: [id, name, budget_mode, allowed_models, denied_models, rate_limits, budgets, unlimited_budget, provider_budget_ids, request_logging, zero_retention, complete, key_count, created_at, updated_at]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        budget_mode: {type: string, enum: [per_key, shared]}
+        allowed_models: {type: array, items: {type: string}}
+        denied_models: {type: array, items: {type: string}}
+        rate_limits: {oneOf: [{$ref: "#/components/schemas/KeyRateLimits"}, {type: "null"}]}
+        budgets: {type: array, items: {$ref: "#/components/schemas/Budget"}}
+        unlimited_budget: {type: boolean}
+        provider_budget_ids: {type: array, items: {type: string}}
+        request_logging: {type: [boolean, "null"]}
+        zero_retention: {type: [boolean, "null"]}
+        complete: {type: boolean, description: "False until it states models, rate limits and a budget; such a policy cannot be given to a key."}
+        key_count: {type: [integer, "null"]}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    LimitPolicyList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/LimitPolicy"}}
+        next_after: {type: [string, "null"]}
+    LimitPolicyWrite:
+      type: object
+      required: [name, budget_mode, allowed_models, rate_limits]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        budget_mode: {type: string, enum: [per_key, shared]}
+        allowed_models: {type: array, items: {type: string}}
+        denied_models: {type: array, items: {type: string}}
+        rate_limits: {$ref: "#/components/schemas/KeyRateLimits"}
+        budgets: {type: array, items: {$ref: "#/components/schemas/KeyBudget"}}
+        unlimited_budget: {type: boolean}
+        provider_budget_ids: {type: array, items: {type: string}}
+        request_logging: {type: [boolean, "null"]}
+        zero_retention: {type: [boolean, "null"]}
+    PolicyRequest:
+      type: object
+      required: [id, key_id, key_name, policy_id, policy_name, requested_by, requester, reason, status, decided_by, note, created_at, decided_at]
+      properties:
+        id: {type: string}
+        key_id: {type: string}
+        key_name: {type: string}
+        policy_id: {type: string}
+        policy_name: {type: string}
+        requested_by: {type: string}
+        requester: {type: string}
+        reason: {type: string}
+        status: {type: string, enum: [pending, approved, rejected]}
+        decided_by: {type: string}
+        note: {type: string}
+        created_at: {type: string, format: date-time}
+        decided_at: {type: [string, "null"], format: date-time}
+    PolicyRequestList:
+      type: object
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/PolicyRequest"}}
+    PolicyRequestCreate:
+      type: object
+      required: [policy_id, reason]
+      additionalProperties: false
+      properties:
+        policy_id: {type: string}
+        reason: {type: string, minLength: 1, maxLength: 500}
+    PolicyDecision:
+      type: object
+      additionalProperties: false
+      properties:
+        note: {type: string, maxLength: 500}
+    NamedRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string}
+        name: {type: string}
+    KeyBudgetStatus:
+      type: object
+      required: [source, name, provider_id, period, limit_usd, spent_usd, left_usd, reset_at]
+      properties:
+        source: {type: string, enum: [key, shared]}
+        name: {type: string}
+        provider_id: {type: [string, "null"]}
+        period: {type: string}
+        limit_usd: {type: number}
+        spent_usd: {type: number}
+        left_usd: {type: number}
+        reset_at: {type: [string, "null"], format: date-time}
+    KeyLimitsView:
+      type: object
+      required: [policy, budget_mode, allowed_models, denied_models, rpm, tpm, unlimited_budget, request_logging, budgets, config, owner, expires_at]
+      properties:
+        policy: {oneOf: [{$ref: "#/components/schemas/NamedRef"}, {type: "null"}]}
+        budget_mode: {type: string}
+        allowed_models: {type: array, items: {type: string}}
+        denied_models: {type: array, items: {type: string}}
+        rpm: {type: [integer, "null"]}
+        tpm: {type: [integer, "null"]}
+        unlimited_budget: {type: boolean}
+        request_logging: {type: [boolean, "null"]}
+        budgets: {type: array, items: {$ref: "#/components/schemas/KeyBudgetStatus"}}
+        config: {oneOf: [{$ref: "#/components/schemas/NamedRef"}, {type: "null"}]}
+        owner: {type: string}
+        expires_at: {type: [string, "null"], format: date-time}
+    RecentRequest:
+      type: object
+      required: [time, trace_id, key_id, provider, model, status, outcome, error_kind, stream, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_ms, tags]
+      properties:
+        time: {type: string, format: date-time}
+        trace_id: {type: string}
+        key_id: {type: string}
+        provider: {type: string}
+        model: {type: string}
+        status: {type: integer}
+        outcome: {type: string}
+        error_kind: {type: string}
+        stream: {type: boolean}
+        input_tokens: {type: integer}
+        output_tokens: {type: integer}
+        cached_tokens: {type: integer}
+        cost_nanousd: {type: integer, format: int64}
+        latency_ms: {type: integer}
+        tags: {type: object, additionalProperties: {type: string}}
+    RecentRequestList:
+      type: object
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/RecentRequest"}}
     ApplyBundle:
       type: object
       additionalProperties: false
@@ -2232,7 +2691,7 @@ components:
         fallbacks: {type: integer}
     UsageStats:
       type: object
-      required: [requests, errors, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_avg_ms, latency_p95_ms]
+      required: [requests, errors, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_avg_ms, latency_p95_ms, limit_rejections]
       properties:
         requests: {type: integer}
         errors: {type: integer, description: Requests with status 400 or higher.}
@@ -2242,6 +2701,7 @@ components:
         cost_nanousd: {type: integer, format: int64, description: Cost in billionths of a USD.}
         latency_avg_ms: {type: [integer, "null"]}
         latency_p95_ms: {type: [integer, "null"], description: Estimated from a histogram; 30000 means 30 s or more.}
+        limit_rejections: {type: integer, description: Requests the gateway's rate, parallel or budget limits refused.}
     UsageDimension:
       type: object
       required: [name, value, label]
@@ -2261,8 +2721,17 @@ components:
           description: Sorted by cost, then requests.
           items:
             type: object
-            required: [dimensions, stats]
+            required: [dimensions, stats, series]
             properties:
+              series:
+                type: array
+                description: The group over time, for the largest groups when interval and group_by are set.
+                items:
+                  type: object
+                  required: [time, stats]
+                  properties:
+                    time: {type: string, format: date-time}
+                    stats: {$ref: "#/components/schemas/UsageStats"}
               dimensions:
                 type: array
                 items: {$ref: "#/components/schemas/UsageDimension"}
@@ -2580,7 +3049,7 @@ components:
         next_after: {type: [string, "null"]}
     Key:
       type: object
-      required: [id, name, prefix, user_id, team_id, service_account_id, config_id, metadata, disabled, expires_at, created_at, updated_at, has_limits, budget_ids]
+      required: [id, name, prefix, user_id, team_id, service_account_id, config_id, metadata, disabled, expires_at, created_at, updated_at, has_limits, budget_ids, policy_id]
       properties:
         id: {type: string}
         name: {type: string}
@@ -2598,6 +3067,7 @@ components:
         updated_at: {type: string, format: date-time}
         has_limits: {type: boolean, description: False means the data plane refuses the key until its limits are set.}
         budget_ids: {type: array, items: {type: string}, description: The shared budgets the key draws from.}
+        policy_id: {type: [string, "null"], description: The limit policy the key is on; null for limits of its own.}
     KeyCreated:
       allOf:
         - $ref: "#/components/schemas/Key"
@@ -2644,9 +3114,10 @@ components:
     KeyCreate:
       type: object
       description: Exactly one of budgets or unlimited_budget true is required, unless budget_ids names a shared budget without a provider.
-      required: [name, allowed_models, rate_limits, expires_at]
+      required: [name, expires_at]
       additionalProperties: false
       properties:
+        policy_id: {type: string, description: "Gives the key a limit policy; the limit fields must then be absent. Without it allowed_models and rate_limits are required."}
         allowed_models:
           type: array
           minItems: 1
@@ -2687,6 +3158,7 @@ components:
           additionalProperties: {type: string, maxLength: 256}
         disabled: {type: boolean}
         expires_at: {type: [string, "null"], format: date-time}
+        policy_id: {type: [string, "null"], description: "Gives the key another limit policy; null keeps its limits as its own."}
     KeyList:
       type: object
       required: [data, next_after]

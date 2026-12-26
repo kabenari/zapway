@@ -66,6 +66,17 @@ type KeySharedBudget struct {
 	BudgetID string
 }
 
+type LimitPolicy struct {
+	ID             string
+	OrgID          string
+	Name           string
+	BudgetMode     string
+	Body           string
+	SharedBudgetID sql.NullString
+	CreatedAt      int64
+	UpdatedAt      int64
+}
+
 type Model struct {
 	ID              string
 	ProviderID      string
@@ -95,6 +106,20 @@ type Policy struct {
 	UpdatedAt int64
 }
 
+type PolicyRequest struct {
+	ID          string
+	OrgID       string
+	KeyID       string
+	PolicyID    string
+	RequestedBy string
+	Reason      string
+	Status      string
+	DecidedBy   string
+	Note        string
+	CreatedAt   int64
+	DecidedAt   int64
+}
+
 type Provider struct {
 	ID        string
 	OrgID     string
@@ -118,6 +143,28 @@ type ProviderCredential struct {
 	Enabled    bool
 	CreatedAt  int64
 	UpdatedAt  int64
+}
+
+type RecentRequest struct {
+	ID           string
+	TraceID      string
+	OrgID        string
+	KeyID        string
+	UserID       string
+	TeamID       string
+	Ts           int64
+	Provider     string
+	Model        string
+	Status       int64
+	Outcome      string
+	ErrorKind    string
+	Stream       bool
+	InputTokens  int64
+	OutputTokens int64
+	CachedTokens int64
+	CostNanousd  int64
+	LatencyMs    int64
+	Tags         string
 }
 
 type ResponseAffinity struct {
@@ -185,32 +232,33 @@ type TeamMember struct {
 }
 
 type UsageRollup struct {
-	Granularity  string
-	BucketStart  int64
-	KeyID        string
-	UserID       string
-	TeamID       string
-	Provider     string
-	Model        string
-	Status       int64
-	Tag          string
-	Requests     int64
-	CacheHits    int64
-	InputTokens  int64
-	OutputTokens int64
-	CachedTokens int64
-	CostNanousd  int64
-	LatencyMsSum int64
-	LatLe50ms    int64
-	LatLe100ms   int64
-	LatLe250ms   int64
-	LatLe500ms   int64
-	LatLe1s      int64
-	LatLe2500ms  int64
-	LatLe5s      int64
-	LatLe10s     int64
-	LatLe30s     int64
-	LatGt30s     int64
+	Granularity     string
+	BucketStart     int64
+	KeyID           string
+	UserID          string
+	TeamID          string
+	Provider        string
+	Model           string
+	Status          int64
+	Tag             string
+	Requests        int64
+	CacheHits       int64
+	InputTokens     int64
+	OutputTokens    int64
+	CachedTokens    int64
+	CostNanousd     int64
+	LatencyMsSum    int64
+	LatLe50ms       int64
+	LatLe100ms      int64
+	LatLe250ms      int64
+	LatLe500ms      int64
+	LatLe1s         int64
+	LatLe2500ms     int64
+	LatLe5s         int64
+	LatLe10s        int64
+	LatLe30s        int64
+	LatGt30s        int64
+	LimitRejections int64
 }
 
 type User struct {
@@ -243,4 +291,5 @@ type VirtualKey struct {
 	CreatedAt        int64
 	UpdatedAt        int64
 	ServiceAccountID sql.NullString
+	PolicyID         sql.NullString
 }

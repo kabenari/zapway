@@ -25,6 +25,9 @@ type apiError struct {
 	// Header holds extra response headers, such as x-gw-budget-exhausted. It
 	// is nil for most errors.
 	Header map[string]string
+	// limit marks a refusal by the gateway's own rate, parallel or budget
+	// limits, for the usage counter.
+	limit bool
 }
 
 // Error codes and types used on the OpenAI surface.
@@ -134,7 +137,7 @@ func quotaError(surface canonical.Surface, err error) apiError {
 		return apiError{Status: http.StatusInternalServerError, Type: typeAPI, Code: "admission_error", Message: "The request could not be admitted."}
 	}
 	anthropic := surface == canonical.SurfaceMessages
-	e := apiError{Status: http.StatusTooManyRequests}
+	e := apiError{Status: http.StatusTooManyRequests, limit: true}
 	switch qe.Kind {
 	case policy.QuotaParallel:
 		e.RetryAfter = qe.RetryAfter

@@ -1,7 +1,9 @@
+import { Link } from "@tanstack/react-router";
 import { type FormEvent, useMemo, useState } from "react";
 import { csvHref, type UsageParams, type UsageStats, useUsage } from "@/api/analytics";
 import { BarList, ColumnChart } from "@/components/BarChart";
 import { ErrorNotice } from "@/components/ErrorNotice";
+import { RecentRequests } from "@/components/RecentRequests";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,11 +16,17 @@ const METRICS = {
   tokens: { name: "Tokens", value: (s: UsageStats) => s.input_tokens + s.output_tokens, text: formatCount },
   latency: { name: "p95 latency", value: (s: UsageStats) => s.latency_p95_ms ?? 0, text: formatMs },
   errors: { name: "Errors", value: (s: UsageStats) => s.errors, text: formatCount },
+  input: { name: "Input tokens", value: (s: UsageStats) => s.input_tokens, text: formatCount },
+  output: { name: "Output tokens", value: (s: UsageStats) => s.output_tokens, text: formatCount },
+  cached: { name: "Cached tokens", value: (s: UsageStats) => s.cached_tokens, text: formatCount },
+  rejections: { name: "Limit rejections", value: (s: UsageStats) => s.limit_rejections, text: formatCount },
 };
 type Metric = keyof typeof METRICS;
 
 const DIMENSIONS = ["model", "provider", "team", "key", "user", "status", "tag", "service_account"] as const;
 type Dimension = (typeof DIMENSIONS)[number];
+/** The dimensions that still split one key's usage. */
+const KEY_DIMENSIONS: readonly Dimension[] = ["model", "provider", "status", "tag"];
 
 const RANGES = { "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", month: "Month to date" };
 type Range = keyof typeof RANGES;
@@ -38,8 +46,21 @@ interface Filter {
   text: string;
 }
 
-/** AnalyticsPage is the usage explorer: a metric, grouped and filtered over a time range. */
+/** AnalyticsPage is the organisation's usage explorer. */
 export function AnalyticsPage() {
+  return (
+    <section className="space-y-4">
+      <UsageExplorer />
+    </section>
+  );
+}
+
+/**
+ * UsageExplorer shows a metric, grouped and filtered over a time range, and the
+ * newest requests under the same filters. With keyId it covers that key only.
+ */
+export function UsageExplorer({ keyId }: { keyId?: string }) {
+  const dimensions: readonly Dimension[] = keyId ? KEY_DIMENSIONS : DIMENSIONS;
   const [metric, setMetric] = useState<Metric>("cost");
   const [range, setRange] = useState<Range>("7d");
   const [group, setGroup] = useState<Dimension>("model");
@@ -60,7 +81,7 @@ export function AnalyticsPage() {
     ...(ready ? { group_by: dims.join(","), ...(byTag ? { tag_key: tagKey } : {}) } : {}),
     ...(filters.length ? { filter: filters.map((f) => `${f.dim}:${f.value}`) } : {}),
   };
-  const q = useUsage(params);
+  const q = useUsage(params, keyId);
   const report = q.data;
   const m = METRICS[metric];
   const groups = ready ? (report?.groups ?? []) : [];
@@ -89,10 +110,10 @@ export function AnalyticsPage() {
   };
 
   return (
-    <section className="space-y-4">
+    <>
       <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Analytics</h1>
-        {ready && (
+        {keyId ? <h2 className="text-lg font-semibold">Activity</h2> : <h1 className="text-xl font-semibold">Analytics</h1>}
+        {ready && !keyId && (
           <a className="text-sm underline" href={csvHref(params)} download>
             Export CSV
           </a>
@@ -113,7 +134,7 @@ export function AnalyticsPage() {
         <div>
           <Label htmlFor="a-group">Group by</Label>
           <Select id="a-group" value={group} onChange={(e) => setGroup(e.target.value as Dimension)}>
-            {DIMENSIONS.map((d) => (
+            {dimensions.map((d) => (
               <option key={d}>{d}</option>
             ))}
           </Select>
@@ -122,7 +143,7 @@ export function AnalyticsPage() {
           <Label htmlFor="a-then">Then by</Label>
           <Select id="a-then" value={then} onChange={(e) => setThen(e.target.value as Dimension | "")}>
             <option value="">nothing</option>
-            {DIMENSIONS.filter((d) => d !== group).map((d) => (
+            {dimensions.filter((d) => d !== group).map((d) => (
               <option key={d}>{d}</option>
             ))}
           </Select>
@@ -154,7 +175,7 @@ export function AnalyticsPage() {
         <div>
           <Label htmlFor="a-fdim">Filter</Label>
           <Select id="a-fdim" value={filterDim} onChange={(e) => setFilterDim(e.target.value as Dimension)}>
-            {DIMENSIONS.map((d) => (
+            {dimensions.map((d) => (
               <option key={d}>{d}</option>
             ))}
           </Select>
@@ -213,6 +234,9 @@ export function AnalyticsPage() {
                 <TH>Output tokens</TH>
                 <TH>Cost</TH>
                 <TH>p95 latency</TH>
+                <TH>Cached tokens</TH>
+                <TH>Limit rejections</TH>
+                {!keyId && <TH>Drill down</TH>}
               </TR>
             </THead>
             <TBody>
@@ -224,7 +248,11 @@ export function AnalyticsPage() {
                     const value = dim === "tag" && d.value !== "" ? `${tagKey}=${d.value}` : d.value;
                     return (
                       <TD key={d.name}>
-                        {value === "" ? (
+                        {dim === "key" && d.value !== "" ? (
+                          <Link className="underline" to="/keys/$keyId" params={{ keyId: d.value }}>
+                            {d.label}
+                          </Link>
+                        ) : value === "" ? (
                           d.label
                         ) : (
                           <button
@@ -245,13 +273,53 @@ export function AnalyticsPage() {
                   <TD>{formatCount(g.stats.output_tokens)}</TD>
                   <TD>{formatUsd(g.stats.cost_nanousd)}</TD>
                   <TD>{formatMs(g.stats.latency_p95_ms)}</TD>
+                  <TD>{formatCount(g.stats.cached_tokens)}</TD>
+                  <TD>{formatCount(g.stats.limit_rejections)}</TD>
+                  {!keyId && (
+                    <TD>
+                      {g.dimensions.map((d, i) => {
+                        const dim = dims[i];
+                        if (d.value === "" || (dim !== "team" && dim !== "model" && dim !== "provider")) return null;
+                        return (
+                          <button
+                            key={d.name}
+                            type="button"
+                            className="mr-2 underline"
+                            aria-label={`Keys of ${dim} ${d.label}`}
+                            onClick={() => {
+                              addFilter({ dim, value: d.value, text: `${dim}: ${d.label}` });
+                              setGroup("key");
+                              setThen("");
+                            }}
+                          >
+                            Keys
+                          </button>
+                        );
+                      })}
+                    </TD>
+                  )}
                 </TR>
               ))}
             </TBody>
           </Table>
-          {report?.truncated && <p className="text-sm text-slate-600">Showing the 100 costliest groups. Export CSV for all of them.</p>}
+          {report?.truncated && <p className="text-sm text-slate-600">Showing the 100 costliest groups.</p>}
+          {rows
+            .filter((g) => (g.series?.length ?? 0) > 0)
+            .slice(0, 5)
+            .map((g) => (
+              <ColumnChart
+                key={JSON.stringify(g.dimensions)}
+                label={`${m.name} over time: ${name(g)}`}
+                bars={g.series.map((p) => ({
+                  label: p.time.slice(0, range === "24h" ? 16 : 10).replace("T", " "),
+                  value: m.value(p.stats),
+                  text: m.text(m.value(p.stats)),
+                }))}
+              />
+            ))}
         </>
       )}
-    </section>
+      <RecentRequests keyId={keyId} params={{ from, ...(params.filter ? { filter: params.filter } : {}) }} />
+    </>
   );
 }

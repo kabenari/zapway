@@ -254,6 +254,13 @@ func (a *api) deleteSharedBudget(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	listed, err := inPolicyBody(ctx, a.st, b.OrgID, b.ID)
+	if err != nil {
+		return err
+	}
+	if listed {
+		return apiError{Status: http.StatusConflict, Code: codeInUse, Message: "a policy lists this budget"}
+	}
 	if err := a.st.DeleteSharedBudget(ctx, b.ID); err != nil {
 		return mapStoreError(opDelete, err)
 	}
