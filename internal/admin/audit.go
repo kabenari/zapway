@@ -105,6 +105,19 @@ var auditedOps = map[string]auditOp{
 	"putModelFeed":          {action: "model_watch.feed_set", resource: "org"},
 	"updateSecurityFinding": {action: "security_finding.update", resource: "security_finding", idParam: "id"},
 
+	"createSkill":         {action: "skill.create", resource: "skill"},
+	"importSkill":         {action: "skill.import", resource: "skill"},
+	"createSkillVersion":  {action: "skill.edit", resource: "skill", idParam: "id"},
+	"submitSkillVersion":  {action: "skill.submit", resource: "skill", idParam: "id"},
+	"approveSkillVersion": {action: "skill.approve", resource: "skill", idParam: "id"},
+	"rejectSkillVersion":  {action: "skill.reject", resource: "skill", idParam: "id"},
+	"deleteSkill":         {action: "skill.delete", resource: "skill", idParam: "id"},
+
+	"createMCPServer":  {action: "mcp_server.create", resource: "mcp_server"},
+	"updateMCPServer":  {action: "mcp_server.update", resource: "mcp_server", idParam: "id"},
+	"deleteMCPServer":  {action: "mcp_server.delete", resource: "mcp_server", idParam: "id"},
+	"putKeyMCPServers": {action: "key.mcp_servers_set", resource: "key", idParam: "id"},
+
 	"createAlias": {action: "alias.create", resource: "alias"},
 	"updateAlias": {action: "alias.update", resource: "alias", idParam: "id"},
 	"deleteAlias": {action: "alias.delete", resource: "alias", idParam: "id"},
@@ -128,6 +141,10 @@ var auditExempt = map[string]bool{
 	// Spends like runPlayground.
 	"runPlaygroundEmbedding": true,
 	"apply":                  true, // records one event per change, through the routes it calls
+	// The playground's tool calls and tool chat, like runPlayground.
+	"callPlaygroundTool":    true,
+	"testSkillVersion":      true, // spends; its cost is in usage
+	"runPlaygroundToolChat": true,
 }
 
 // auditSafeFields are the request fields whose values an event may hold. Any
@@ -140,7 +157,7 @@ var auditSafeFields = func() map[string]bool {
 		period limit_usd budgets unlimited_budget budget_ids allowed_models rate_limits rpm tpm
 		policy_id budget_mode denied_models provider_budget_ids request_logging
 		allow deny required_metadata budget_enforcement default_output_reservation tracing zero_retention
-		models deployments model capabilities status`) {
+		models deployments model capabilities status server_ids auth_header`) {
 		m[f] = true
 	}
 	return m

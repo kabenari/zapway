@@ -39,6 +39,8 @@ tags:
   - name: keys
   - name: configs
   - name: aliases
+  - name: skills
+  - name: mcp
   - name: analytics
   - name: logs
   - name: audit
@@ -1714,6 +1716,433 @@ paths:
         "415": {$ref: "#/components/responses/Error"}
         "429": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /mcp-servers:
+    get:
+      operationId: listMCPServers
+      x-roles: [admin, viewer]
+      tags: [mcp]
+      summary: List registered MCP servers
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MCPServerList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createMCPServer
+      x-roles: [admin]
+      tags: [mcp]
+      summary: Register a remote MCP server
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MCPServerCreate"}
+      responses:
+        "201":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MCPServer"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /mcp-servers/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    patch:
+      operationId: updateMCPServer
+      x-roles: [admin]
+      tags: [mcp]
+      summary: Update an MCP server; changing url needs the secret again
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MCPServerPatch"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MCPServer"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteMCPServer
+      x-roles: [admin]
+      tags: [mcp]
+      summary: Delete an MCP server and its grants
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/mcp-servers:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getKeyMCPServers
+      x-roles: [admin, member, viewer]
+      tags: [mcp]
+      summary: List the MCP servers a key may use
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyMCPServers"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putKeyMCPServers
+      x-roles: [admin]
+      tags: [mcp]
+      summary: Set the MCP servers a key may use
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/KeyMCPServersPut"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyMCPServers"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /playground/mcp/tools:
+    get:
+      operationId: listPlaygroundTools
+      x-roles: [admin, member]
+      tags: [mcp]
+      summary: List the tools of one server a key may use
+      parameters:
+        - {name: key_id, in: query, required: true, schema: {type: string}}
+        - {name: server_id, in: query, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PlaygroundToolList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /playground/mcp/call:
+    post:
+      operationId: callPlaygroundTool
+      x-roles: [admin, member]
+      tags: [mcp]
+      summary: Run one tool as a virtual key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PlaygroundToolCall"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PlaygroundToolResult"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /playground/mcp/chat:
+    post:
+      operationId: runPlaygroundToolChat
+      x-roles: [admin, member]
+      tags: [mcp]
+      summary: One model turn with a server's tools offered; no tool is run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PlaygroundToolChat"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PlaygroundToolReply"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /skills:
+    get:
+      tags: [skills]
+      operationId: listSkills
+      x-roles: [admin, member, viewer]
+      summary: Skills the caller may see
+      responses:
+        "200":
+          description: Skills
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkillList" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [skills]
+      operationId: createSkill
+      x-roles: [admin, member]
+      summary: Write a new skill from a SKILL.md
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillText" }
+      responses:
+        "201":
+          description: The skill
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /skill-imports:
+    post:
+      tags: [skills]
+      operationId: importSkill
+      x-roles: [admin, member]
+      summary: Import a zip in the Agent Skills format; nothing in it is run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillImport" }
+      responses:
+        "201":
+          description: The skill
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /skills/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [skills]
+      operationId: getSkill
+      x-roles: [admin, member, viewer]
+      summary: One skill with the versions the caller may see
+      responses:
+        "200":
+          description: The skill
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [skills]
+      operationId: deleteSkill
+      x-roles: [admin, member]
+      summary: Delete a skill and its versions
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /skills/{id}/versions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [skills]
+      operationId: createSkillVersion
+      x-roles: [admin, member]
+      summary: New draft with this SKILL.md and the other files of the latest version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillText" }
+      responses:
+        "201":
+          description: The skill
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /skills/{id}/versions/{version}/submit:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [skills]
+      operationId: submitSkillVersion
+      x-roles: [admin, member]
+      summary: Ask for approval
+      responses:
+        "200":
+          description: The skill
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /skills/{id}/versions/{version}/approve:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [skills]
+      operationId: approveSkillVersion
+      x-roles: [admin]
+      summary: Share a submitted version (admin)
+      responses:
+        "200":
+          description: The skill
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /skills/{id}/versions/{version}/reject:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [skills]
+      operationId: rejectSkillVersion
+      x-roles: [admin]
+      summary: Reject, or withdraw an approval (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillReject" }
+      responses:
+        "200":
+          description: The skill
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Skill" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /skills/{id}/versions/{version}/test:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [skills]
+      operationId: testSkillVersion
+      x-roles: [admin, member]
+      summary: Send the instructions and one input to a model, as a key; no tool is offered
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SkillTestRequest" }
+      responses:
+        "200":
+          description: The reply
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SkillTestResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /skills/{id}/versions/{version}/export:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: version, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [skills]
+      operationId: exportSkillVersion
+      x-roles: [admin, member, viewer]
+      summary: The version as a zip
+      responses:
+        "200":
+          description: The skill folder
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /users:
     get:
       operationId: listUsers
@@ -2525,6 +2954,180 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
   schemas:
+    Skill:
+      type: object
+      required: [id, name, owner_id, versions]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        owner_id: { type: string }
+        versions: { type: array, items: { $ref: "#/components/schemas/SkillVersion" } }
+    SkillVersion:
+      type: object
+      required: [number, author_id, status, note, description, allowed_tools, skill_md, files, created_at]
+      properties:
+        number: { type: integer }
+        author_id: { type: string }
+        status: { type: string, enum: [draft, pending, approved, rejected] }
+        note: { type: string }
+        description: { type: string }
+        allowed_tools: { type: array, items: { type: string } }
+        skill_md: { type: string }
+        files:
+          type: array
+          items:
+            type: object
+            required: [path, size, not_run]
+            properties:
+              path: { type: string }
+              size: { type: integer }
+              not_run: { type: boolean, description: A script, kept and never run }
+        created_at: { type: string, format: date-time }
+    SkillList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [id, name, owner_id, description, approved_version, latest_version, latest_status]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              owner_id: { type: string }
+              description: { type: string }
+              approved_version: { type: integer, description: 0 when none is approved }
+              latest_version: { type: integer }
+              latest_status: { type: string }
+    SkillText:
+      type: object
+      required: [skill_md]
+      properties:
+        skill_md: { type: string }
+    SkillImport:
+      type: object
+      required: [archive]
+      properties:
+        archive: { type: string, format: byte, description: "base64 of a zip, at most 2 MiB" }
+    SkillReject:
+      type: object
+      required: [note]
+      properties:
+        note: { type: string, maxLength: 500 }
+    SkillTestRequest:
+      type: object
+      required: [key_id, model, input]
+      properties:
+        key_id: { type: string }
+        model: { type: string }
+        input: { type: string }
+    SkillTestResult:
+      type: object
+      required: [output, trace]
+      properties:
+        output: { type: string }
+        trace: { type: object, additionalProperties: true }
+    MCPServer:
+      type: object
+      required: [id, slug, name, url, auth_header, has_secret, enabled, created_at]
+      properties:
+        id: {type: string}
+        slug: {type: string}
+        name: {type: string}
+        url: {type: string}
+        auth_header: {type: string}
+        has_secret: {type: boolean}
+        enabled: {type: boolean}
+        created_at: {type: string, format: date-time}
+    MCPServerList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/MCPServer"}
+        next_after: {type: [string, "null"]}
+    MCPServerCreate:
+      type: object
+      required: [slug, url]
+      properties:
+        slug: {type: string}
+        name: {type: string}
+        url: {type: string}
+        auth_header: {type: string}
+        secret: {type: string, writeOnly: true}
+        enabled: {type: boolean}
+    MCPServerPatch:
+      type: object
+      properties:
+        name: {type: string}
+        url: {type: string}
+        auth_header: {type: string}
+        secret: {type: string, writeOnly: true}
+        enabled: {type: boolean}
+    KeyMCPServer:
+      type: object
+      required: [id, slug, name, enabled]
+      properties:
+        id: {type: string}
+        slug: {type: string}
+        name: {type: string}
+        enabled: {type: boolean}
+    KeyMCPServers:
+      type: object
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/KeyMCPServer"}}
+    KeyMCPServersPut:
+      type: object
+      required: [server_ids]
+      properties:
+        server_ids: {type: array, items: {type: string}}
+    MCPTool:
+      type: object
+      required: [name, inputSchema]
+      properties:
+        name: {type: string}
+        title: {type: string}
+        description: {type: string}
+        inputSchema: {type: object, additionalProperties: true}
+        outputSchema: {type: object, additionalProperties: true}
+        annotations: {type: object, additionalProperties: true}
+    PlaygroundToolList:
+      type: object
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/MCPTool"}}
+    PlaygroundToolCall:
+      type: object
+      required: [key_id, server_id, name]
+      properties:
+        key_id: {type: string}
+        server_id: {type: string}
+        name: {type: string}
+        arguments: {type: object, additionalProperties: true}
+        metadata: {type: string}
+    PlaygroundToolResult:
+      type: object
+      required: [result]
+      properties:
+        result: {type: object, additionalProperties: true}
+    PlaygroundToolChat:
+      type: object
+      required: [key_id, server_id, model, messages]
+      properties:
+        key_id: {type: string}
+        server_id: {type: string}
+        model: {type: string}
+        messages: {type: array, items: {type: object, additionalProperties: true}}
+        metadata: {type: string}
+    PlaygroundToolReply:
+      type: object
+      required: [message, trace]
+      properties:
+        message: {type: object, additionalProperties: true}
+        trace: {$ref: "#/components/schemas/PlaygroundTrace"}
     LimitPolicy:
       type: object
       required: [id, name, budget_mode, allowed_models, denied_models, rate_limits, budgets, unlimited_budget, provider_budget_ids, request_logging, zero_retention, complete, key_count, created_at, updated_at]

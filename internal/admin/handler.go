@@ -40,6 +40,8 @@ type Deps struct {
 	Now func() time.Time // tests only; default time.Now
 	// Playground runs playground requests; nil answers 503.
 	Playground PlaygroundRunner
+	// MCP tries MCP tools for the playground; nil answers 503.
+	MCP MCPRunner
 	// PublicURL is the address clients use for the data plane, shown in the
 	// playground's code snippets; "" when the operator did not set it.
 	PublicURL string
@@ -97,6 +99,7 @@ type api struct {
 	sleep func(context.Context, time.Duration) error
 
 	playground PlaygroundRunner
+	mcp        MCPRunner
 	publicURL  string
 	logs       LogReader
 	security   SecurityChecks
@@ -134,6 +137,7 @@ func NewHandler(d Deps) http.Handler {
 func newAPI(d Deps) *api {
 	a := &api{st: d.Store, cipher: d.Cipher, reg: d.Providers, sessions: d.Sessions,
 		hasher: d.Hasher, throttle: d.Throttle, log: d.Logger, maxBody: d.Options.MaxBodyBytes, now: d.Now}
+	a.mcp = d.MCP
 	a.playground, a.publicURL, a.logs, a.security = d.Playground, d.PublicURL, d.Logs, d.Security
 	a.pricing = d.Pricing
 	if a.guard = d.Guard; a.guard == nil {

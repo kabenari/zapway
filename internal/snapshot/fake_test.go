@@ -215,6 +215,14 @@ func (f *fakeSource) ListSharedBudgetAttachments(ctx context.Context) ([]store.S
 	return read(f, func(d *fakeData) []store.SharedBudgetAttachment { return d.attached }), nil
 }
 
+func (f *fakeSource) ListMCPServers(ctx context.Context) ([]store.MCPServer, error) {
+	return nil, f.enter(ctx, "ListMCPServers")
+}
+
+func (f *fakeSource) ListMCPGrants(ctx context.Context) ([]store.MCPGrant, error) {
+	return nil, f.enter(ctx, "ListMCPGrants")
+}
+
 func filterOrg[T any](rows []T, orgID string, org func(T) string) []T {
 	var out []T
 	for _, r := range rows {

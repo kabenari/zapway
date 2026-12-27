@@ -18,6 +18,7 @@ import (
 // PlaygroundRunner runs one request through the data plane in process.
 // *dataplane.Gateway satisfies it.
 type PlaygroundRunner interface {
+	RunAsKey(ctx context.Context, w http.ResponseWriter, r dataplane.JobRequest) (telemetry.Event, error)
 	RunPlayground(ctx context.Context, w http.ResponseWriter, r dataplane.PlaygroundRequest) (telemetry.Event, error)
 }
 

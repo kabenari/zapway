@@ -22,7 +22,7 @@
 #   SMOKE_PRICED      set to 1 when the smoke models are priced: the chat group then expects x-gw-cost
 #                     and, with SMOKE_DB, the usage group expects cost_nanousd > 0 (WI-13)
 #   GW_METRICS_TOKEN  the gateway's scrape token, when it was started with one (WI-30)
-#   SMOKE_ONLY        comma list of groups: ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,audio,decisions,jobs,usage
+#   SMOKE_ONLY        comma list of groups: ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,audio,decisions,jobs,mcp,usage
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env
@@ -30,7 +30,7 @@ need curl && need jq || { echo "curl and jq required"; exit 2; }
 
 GW_URL="${GW_URL:-http://localhost:8080}"
 GW_ADMIN_URL="${GW_ADMIN_URL:-http://localhost:8081}"
-ONLY="${SMOKE_ONLY:-ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,audio,decisions,jobs,usage}"
+ONLY="${SMOKE_ONLY:-ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,audio,decisions,jobs,mcp,usage}"
 on() { [[ ",$ONLY," == *",$1,"* ]]; }
 # Every key states its limits (WI-41). These say "unlimited" for each.
 ANY_LIMITS='"allow":["*"],"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":true'
@@ -299,6 +299,14 @@ admin_smoke() {
     && pass "audit records writes without secrets" || fail "audit records writes without secrets" "HTTP $HTTP_CODE"
 
   # Cleanup always runs. Deleting the provider cascades to credentials and models.
+  # WI-67. A skill is written, exported and removed; nothing in it runs.
+  http POST "$A/skills" '{"skill_md":"---\nname: smoke-skill\ndescription: Smoke test.\n---\nSay ok.\n"}' "$AH"
+  if [[ "$HTTP_CODE" == 201 ]]; then
+    local id_s; id_s="$(jq -r '.id' <<<"$HTTP_BODY")"
+    http GET "$A/skills/$id_s/versions/1/export" "" "$AH"
+    [[ "$HTTP_CODE" == 200 ]] && pass "skill write and export" || fail "skill export" "HTTP $HTTP_CODE"
+    http DELETE "$A/skills/$id_s" "" "$AH"
+  else fail "skill create" "HTTP $HTTP_CODE"; fi
   [[ -n "$id_k" ]] && http DELETE "$A/keys/$id_k" "" "$AH"
   [[ -n "$id_p" ]] && http DELETE "$A/providers/$id_p" "" "$AH"
   http POST "$A/auth/logout" "" "$AH"
@@ -784,6 +792,15 @@ if on embeddings; then
         && pass "embeddings $m array input" "2 vectors" || fail "embeddings $m array input" "want 2 vectors"
     else fail "embeddings $m array input" "HTTP $HTTP_CODE: $(short_err)"; fi
   done
+fi
+
+if on mcp; then
+  # WI-63. The MCP endpoint answers a key; which tools it has depends on grants.
+  section "MCP"
+  http POST "$GW_URL/mcp" '{"jsonrpc":"2.0","id":1,"method":"ping"}'
+  if [[ "$HTTP_CODE" == 401 ]]; then pass "mcp refuses a call without a key"; else fail "mcp without a key" "HTTP $HTTP_CODE"; fi
+  http POST "$GW_URL/mcp" '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "${AUTH[@]}"
+  if [[ "$HTTP_CODE" == 200 ]]; then pass "mcp lists a key's tools"; else fail "mcp tools/list" "HTTP $HTTP_CODE"; fi
 fi
 
 if on jobs; then

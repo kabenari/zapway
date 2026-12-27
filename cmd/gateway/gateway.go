@@ -13,6 +13,7 @@ import (
 	"github.com/zapway/zapway/internal/admin"
 	"github.com/zapway/zapway/internal/dataplane"
 	"github.com/zapway/zapway/internal/health"
+	"github.com/zapway/zapway/internal/mcp"
 )
 
 // gateway owns the two listeners and their lifecycle.
@@ -51,6 +52,10 @@ func newGateway(cfg config, log *slog.Logger, deps dataplane.Deps, adm admin.Dep
 	dp := dataplane.New(deps) // one instance serves :8080 and the playground
 	if adm.Playground == nil {
 		adm.Playground = dp
+	}
+	tools := mcp.New(dp, deps.Options.Guard, deps.Logger) // /mcp and the playground
+	if adm.MCP == nil {
+		adm.MCP = tools
 	}
 	if adm.PublicURL == "" {
 		adm.PublicURL = cfg.PublicURL

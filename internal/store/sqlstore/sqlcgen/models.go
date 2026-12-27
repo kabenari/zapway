@@ -109,6 +109,24 @@ type LimitPolicy struct {
 	UpdatedAt      int64
 }
 
+type McpGrant struct {
+	KeyID    string
+	ServerID string
+}
+
+type McpServer struct {
+	ID         string
+	OrgID      string
+	Slug       string
+	Name       string
+	Url        string
+	AuthHeader string
+	Secret     string
+	Enabled    bool
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
 type Model struct {
 	ID              string
 	ProviderID      string
@@ -265,6 +283,28 @@ type SharedBudget struct {
 	ProviderID sql.NullString
 	CreatedAt  int64
 	UpdatedAt  int64
+}
+
+type Skill struct {
+	ID        string
+	OrgID     string
+	Name      string
+	OwnerID   string
+	CreatedAt int64
+}
+
+type SkillVersion struct {
+	SkillID      string
+	Number       int64
+	AuthorID     string
+	Description  string
+	AllowedTools string
+	Files        string
+	Status       string
+	Note         string
+	DecidedBy    string
+	CreatedAt    int64
+	DecidedAt    int64
 }
 
 type SsoConnection struct {
