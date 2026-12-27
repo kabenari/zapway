@@ -13,6 +13,7 @@ import (
 	"github.com/zapway/zapway/internal/policy"
 	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/router"
+	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/telemetry"
 	"github.com/zapway/zapway/pkg/provider"
 )
@@ -40,12 +41,18 @@ func (c *call) runEmbeddings() {
 	if !ok {
 		return
 	}
+	c.embed(snap, key, eff)
+}
+
+// embed is the pipeline after the caller is known: it reads the body from c.r,
+// checks, routes, admits, calls and replies. The playground shares it.
+func (c *call) embed(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Effective) {
 	raw, apiErr := readBody(c.r.Body)
 	if apiErr != nil {
 		c.reject(*apiErr)
 		return
 	}
-	raw, ok = c.guardInput(eff, raw)
+	raw, ok := c.guardInput(eff, raw)
 	if !ok {
 		return
 	}

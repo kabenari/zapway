@@ -433,6 +433,26 @@ paths:
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /models/{id}/test:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      operationId: testModel
+      x-roles: [admin]
+      tags: [models]
+      summary: Make one small real call to the model
+      responses:
+        "200":
+          description: The outcome; a provider failure has status "failed".
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelTestResult"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /keys:
     get:
       operationId: listKeys
@@ -2309,6 +2329,31 @@ paths:
         "409": {$ref: "#/components/responses/Error"}
         "415": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /playground/embed:
+    post:
+      operationId: runPlaygroundEmbedding
+      x-roles: [admin, member]
+      tags: [playground]
+      summary: Embed one text as a key or a config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PlaygroundEmbed"}
+      responses:
+        "200":
+          description: The vector's size and first values.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PlaygroundEmbedding"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
 components:
   securitySchemes:
     bearerAuth:
@@ -2633,6 +2678,41 @@ components:
       required: [data_plane_url]
       properties:
         data_plane_url: {type: string, description: "Empty when GW_PUBLIC_URL is not set."}
+    ModelTestResult:
+      type: object
+      required: [status, kind, message, provider_error, reply, latency_ms, input_tokens, output_tokens, priced, cost_usd]
+      properties:
+        status: {type: string, enum: [ok, failed, unsupported]}
+        kind: {type: string, enum: [chat, embeddings]}
+        message: {type: string}
+        provider_error: {type: string, description: "The provider's message for a rejected request, else empty."}
+        reply: {type: string}
+        latency_ms: {type: integer}
+        input_tokens: {type: integer}
+        output_tokens: {type: integer}
+        priced: {type: boolean}
+        cost_usd: {type: string}
+    PlaygroundEmbed:
+      type: object
+      additionalProperties: false
+      required: [model, input]
+      properties:
+        key_id: {type: string, description: "Exclusive with config_id."}
+        config_id: {type: string, description: "Exclusive with key_id."}
+        metadata:
+          type: object
+          additionalProperties: {type: string}
+        model: {type: string}
+        input: {type: string}
+    PlaygroundEmbedding:
+      type: object
+      required: [trace, dimensions, preview]
+      properties:
+        trace: {$ref: "#/components/schemas/PlaygroundTrace"}
+        dimensions: {type: integer}
+        preview:
+          type: array
+          items: {type: number}
     PlaygroundRun:
       type: object
       additionalProperties: false

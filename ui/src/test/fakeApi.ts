@@ -320,6 +320,21 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
       state.models = state.models.filter((x) => x.id !== m?.[1]);
       return new Response(null, { status: 204 });
     }
+    // WI-57: a model test fails for an upstream id holding "wrong".
+    if ((m = path.match(/^\/models\/([^/]+)\/test$/))) {
+      const mod = state.models.find((x) => x.id === m?.[1]);
+      const ok = !mod?.upstream_id.includes("wrong");
+      return json(200, {
+        status: ok ? "ok" : "failed", kind: "chat", message: ok ? "The model answered." : "Not found. (HTTP 404)",
+        provider_error: ok ? "" : "The model does not exist", reply: ok ? "hello there" : "", latency_ms: 42,
+        input_tokens: ok ? 5 : 0, output_tokens: ok ? 2 : 0, priced: ok, cost_usd: ok ? "0.000009" : "",
+      });
+    }
+    if (path === "/playground/embed") {
+      const { model } = body as { model: string };
+      const trace = JSON.parse(traceFrame(model).split("data: ")[1] ?? "{}") as Record<string, unknown>;
+      return json(200, { trace, dimensions: 1536, preview: [0.25, -0.5] });
+    }
     // WI-24: connection test, discovery, configs, aliases, key policy and budgets
     if (/^\/providers\/[^/]+\/test$/.test(path)) {
       return json(200, { status: "ok", method: "list_models", identity: "", details: { models: "2" }, message: "Connection succeeded.", latency_ms: 4 });

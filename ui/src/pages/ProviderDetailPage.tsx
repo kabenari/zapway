@@ -18,6 +18,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ConnectionTest } from "@/components/ConnectionTest";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { ImportModels } from "@/components/ImportModels";
+import { ModelTest } from "@/components/ModelTest";
 import { ProviderFields } from "@/components/ProviderFields";
 import { ProviderSettings } from "@/components/ProviderSettings";
 import { Alert } from "@/components/ui/alert";
@@ -166,7 +167,8 @@ function ModelRow({ providerId, m }: { providerId: string; m: Model }) {
       <TD>
         <Badge tone={m.enabled ? "green" : "gray"}>{m.enabled ? "Enabled" : "Disabled"}</Badge>
       </TD>
-      <TD>
+      <TD className="space-y-1">
+        <ModelTest modelId={m.id} slug={m.slug} />
         <Button variant="outline" size="sm" aria-label={`Delete model ${m.name}`} onClick={() => setConfirming(true)}>
           Delete
         </Button>
@@ -249,6 +251,12 @@ function Models({ providerId }: { providerId: string }) {
       </form>
       {problem && <Alert>{problem}</Alert>}
       <ErrorNotice error={create.error} />
+      {create.data && (
+        <div className="space-y-1 text-sm">
+          <p>Added {create.data.slug}. Test it now:</p>
+          <ModelTest key={create.data.id} modelId={create.data.id} slug={create.data.slug} />
+        </div>
+      )}
     </section>
   );
 }

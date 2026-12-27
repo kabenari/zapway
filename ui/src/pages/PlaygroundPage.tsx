@@ -9,6 +9,7 @@ import {
   usePlaygroundKeys,
   usePlaygroundSlugs,
 } from "@/api/playground";
+import { type PlaygroundEmbedding, runEmbedding, useModelCatalog } from "@/api/modelTest";
 import { type Key, useApi } from "@/api/queries";
 import { type Alias, type Config, useAliases, useConfigs } from "@/api/wi24Queries";
 import { ErrorNotice } from "@/components/ErrorNotice";
@@ -17,11 +18,20 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatCount, formatMs } from "@/lib/format";
-import { curlSnippet, pythonSnippet, typescriptSnippet } from "@/lib/snippets";
+import { type ModelKind, modelKind, type Sample, samples } from "@/lib/samples";
+import {
+  curlEmbeddingSnippet,
+  curlSnippet,
+  pythonEmbeddingSnippet,
+  pythonSnippet,
+  typescriptEmbeddingSnippet,
+  typescriptSnippet,
+} from "@/lib/snippets";
 
 const MAX_COLUMNS = 3;
 
 const snippets = { curl: curlSnippet, Python: pythonSnippet, TypeScript: typescriptSnippet } as const;
+const embeddingSnippets = { curl: curlEmbeddingSnippet, Python: pythonEmbeddingSnippet, TypeScript: typescriptEmbeddingSnippet } as const;
 type Language = keyof typeof snippets;
 
 interface Column {
@@ -33,6 +43,7 @@ interface Column {
   error?: string | undefined;
   stopped?: boolean;
   trace?: PlaygroundTrace | undefined;
+  embedding?: PlaygroundEmbedding | undefined;
 }
 
 const emptyColumn = (id: number): Column => ({ id, model: "", running: false, text: "" });
@@ -51,7 +62,7 @@ function parseMetadata(text: string): { metadata: Record<string, string>; proble
   return { metadata };
 }
 
-function Footer({ t }: { t: PlaygroundTrace }) {
+function Footer({ t, kind }: { t: PlaygroundTrace; kind: ModelKind }) {
   const items: [string, string][] = [
     ["First token", t.ttfb_ms > 0 || t.outcome === "ok" ? formatMs(t.ttfb_ms) : formatMs(null)],
     ["Latency", formatMs(t.latency_ms)],
@@ -62,9 +73,11 @@ function Footer({ t }: { t: PlaygroundTrace }) {
     ["Served by", t.provider ? `${t.provider}/${t.model}` : "–"],
     ["Attempts", `${t.attempts} (${t.fallbacks} fallbacks)`],
   ];
+  // An embeddings reply has no first token and no output tokens.
+  const shown = kind === "chat" ? items : items.filter(([k]) => k !== "First token" && k !== "Output tokens");
   return (
     <dl aria-label="Run details" className="grid grid-cols-2 gap-x-3 border-t border-slate-200 pt-2 text-xs">
-      {items.map(([k, v]) => (
+      {shown.map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="text-slate-600">{k}</dt>
           <dd className="text-right font-mono">{v}</dd>
@@ -74,16 +87,21 @@ function Footer({ t }: { t: PlaygroundTrace }) {
   );
 }
 
-function Snippets({ baseUrl, guessed, request, metadata, notes }: {
+function Snippets({ baseUrl, guessed, kind, request, metadata, notes, open }: {
   baseUrl: string;
   guessed: boolean;
+  kind: ModelKind;
   request: PlaygroundChat;
   metadata: Record<string, string>;
   notes: string[];
+  open: boolean;
 }) {
   const [language, setLanguage] = useState<Language>("curl");
   const [copied, setCopied] = useState(false);
-  const code = snippets[language](baseUrl, request, metadata, notes);
+  const code =
+    kind === "chat"
+      ? snippets[language](baseUrl, request, metadata, notes)
+      : embeddingSnippets[language](baseUrl, { model: request.model, input: String(request.messages.at(-1)?.content ?? "") }, metadata, notes);
   const copy = () => {
     void navigator.clipboard.writeText(code).then(
       () => setCopied(true),
@@ -91,7 +109,7 @@ function Snippets({ baseUrl, guessed, request, metadata, notes }: {
     );
   };
   return (
-    <details className="text-sm">
+    <details className="text-sm" open={open}>
       <summary className="cursor-pointer">Copy as code</summary>
       <div className="mt-2 space-y-2">
         <div role="tablist" className="flex flex-wrap gap-1">
@@ -132,6 +150,7 @@ export function PlaygroundPage() {
   const aliases = useAliases();
   const slugs = usePlaygroundSlugs();
   const info = usePlaygroundInfo();
+  const catalog = useModelCatalog();
 
   const [mode, setMode] = useState<"key" | "config">(search.config ? "config" : "key");
   const [keyId, setKeyId] = useState("");
@@ -142,6 +161,7 @@ export function PlaygroundPage() {
   const [maxTokens, setMaxTokens] = useState("");
   const [metadataText, setMetadataText] = useState("");
   const [problem, setProblem] = useState<string>();
+  const [showCode, setShowCode] = useState(false);
   const [columns, setColumns] = useState<Column[]>([emptyColumn(1)]);
   const nextId = useRef(2);
   const controllers = useRef(new Map<number, AbortController>());
@@ -166,11 +186,18 @@ export function PlaygroundPage() {
   const running = columns.some((c) => c.running);
   const { metadata, problem: metadataProblem } = parseMetadata(metadataText);
 
-  const requestFor = (c: Column): PlaygroundChat => ({
+  // An alias is not in the catalogue, so only its name says what it is.
+  const kindOf = (name: string): ModelKind => {
+    const m = catalog.data?.find((x) => x.slug === name);
+    return modelKind(m?.upstream_id ?? name, m?.capabilities);
+  };
+  const firstKind = kindOf(modelOf(shown[0] ?? emptyColumn(0)));
+
+  const requestFor = (c: Column, text: Pick<Sample, "system" | "prompt"> = { system, prompt }): PlaygroundChat => ({
     model: modelOf(c),
     messages: [
-      ...(system.trim() ? [{ role: "system" as const, content: system }] : []),
-      { role: "user" as const, content: prompt },
+      ...(text.system.trim() && kindOf(modelOf(c)) === "chat" ? [{ role: "system" as const, content: text.system }] : []),
+      { role: "user" as const, content: text.prompt },
     ],
     ...(temperature.trim() ? { temperature: Number(temperature) } : {}),
     ...(maxTokens.trim() ? { max_tokens: Number(maxTokens) } : {}),
@@ -195,7 +222,7 @@ export function PlaygroundPage() {
   const patch = (id: number, change: (c: Column) => Partial<Column>) =>
     setColumns((all) => all.map((c) => (c.id === id ? { ...c, ...change(c) } : c)));
 
-  const runColumn = async (column: Column) => {
+  const runColumn = async (column: Column, text: Pick<Sample, "system" | "prompt">) => {
     controllers.current.get(column.id)?.abort();
     const controller = new AbortController();
     controllers.current.set(column.id, controller);
@@ -203,16 +230,22 @@ export function PlaygroundPage() {
     const update = (change: (c: Column) => Partial<Column>) => {
       if (controllers.current.get(column.id) === controller) patch(column.id, change);
     };
-    update(() => ({ running: true, text: "", error: undefined, stopped: false, trace: undefined }));
+    update(() => ({ running: true, text: "", error: undefined, stopped: false, trace: undefined, embedding: undefined }));
     let traced = false;
     let failed = false;
+    const runAs = mode === "key" ? { key_id: key?.id ?? "" } : { config_id: config?.id ?? "" };
     try {
+      if (kindOf(modelOf(column)) === "embeddings") {
+        const result = await runEmbedding(api, { ...runAs, metadata, model: modelOf(column), input: text.prompt }, controller.signal);
+        update(() => ({ embedding: result, trace: result.trace }));
+        return;
+      }
       await runPlayground(
         api,
         {
-          ...(mode === "key" ? { key_id: key?.id ?? "" } : { config_id: config?.id ?? "" }),
+          ...runAs,
           metadata,
-          request: requestFor(column),
+          request: requestFor(column, text),
         },
         controller.signal,
         {
@@ -240,18 +273,30 @@ export function PlaygroundPage() {
     patch(id, () => ({ running: false, stopped: true }));
   };
 
-  const submit = (ev: FormEvent) => {
-    ev.preventDefault();
+  const run = (text: Pick<Sample, "system" | "prompt">) => {
     setProblem(undefined);
     if (!identity) return setProblem(mode === "key" ? "Create a key first." : "Create a config first.");
-    if (prompt.trim() === "") return setProblem("Enter a prompt.");
+    if (text.prompt.trim() === "") return setProblem("Enter a prompt.");
     if (metadataProblem) return setProblem(metadataProblem);
     if (temperature.trim() && !Number.isFinite(Number(temperature))) return setProblem("Temperature must be a number.");
     if (maxTokens.trim() && !(Number.isInteger(Number(maxTokens)) && Number(maxTokens) > 0)) {
       return setProblem("Max tokens must be a whole number above 0.");
     }
     if (shown.some((c) => !modelOf(c))) return setProblem("Add a model first.");
-    shown.forEach((c) => void runColumn(c));
+    shown.forEach((c) => void runColumn(c, text));
+  };
+
+  const submit = (ev: FormEvent) => {
+    ev.preventDefault();
+    run({ system, prompt });
+  };
+
+  // A sample fills the prompts, runs at once and opens the matching code.
+  const runSample = (s: Sample) => {
+    setSystem(s.system);
+    setPrompt(s.prompt);
+    setShowCode(true);
+    run(s);
   };
 
   const baseUrl = info.data?.data_plane_url || `${window.location.protocol}//${window.location.hostname}:8080`;
@@ -310,6 +355,14 @@ export function PlaygroundPage() {
             A config run has no key: only organization policy and budgets apply, and usage records it under your user.
           </Alert>
         )}
+        <div role="group" aria-label="Sample prompts" className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-slate-600">Samples:</span>
+          {samples[firstKind].map((s) => (
+            <Button key={s.label} variant="outline" size="sm" disabled={running || !firstChoice} onClick={() => runSample(s)}>
+              {s.label}
+            </Button>
+          ))}
+        </div>
         <div className="space-y-1">
           <Label htmlFor="pg-system">System prompt</Label>
           <textarea id="pg-system" rows={2} className={textarea} value={system} onChange={(e) => setSystem(e.target.value)} />
@@ -387,10 +440,14 @@ export function PlaygroundPage() {
               </div>
               <div aria-label={`Output of column ${i + 1}`} aria-busy={c.running} className="min-h-24 text-sm whitespace-pre-wrap break-words">
                 {c.text}
+                {c.embedding &&
+                  `A vector of ${c.embedding.dimensions} dimensions: [${c.embedding.preview.join(", ")}${
+                    c.embedding.dimensions > c.embedding.preview.length ? ", ..." : ""
+                  }]`}
               </div>
               {c.stopped && <p className="text-sm text-slate-600">Stopped.</p>}
               {c.error && <Alert>{c.error}</Alert>}
-              {c.trace && <Footer t={c.trace} />}
+              {c.trace && <Footer t={c.trace} kind={kindOf(modelOf(c))} />}
               {prompt.trim() !== "" && identity && (
                 <Snippets
                   baseUrl={baseUrl}
@@ -398,6 +455,8 @@ export function PlaygroundPage() {
                   request={snippet.request}
                   metadata={metadata}
                   notes={snippet.notes}
+                  kind={kindOf(modelOf(c))}
+                  open={showCode}
                 />
               )}
             </section>

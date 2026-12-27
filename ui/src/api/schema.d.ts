@@ -234,6 +234,25 @@ export interface paths {
         patch: operations["updateModel"];
         trace?: never;
     };
+    "/models/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make one small real call to the model */
+        post: operations["testModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/keys": {
         parameters: {
             query?: never;
@@ -1289,6 +1308,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/playground/embed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Embed one text as a key or a config */
+        post: operations["runPlaygroundEmbedding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1529,6 +1565,37 @@ export interface components {
         PlaygroundInfo: {
             /** @description Empty when GW_PUBLIC_URL is not set. */
             data_plane_url: string;
+        };
+        ModelTestResult: {
+            /** @enum {string} */
+            status: "ok" | "failed" | "unsupported";
+            /** @enum {string} */
+            kind: "chat" | "embeddings";
+            message: string;
+            /** @description The provider's message for a rejected request, else empty. */
+            provider_error: string;
+            reply: string;
+            latency_ms: number;
+            input_tokens: number;
+            output_tokens: number;
+            priced: boolean;
+            cost_usd: string;
+        };
+        PlaygroundEmbed: {
+            /** @description Exclusive with config_id. */
+            key_id?: string;
+            /** @description Exclusive with key_id. */
+            config_id?: string;
+            metadata?: {
+                [key: string]: string;
+            };
+            model: string;
+            input: string;
+        };
+        PlaygroundEmbedding: {
+            trace: components["schemas"]["PlaygroundTrace"];
+            dimensions: number;
+            preview: number[];
         };
         PlaygroundRun: {
             /** @description Exclusive with config_id. */
@@ -2778,6 +2845,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Model"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    testModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The outcome; a provider failure has status "failed". */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelTestResult"];
                 };
             };
             400: components["responses"]["Error"];
@@ -5445,6 +5540,38 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    runPlaygroundEmbedding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaygroundEmbed"];
+            };
+        };
+        responses: {
+            /** @description The vector's size and first values. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaygroundEmbedding"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            429: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

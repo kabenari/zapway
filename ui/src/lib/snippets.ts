@@ -73,3 +73,44 @@ for await (const chunk of stream) {
 }
 `;
 };
+
+/** EmbeddingSnippet is Snippet for /v1/embeddings. */
+export type EmbeddingSnippet = (baseUrl: string, request: { model: string; input: string }, metadata: Record<string, string>, notes?: string[]) => string;
+
+export const curlEmbeddingSnippet: EmbeddingSnippet = (baseUrl, request, metadata, notes) => {
+  const lines = [
+    `curl ${shellQuote(`${base(baseUrl)}/embeddings`)}`,
+    `-H "Authorization: Bearer $ZAPWAY_API_KEY"`,
+    `-H 'Content-Type: application/json'`,
+    ...(hasKeys(metadata) ? [`-H ${shellQuote(`x-gw-metadata: ${headerJson(metadata)}`)}`] : []),
+    `-d ${shellQuote(JSON.stringify(request, null, 2))}`,
+  ];
+  return `${comment("#", notes)}${lines.join(" \\\n  ")}\n`;
+};
+
+export const pythonEmbeddingSnippet: EmbeddingSnippet = (baseUrl, request, metadata, notes) => {
+  const args = Object.entries(request).map(([k, v]) => `    ${k}=${pythonLiteral(v)},`);
+  if (hasKeys(metadata)) args.push(`    extra_headers={"x-gw-metadata": ${JSON.stringify(headerJson(metadata))}},`);
+  return `${comment("#", notes)}import os
+
+from openai import OpenAI
+
+client = OpenAI(base_url=${JSON.stringify(base(baseUrl))}, api_key=os.environ["ZAPWAY_API_KEY"])
+
+result = client.embeddings.create(
+${args.join("\n")}
+)
+print(result.data[0].embedding[:8])
+`;
+};
+
+export const typescriptEmbeddingSnippet: EmbeddingSnippet = (baseUrl, request, metadata, notes) => {
+  const options = hasKeys(metadata) ? `, { headers: { "x-gw-metadata": ${JSON.stringify(headerJson(metadata))} } }` : "";
+  return `${comment("//", notes)}import OpenAI from "openai";
+
+const client = new OpenAI({ baseURL: ${JSON.stringify(base(baseUrl))}, apiKey: process.env.ZAPWAY_API_KEY });
+
+const result = await client.embeddings.create(${JSON.stringify(request, null, 2)}${options});
+process.stdout.write(JSON.stringify(result.data[0]?.embedding.slice(0, 8)));
+`;
+};
