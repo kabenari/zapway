@@ -4,8 +4,13 @@ import { AdvisorySettings } from "@/components/AdvisorySettings";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { Link } from "@tanstack/react-router";
+import { FilterBox } from "@/components/FilterBar";
 
 const filters: FindingFilter[] = ["open", "resolved", "dismissed", "all"];
 const rank = { high: 0, medium: 1, low: 2 };
@@ -20,23 +25,20 @@ export function SecurityPage() {
   const rows: Finding[] = [...(q.data?.data ?? [])].sort((a, b) => rank[a.severity] - rank[b.severity]);
 
   return (
-    <>
-      <h1 className="text-xl font-semibold">Security</h1>
-      <p className="text-sm text-slate-600">
-        Fixed checks on usage totals and settings, without AI. They change nothing.
-      </p>
+    <section className="space-y-4">
+      <PageHeader title="Security" purpose="Fixed checks on usage totals and settings, without AI. They change nothing." />
       {q.data && !q.data.checks_enabled && <p role="status">Security checks are turned off on this gateway.</p>}
       {q.data?.checks_enabled && (
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted">
           {q.data.last_scan ? `Last checked ${new Date(q.data.last_scan).toLocaleString()}.` : "Not checked yet."}
         </p>
       )}
       <ErrorNotice error={q.error ?? set.error} />
-      <div className="space-y-1">
+      <FilterBox>
         <Label htmlFor="finding-status">Show</Label>
-        <select
+        <Select
           id="finding-status"
-          className="block rounded border border-slate-300 bg-white px-2 py-1 text-sm"
+          className="w-40"
           value={status}
           onChange={(e) => setStatus(e.target.value as FindingFilter)}
         >
@@ -45,10 +47,23 @@ export function SecurityPage() {
               {f}
             </option>
           ))}
-        </select>
-      </div>
+        </Select>
+      </FilterBox>
       {q.data && rows.length === 0 ? (
-        <p>No findings.</p>
+        <EmptyState
+          title="No findings."
+          action={
+            status === "all" ? (
+              <Button asChild variant="outline">
+                <Link to="/keys">Review your keys</Link>
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => setStatus("all")}>
+                Show all findings
+              </Button>
+            )
+          }
+        />
       ) : (
         <Table>
           <THead>
@@ -97,6 +112,6 @@ export function SecurityPage() {
         </Table>
       )}
       <AdvisorySettings />
-    </>
+    </section>
   );
 }

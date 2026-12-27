@@ -1,7 +1,7 @@
 import type { Period } from "@/api/wi24Queries";
 
 export const periods: Period[] = ["daily", "weekly", "monthly", "total"];
-export const textarea = "w-full rounded-md border border-slate-300 bg-white px-3 py-1 font-mono text-xs disabled:opacity-50";
+export const textarea = "w-full rounded-lg border border-line-strong bg-page px-3 py-1 font-mono text-xs disabled:bg-soft disabled:opacity-60";
 export const MAX = 1_000_000_000;
 
 export const lines = (s: string) =>

@@ -12,6 +12,11 @@ import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ProviderBudgets } from "@/pages/ProviderBudgets";
 import { RequestList } from "@/pages/KeyPage";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { SetupNext } from "@/components/SetupGuide";
+import { SidePanel } from "@/components/SidePanel";
+import { useFilter } from "@/components/FilterBar";
 
 interface Draft {
   name: string;
@@ -112,7 +117,7 @@ function PolicyForm({ policy, provider, onDone }: { policy?: LimitPolicy; provid
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-label={policy ? `Edit ${policy.name}` : "New policy"} className="space-y-3 rounded-md border border-slate-200 bg-white p-4">
+    <form noValidate onSubmit={submit} aria-label={policy ? `Edit ${policy.name}` : "New policy"} className={policy ? "card space-y-3" : "space-y-3"}>
       <div className="flex flex-wrap gap-3">
         <div className="space-y-1">
           <Label htmlFor={`${id}-name`}>Policy name</Label>
@@ -147,7 +152,7 @@ function PolicyForm({ policy, provider, onDone }: { policy?: LimitPolicy; provid
           <NoLimit what="tokens per minute" checked={d.anyTpm} onChange={(anyTpm) => set({ anyTpm })} />
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3">
         {periods.map((p) => (
           <div key={p} className="space-y-1">
             <Label htmlFor={`${id}-b-${p}`}>Budget, {p} (USD)</Label>
@@ -162,6 +167,7 @@ function PolicyForm({ policy, provider, onDone }: { policy?: LimitPolicy; provid
         ))}
       </div>
       {d.mode === "per_key" && <NoLimit what="budget" checked={d.anyBudget} onChange={(anyBudget) => set({ anyBudget })} />}
+      <p className="text-xs text-muted">With a budget, models without a price are refused. For such a model, tick No limit.</p>
       {provider.length > 0 && (
         <fieldset className="space-y-1">
           <legend className="text-sm font-medium">Provider budgets its keys also draw from</legend>
@@ -194,7 +200,7 @@ function PolicyForm({ policy, provider, onDone }: { policy?: LimitPolicy; provid
       {problem && <Alert>{problem}</Alert>}
       <ErrorNotice error={save.error} />
       <div className="flex gap-2">
-        <Button type="submit" disabled={save.isPending}>
+        <Button type="submit" variant={policy ? "outline" : "default"} disabled={save.isPending}>
           {policy ? "Save policy" : "Create policy"}
         </Button>
         {policy && (
@@ -223,15 +229,15 @@ function PolicyCard({ p, provider }: { p: LimitPolicy; provider: SharedBudget[] 
   if (editing) return <PolicyForm policy={p} provider={provider} onDone={() => setEditing(false)} />;
   const keys = p.key_count ?? 0;
   return (
-    <article aria-label={p.name} className="space-y-2 rounded-md border border-slate-200 bg-white p-4">
+    <article aria-label={p.name} className="space-y-2 card">
       <h2 className="font-semibold">{p.name}</h2>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         {p.complete ? describePolicy(p) : "Not complete: edit it to set models and rate limits before giving it to a key."}. Used by {keys}{" "}
         {keys === 1 ? "key" : "keys"}.
       </p>
       {p.budget_mode === "shared" &&
         p.budgets.map((b) => (
-          <p key={b.period} className="text-xs text-slate-500">
+          <p key={b.period} className="text-xs text-muted">
             {b.period}: ${b.spent_usd.toFixed(4)} of ${b.limit_usd} spent
           </p>
         ))}
@@ -264,19 +270,46 @@ export function PoliciesPage() {
   const me = useMe();
   const providers = useProviders();
   const [made, setMade] = useState(0);
+  const [creating, setCreating] = useState(false);
   const names = providers.data?.pages.flatMap((p) => p.data) ?? [];
   const provider = (shared.data ?? []).filter((b) => b.provider_id !== null);
+  const filter = useFilter(q.data ?? [], "policies", (p) => p.name);
   return (
     <section className="space-y-4">
-      <h1 className="text-xl font-semibold">Policies</h1>
-      <p className="text-sm text-slate-600">
-        A policy holds a key's models, rate limits, budget and logging. Each key is given one; editing it changes every key on it.
-      </p>
+      <PageHeader
+        title="Policies"
+        purpose="A policy holds a key's models, rate limits, budget and logging. Each key is given one; editing it changes every key on it."
+        action={<Button onClick={() => setCreating(true)}>New policy</Button>}
+      />
+      <SetupNext />
       {(pending.data?.length ?? 0) > 0 && <RequestList requests={pending.data ?? []} admin me={me.data?.id} />}
       <ErrorNotice error={q.error ?? pending.error} />
-      {q.isSuccess && q.data.length === 0 && <p className="text-slate-600">No policies yet.</p>}
-      {q.data?.map((p) => <PolicyCard key={p.id} p={p} provider={provider} />)}
-      <PolicyForm key={made} provider={provider} onDone={() => setMade(made + 1)} />
+      {q.isSuccess && q.data.length === 0 && (
+        <EmptyState
+          title="No policies yet"
+          action={
+            <Button variant="outline" onClick={() => setCreating(true)}>
+              Create your first policy
+            </Button>
+          }
+        >
+          A key cannot be created without one.
+        </EmptyState>
+      )}
+      {filter.bar}
+      {filter.shown.map((p) => (
+        <PolicyCard key={p.id} p={p} provider={provider} />
+      ))}
+      <SidePanel open={creating} onOpenChange={setCreating} title="Create policy" description="The limits a key gets. Every key needs one.">
+        <PolicyForm
+          key={made}
+          provider={provider}
+          onDone={() => {
+            setMade(made + 1);
+            setCreating(false);
+          }}
+        />
+      </SidePanel>
       <ProviderBudgets budgets={provider} providers={names} />
     </section>
   );

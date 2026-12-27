@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
 
 const none: AuditFilter = { action: "", resource_id: "" };
 
@@ -31,13 +33,10 @@ export function AuditPage() {
   };
 
   return (
-    <>
-      <h1 className="text-xl font-semibold">Audit log</h1>
-      <p className="text-sm text-slate-600">
-        Admin changes and logins from the last 90 days. Secrets and passwords are never recorded.
-      </p>
+    <section className="space-y-4">
+      <PageHeader title="Audit log" purpose="Admin changes and logins from the last 90 days. Secrets and passwords are never recorded." />
       <ErrorNotice error={q.error} />
-      <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
+      <form onSubmit={submit} className="flex flex-wrap items-end gap-3 rounded-xl border border-line px-3 py-2">
         <div className="space-y-1">
           <Label htmlFor="audit-action">Action</Label>
           <Input id="audit-action" placeholder="key.create" value={draft.action} onChange={(e) => setDraft({ ...draft, action: e.target.value })} />
@@ -46,10 +45,25 @@ export function AuditPage() {
           <Label htmlFor="audit-resource">Resource id</Label>
           <Input id="audit-resource" value={draft.resource_id} onChange={(e) => setDraft({ ...draft, resource_id: e.target.value })} />
         </div>
-        <Button type="submit">Search</Button>
+        <Button type="submit" variant="outline">
+          Search
+        </Button>
       </form>
       {q.data && rows.length === 0 ? (
-        <p>No events.</p>
+        <EmptyState
+          title="No events."
+          action={
+            <Button
+              variant="outline"
+              onClick={() => {
+                setDraft(none);
+                setFilter(none);
+              }}
+            >
+              Clear filters
+            </Button>
+          }
+        />
       ) : (
         <Table>
           <THead>
@@ -93,6 +107,6 @@ export function AuditPage() {
           Load more
         </Button>
       )}
-    </>
+    </section>
   );
 }

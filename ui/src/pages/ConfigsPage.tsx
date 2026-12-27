@@ -20,6 +20,9 @@ import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { parseBody } from "@/lib/configBody";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { SidePanel, Step } from "@/components/SidePanel";
 
 const template = JSON.stringify({ strategy: { mode: "fallback" }, targets: [{ model: "" }] }, null, 2);
 
@@ -42,15 +45,18 @@ function ConfigEditor({ config, onClose }: { config?: Config | undefined; onClos
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-label="Config editor" className="space-y-3 rounded-lg border border-slate-300 bg-white p-4">
-      <h2 className="text-lg font-semibold">{config ? `Edit ${config.name}` : "New config"}</h2>
-      <div className="w-72 space-y-1">
+    <SidePanel wide open onOpenChange={(o) => !o && onClose()} title={config ? `Edit ${config.name}` : "New config"}>
+    <form noValidate onSubmit={submit} aria-label="Config editor" className="space-y-6">
+      <Step n={1} title="Name it">
+      <div className="space-y-1">
         <Label htmlFor="cfg-name">Name</Label>
         <Input id="cfg-name" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
+      </Step>
+      <Step n={2} title="Say how requests are routed">
       <div role="tablist" className="flex gap-1">
         {(["builder", "json"] as const).map((t) => (
-          <Button key={t} role="tab" aria-selected={tab === t} size="sm" variant={tab === t ? "default" : "outline"} onClick={() => setTab(t)}>
+          <Button key={t} role="tab" aria-selected={tab === t} size="sm" variant="outline" className="aria-selected:border-accent aria-selected:bg-accent-soft aria-selected:text-accent-ink" onClick={() => setTab(t)}>
             {t === "builder" ? "Builder" : "JSON"}
           </Button>
         ))}
@@ -60,7 +66,7 @@ function ConfigEditor({ config, onClose }: { config?: Config | undefined; onClos
           aria-label="Config JSON"
           rows={18}
           spellCheck={false}
-          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
+          className="w-full rounded-lg border border-line-strong bg-page px-3 py-2 font-mono text-xs"
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
@@ -69,6 +75,7 @@ function ConfigEditor({ config, onClose }: { config?: Config | undefined; onClos
       ) : (
         <Alert>{parsed.problem} Fix it in the JSON tab.</Alert>
       )}
+      </Step>
       {problem && <Alert>{problem}</Alert>}
       <ErrorNotice error={save.error} />
       <div className="flex gap-2">
@@ -80,6 +87,7 @@ function ConfigEditor({ config, onClose }: { config?: Config | undefined; onClos
         </Button>
       </div>
     </form>
+    </SidePanel>
   );
 }
 
@@ -132,6 +140,7 @@ function Aliases({ aliases, configs }: { aliases: Alias[]; configs: Config[] }) 
   const [configId, setConfigId] = useState("");
   const [problem, setProblem] = useState<string>();
   const [deleting, setDeleting] = useState<Alias>();
+  const [adding, setAdding] = useState(false);
   const target = configId || configs[0]?.id;
 
   const submit = (ev: FormEvent) => {
@@ -140,13 +149,50 @@ function Aliases({ aliases, configs }: { aliases: Alias[]; configs: Config[] }) 
     if (name.trim() === "") return setProblem("Enter an alias name.");
     if (name.includes("/")) return setProblem('An alias name never contains "/".');
     if (!target) return setProblem("Create a config first.");
-    create.mutate({ name: name.trim(), config_id: target }, { onSuccess: () => setName("") });
+    create.mutate({ name: name.trim(), config_id: target }, {
+      onSuccess: () => {
+        setName("");
+        setAdding(false);
+      },
+    });
   };
 
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-semibold">Aliases</h2>
-      <p className="text-sm text-slate-600">A name clients call instead of a model slug. It routes through a config.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Aliases</h2>
+        <SidePanel open={adding} onOpenChange={setAdding} title="Add alias" trigger={<Button variant="outline">New alias</Button>}>
+          <form noValidate onSubmit={submit} aria-label="Add alias" className="space-y-6">
+            <Step n={1} title="Name it">
+              <div className="space-y-1">
+                <Label htmlFor="al-name">Alias name</Label>
+                <Input id="al-name" value={name} placeholder="team-default" onChange={(e) => setName(e.target.value)} />
+              </div>
+            </Step>
+            <Step n={2} title="Point it at a config">
+              <div className="space-y-1">
+                <Label htmlFor="al-config">Routes through</Label>
+                <Select id="al-config" value={target ?? ""} onChange={(e) => setConfigId(e.target.value)}>
+                  {configs.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </Step>
+            {problem && <Alert>{problem}</Alert>}
+            <ErrorNotice error={create.error} />
+            <div className="flex justify-end">
+              <Button type="submit" disabled={create.isPending}>
+                Add alias
+              </Button>
+            </div>
+          </form>
+        </SidePanel>
+      </div>
+      <p className="text-sm text-muted">A name clients call instead of a model slug. It routes through a config.</p>
+      {aliases.length === 0 && <p className="text-sm text-muted">No aliases yet. Press New alias to add one.</p>}
       {aliases.length > 0 && (
         <Table aria-label="Aliases">
           <THead>
@@ -179,27 +225,7 @@ function Aliases({ aliases, configs }: { aliases: Alias[]; configs: Config[] }) 
         onCancel={() => setDeleting(undefined)}
         onConfirm={() => deleting && del.mutate(deleting.id, { onSettled: () => setDeleting(undefined) })}
       />
-      <form noValidate onSubmit={submit} aria-label="Add alias" className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
-          <Label htmlFor="al-name">Alias name</Label>
-          <Input id="al-name" value={name} placeholder="team-default" onChange={(e) => setName(e.target.value)} />
-        </div>
-        <div className="w-56 space-y-1">
-          <Label htmlFor="al-config">Routes through</Label>
-          <Select id="al-config" value={target ?? ""} onChange={(e) => setConfigId(e.target.value)}>
-            {configs.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <Button type="submit" disabled={create.isPending}>
-          Add alias
-        </Button>
-      </form>
-      {problem && <Alert>{problem}</Alert>}
-      <ErrorNotice error={create.error ?? del.error} />
+      <ErrorNotice error={del.error} />
     </section>
   );
 }
@@ -214,13 +240,23 @@ export function ConfigsPage() {
   return (
     <div className="space-y-8">
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h1 className="text-xl font-semibold">Configs</h1>
-          <Button onClick={() => setEditing(null)}>New config</Button>
-        </div>
+        <PageHeader
+          title="Configs"
+          purpose="Routing rules: fallback, load balancing and retries for a key or an alias."
+          action={<Button onClick={() => setEditing(null)}>New config</Button>}
+        />
         <ErrorNotice error={configs.error ?? aliases.error} />
         {configs.isSuccess && rows.length === 0 && (
-          <p className="text-slate-600">No configs yet. A config adds fallback, load balancing and retries.</p>
+          <EmptyState
+            title="No configs yet"
+            action={
+              <Button variant="outline" onClick={() => setEditing(null)}>
+                Write your first config
+              </Button>
+            }
+          >
+            A config adds fallback, load balancing and retries.
+          </EmptyState>
         )}
         {rows.length > 0 && (
           <Table aria-label="Configs">

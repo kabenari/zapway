@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { useSearch } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { errorMessage } from "@/api/client";
 import {
   type PlaygroundChat,
@@ -27,6 +27,8 @@ import {
   typescriptEmbeddingSnippet,
   typescriptSnippet,
 } from "@/lib/snippets";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
 
 const MAX_COLUMNS = 3;
 
@@ -76,10 +78,10 @@ function Footer({ t, kind }: { t: PlaygroundTrace; kind: ModelKind }) {
   // An embeddings reply has no first token and no output tokens.
   const shown = kind === "chat" ? items : items.filter(([k]) => k !== "First token" && k !== "Output tokens");
   return (
-    <dl aria-label="Run details" className="grid grid-cols-2 gap-x-3 border-t border-slate-200 pt-2 text-xs">
+    <dl aria-label="Run details" className="grid grid-cols-2 gap-x-3 border-t border-line pt-2 text-xs">
       {shown.map(([k, v]) => (
         <div key={k} className="contents">
-          <dt className="text-slate-600">{k}</dt>
+          <dt className="text-muted">{k}</dt>
           <dd className="text-right font-mono">{v}</dd>
         </div>
       ))}
@@ -119,7 +121,8 @@ function Snippets({ baseUrl, guessed, kind, request, metadata, notes, open }: {
               role="tab"
               aria-selected={language === l}
               size="sm"
-              variant={language === l ? "default" : "outline"}
+              variant="outline"
+              className="aria-selected:border-accent aria-selected:bg-accent-soft aria-selected:text-accent-ink"
               onClick={() => {
                 setLanguage(l);
                 setCopied(false);
@@ -132,8 +135,8 @@ function Snippets({ baseUrl, guessed, kind, request, metadata, notes, open }: {
             {copied ? "Copied" : "Copy"}
           </Button>
         </div>
-        {guessed && <p className="text-amber-700">GW_PUBLIC_URL is not set, so check this URL: {baseUrl}</p>}
-        <pre aria-label="Snippet" className="max-h-64 overflow-auto rounded bg-slate-100 p-2 text-xs">
+        {guessed && <p className="text-warning">GW_PUBLIC_URL is not set, so check this URL: {baseUrl}</p>}
+        <pre aria-label="Snippet" className="max-h-64 overflow-auto rounded bg-soft p-2 text-xs">
           {code}
         </pre>
       </div>
@@ -165,6 +168,7 @@ export function PlaygroundPage() {
   const [columns, setColumns] = useState<Column[]>([emptyColumn(1)]);
   const nextId = useRef(2);
   const controllers = useRef(new Map<number, AbortController>());
+  const replies = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const live = controllers.current;
@@ -284,6 +288,8 @@ export function PlaygroundPage() {
     }
     if (shown.some((c) => !modelOf(c))) return setProblem("Add a model first.");
     shown.forEach((c) => void runColumn(c, text));
+    // On a narrow screen the replies are below the form.
+    replies.current?.scrollIntoView?.({ block: "nearest" });
   };
 
   const submit = (ev: FormEvent) => {
@@ -300,18 +306,36 @@ export function PlaygroundPage() {
   };
 
   const baseUrl = info.data?.data_plane_url || `${window.location.protocol}//${window.location.hostname}:8080`;
-  const textarea = "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm";
+  const textarea = "w-full rounded-lg border border-line-strong bg-page px-3 py-2 text-sm";
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Playground</h1>
-      <p className="text-sm text-slate-600">
-        Runs spend real money and count against budgets and rate limits. Usage is tagged as playground.
-      </p>
+      <PageHeader title="Playground" purpose="Try models with a prompt. Runs spend real money and count against budgets and rate limits; usage is tagged as playground." />
+      {keys.isSuccess && keyRows.length === 0 && mode === "key" && (
+        <EmptyState
+          title="No key to run with"
+          action={
+            <Button asChild variant="outline">
+              <Link to="/keys">Create a key</Link>
+            </Button>
+          }
+        />
+      )}
+      {slugs.isSuccess && aliases.isSuccess && !firstChoice && (
+        <EmptyState
+          title="No model to run"
+          action={
+            <Button asChild variant="outline">
+              <Link to="/providers">Add a provider and its models</Link>
+            </Button>
+          }
+        />
+      )}
       <ErrorNotice error={keys.error ?? configs.error ?? aliases.error ?? slugs.error} />
-      <form noValidate onSubmit={submit} aria-label="Playground run" className="space-y-3 rounded-lg border border-slate-300 bg-white p-4">
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(20rem,2fr)_3fr]">
+      <form noValidate onSubmit={submit} aria-label="Playground run" className="space-y-3 card">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="w-32 space-y-1">
+          <div className="w-32 space-y-1 max-w-full">
             <Label htmlFor="pg-mode">Run as</Label>
             <Select id="pg-mode" value={mode} disabled={running} onChange={(e) => setMode(e.target.value as "key" | "config")}>
               <option value="key">Key</option>
@@ -319,7 +343,7 @@ export function PlaygroundPage() {
             </Select>
           </div>
           {mode === "key" ? (
-            <div className="w-64 space-y-1">
+            <div className="w-64 space-y-1 max-w-full">
               <Label htmlFor="pg-key">Key</Label>
               <Select id="pg-key" value={key?.id ?? ""} disabled={running} onChange={(e) => setKeyId(e.target.value)}>
                 {keyRows.map((k) => (
@@ -330,7 +354,7 @@ export function PlaygroundPage() {
               </Select>
             </div>
           ) : (
-            <div className="w-64 space-y-1">
+            <div className="w-64 space-y-1 max-w-full">
               <Label htmlFor="pg-config">Config</Label>
               <Select id="pg-config" value={config?.id ?? ""} disabled={running} onChange={(e) => setConfigId(e.target.value)}>
                 {configRows.map((c) => (
@@ -341,11 +365,11 @@ export function PlaygroundPage() {
               </Select>
             </div>
           )}
-          <div className="w-32 space-y-1">
+          <div className="w-32 space-y-1 max-w-full">
             <Label htmlFor="pg-temperature">Temperature</Label>
             <Input id="pg-temperature" inputMode="decimal" value={temperature} onChange={(e) => setTemperature(e.target.value)} />
           </div>
-          <div className="w-32 space-y-1">
+          <div className="w-32 space-y-1 max-w-full">
             <Label htmlFor="pg-max">Max tokens</Label>
             <Input id="pg-max" inputMode="numeric" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} />
           </div>
@@ -356,7 +380,7 @@ export function PlaygroundPage() {
           </Alert>
         )}
         <div role="group" aria-label="Sample prompts" className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-slate-600">Samples:</span>
+          <span className="text-sm text-muted">Samples:</span>
           {samples[firstKind].map((s) => (
             <Button key={s.label} variant="outline" size="sm" disabled={running || !firstChoice} onClick={() => runSample(s)}>
               {s.label}
@@ -387,17 +411,17 @@ export function PlaygroundPage() {
           )}
         </div>
         {routed && (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted">
             {mode === "config" ? "A config" : "This key has a config, which"} chooses the target, so there is one column. The model
             name is still sent for the config's conditions and the allowlist.
           </p>
         )}
       </form>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div ref={replies} className="grid min-w-0 gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr))]">
         {shown.map((c, i) => {
           const snippet = snippetFor(c);
           return (
-            <section key={c.id} aria-label={`Column ${i + 1}`} className="min-w-0 space-y-3 rounded-lg border border-slate-300 bg-white p-3">
+            <section key={c.id} aria-label={`Column ${i + 1}`} className="min-w-0 space-y-3 card">
               <div className="flex gap-2">
                 <Select
                   aria-label={`Model for column ${i + 1}`}
@@ -440,12 +464,14 @@ export function PlaygroundPage() {
               </div>
               <div aria-label={`Output of column ${i + 1}`} aria-busy={c.running} className="min-h-24 text-sm whitespace-pre-wrap break-words">
                 {c.text}
+                {c.running && <span aria-hidden="true" className="ml-0.5 inline-block h-4 w-2 animate-pulse bg-accent align-text-bottom" />}
                 {c.embedding &&
                   `A vector of ${c.embedding.dimensions} dimensions: [${c.embedding.preview.join(", ")}${
                     c.embedding.dimensions > c.embedding.preview.length ? ", ..." : ""
                   }]`}
               </div>
-              {c.stopped && <p className="text-sm text-slate-600">Stopped.</p>}
+              {c.running && <p className="text-xs text-accent-ink">{c.text === "" ? "Waiting for the model…" : "Writing…"}</p>}
+              {c.stopped && <p className="text-sm text-muted">Stopped.</p>}
               {c.error && <Alert>{c.error}</Alert>}
               {c.trace && <Footer t={c.trace} kind={kindOf(modelOf(c))} />}
               {prompt.trim() !== "" && identity && (
@@ -462,6 +488,7 @@ export function PlaygroundPage() {
             </section>
           );
         })}
+      </div>
       </div>
     </div>
   );

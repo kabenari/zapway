@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { UsageExplorer } from "@/pages/AnalyticsPage";
+import { PageHeader } from "@/components/PageHeader";
 
 const rate = (v: number | null) => (v === null ? "not set" : v === 0 ? "no limit" : String(v));
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "never");
@@ -40,13 +41,13 @@ function Limits({ v }: { v: KeyLimitsView }) {
       <dl aria-label="Limits" className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
         {facts.map(([name, value]) => (
           <div key={name} className="contents">
-            <dt className="text-slate-600">{name}</dt>
+            <dt className="text-muted">{name}</dt>
             <dd>{value}</dd>
           </div>
         ))}
       </dl>
       {v.budgets.length === 0 ? (
-        <p className="text-sm text-slate-600">{v.unlimited_budget ? "No budget." : "No budget of its own."}</p>
+        <p className="text-sm text-muted">{v.unlimited_budget ? "No budget." : "No budget of its own."}</p>
       ) : (
         <Table aria-label="Budgets">
           <THead>
@@ -125,14 +126,14 @@ export function RequestList({ requests, admin, me }: { requests: PolicyRequest[]
           <li key={r.id} className="flex flex-wrap items-center gap-2 text-sm">
             <span>
               {r.requester} asks for <strong>{r.policy_name}</strong> on{" "}
-              <Link className="underline" to="/keys/$keyId" params={{ keyId: r.key_id }}>
+              <Link className="link" to="/keys/$keyId" params={{ keyId: r.key_id }}>
                 {r.key_name}
               </Link>
               : {r.reason} ({r.status})
             </span>
             {admin && r.status === "pending" && r.requested_by !== me && (
               <>
-                <Button size="sm" aria-label={`Approve ${r.key_name}`} disabled={decide.isPending} onClick={() => decide.mutate({ r, approve: true })}>
+                <Button size="sm" variant="outline" aria-label={`Approve ${r.key_name}`} disabled={decide.isPending} onClick={() => decide.mutate({ r, approve: true })}>
                   Approve
                 </Button>
                 <Button size="sm" variant="outline" aria-label={`Reject ${r.key_name}`} disabled={decide.isPending} onClick={() => decide.mutate({ r, approve: false })}>
@@ -157,10 +158,11 @@ export function KeyPage() {
   const admin = me.data?.role === "admin";
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">{key.data ? `Key ${key.data.name}` : "Key"}</h1>
-        {admin && key.data && <KeySettings k={key.data} />}
-      </div>
+      <PageHeader
+        title={key.data ? `Key ${key.data.name}` : "Key"}
+        purpose="What this key may do, what it has spent, and its recent requests."
+        action={admin && key.data ? <KeySettings k={key.data} /> : undefined}
+      />
       <ErrorNotice error={key.error ?? limits.error ?? requests.error} />
       {limits.data && <Limits v={limits.data} />}
       {(requests.data?.length ?? 0) > 0 && <RequestList requests={requests.data ?? []} admin={admin} me={me.data?.id} />}

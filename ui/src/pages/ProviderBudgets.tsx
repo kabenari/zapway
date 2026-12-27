@@ -14,6 +14,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SidePanel } from "@/components/SidePanel";
 
 const MAX = 1_000_000_000;
 
@@ -34,14 +35,14 @@ function readPeriods(d: Draft): { period: Period; limit_usd: number }[] | string
 
 function PeriodInputs({ id, value, onChange, spent }: { id: string; value: Draft; onChange: (d: Draft) => void; spent?: SharedBudget["budgets"] }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3">
       {periods.map((p) => {
         const stored = spent?.find((b) => b.period === p);
         return (
           <div key={p} className="space-y-1">
             <Label htmlFor={`${id}-${p}`}>Limit, {p} (USD)</Label>
             <Input id={`${id}-${p}`} inputMode="decimal" value={value[p] ?? ""} onChange={(e) => onChange({ ...value, [p]: e.target.value })} />
-            {stored && <p className="text-xs text-slate-500">Spent ${stored.spent_usd.toFixed(4)}</p>}
+            {stored && <p className="text-xs text-muted">Spent ${stored.spent_usd.toFixed(4)}</p>}
           </div>
         );
       })}
@@ -51,6 +52,7 @@ function PeriodInputs({ id, value, onChange, spent }: { id: string; value: Draft
 
 function CreateBudget() {
   const create = useCreateSharedBudget();
+  const [open, setOpen] = useState(false);
   const providers = useProviders();
   const [name, setName] = useState("");
   const [providerId, setProviderId] = useState("");
@@ -71,12 +73,14 @@ function CreateBudget() {
           setName("");
           setProviderId("");
           setDraft({});
+          setOpen(false);
         },
       },
     );
   };
 
   return (
+    <SidePanel open={open} onOpenChange={setOpen} title="Create budget" trigger={<Button variant="outline">New provider budget</Button>}>
     <form noValidate onSubmit={submit} aria-label="New budget" className="space-y-3">
       <div className="flex flex-wrap gap-3">
         <div className="space-y-1">
@@ -102,6 +106,7 @@ function CreateBudget() {
         Create budget
       </Button>
     </form>
+    </SidePanel>
   );
 }
 
@@ -126,16 +131,16 @@ function BudgetCard({ b, provider }: { b: SharedBudget; provider: string }) {
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-label={b.name} className="space-y-3 rounded-md border border-slate-200 bg-white p-4">
+    <form noValidate onSubmit={submit} aria-label={b.name} className="space-y-3 card">
       <h2 className="font-semibold">{b.name}</h2>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         Counts calls to {provider}. Used by {b.key_count} {b.key_count === 1 ? "key" : "keys"}.
       </p>
       <PeriodInputs id={b.id} value={draft} onChange={setDraft} spent={b.budgets} />
       {problem && <Alert>{problem}</Alert>}
       <ErrorNotice error={save.error ?? del.error} />
       <div className="flex gap-2">
-        <Button type="submit" disabled={save.isPending}>
+        <Button type="submit" variant="outline" disabled={save.isPending}>
           Save limits
         </Button>
         <Button type="button" variant="outline" aria-label={`Delete ${b.name}`} onClick={() => setConfirming(true)}>
@@ -159,9 +164,12 @@ export function ProviderBudgets({ budgets, providers }: { budgets: SharedBudget[
   const name = (id: string | null) => `${providers.find((p) => p.id === id)?.name ?? id ?? ""} only`;
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-semibold">Provider budgets</h2>
-      <p className="text-sm text-slate-600">One limit on the calls a provider serves, shared by the keys of the policies that list it.</p>
-      <CreateBudget />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Provider budgets</h2>
+        <CreateBudget />
+      </div>
+      <p className="text-sm text-muted">One limit on the calls a provider serves, shared by the keys of the policies that list it.</p>
+      {budgets.length === 0 && <p className="text-sm text-muted">No provider budgets yet. Press New provider budget to add one.</p>}
       {budgets.map((b) => (
         <BudgetCard key={b.id} b={b} provider={name(b.provider_id)} />
       ))}

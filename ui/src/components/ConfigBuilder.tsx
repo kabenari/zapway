@@ -43,7 +43,7 @@ function Node({ node, path, weighted, onChange, onRemove }: NodeProps) {
   const retry = node.retry ?? {};
   const setTarget = (i: number, t: ConfigNode) => onChange({ ...node, targets: node.targets?.map((x, j) => (j === i ? t : x)) ?? [] });
   return (
-    <fieldset className="space-y-2 rounded border border-slate-200 p-3">
+    <fieldset className="space-y-2 rounded border border-line p-3">
       <legend className="text-sm font-medium">{path}</legend>
       <div className="flex flex-wrap items-center gap-3">
         <Select
@@ -190,7 +190,7 @@ export function ConfigBuilder({ body, slugs, onChange }: { body: ConfigNode; slu
       </datalist>
       <Node node={body} path="Root" weighted={false} onChange={onChange} />
       {body.conditions && (
-        <p className="text-sm text-slate-600">{body.conditions.length} condition(s) are kept. Edit them in the JSON tab.</p>
+        <p className="text-sm text-muted">{body.conditions.length} condition(s) are kept. Edit them in the JSON tab.</p>
       )}
     </div>
   );

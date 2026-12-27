@@ -39,7 +39,8 @@ export function useImportModels() {
   return useMutation({
     mutationFn: async (v: { providerId: string; body: ModelImport }) =>
       unwrap(await api.POST("/providers/{id}/models/import", { params: { path: { id: v.providerId } }, body: v.body })),
-    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ["models", v.providerId] }),
+    onSuccess: (_d, v) =>
+      Promise.all([qc.invalidateQueries({ queryKey: ["models", v.providerId] }), qc.invalidateQueries({ queryKey: ["model-slugs"] })]),
   });
 }
 

@@ -16,13 +16,17 @@ import { ProviderFields } from "@/components/ProviderFields";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { buildSecret, buildSettings, fieldProblem, modeById } from "@/lib/providerForm";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { SidePanel, Step } from "@/components/SidePanel";
+import { SetupNext } from "@/components/SetupGuide";
+import { useFilter } from "@/components/FilterBar";
 
-function CreateProviderDialog() {
+function CreateProviderDialog({ label = "Add provider", variant = "default" }: { label?: string; variant?: "default" | "outline" }) {
   const types = useProviderTypes();
   const createProvider = useCreateProvider();
   const createCredential = useCreateCredential();
@@ -95,20 +99,18 @@ function CreateProviderDialog() {
   };
 
   return (
-    <Dialog
+    <SidePanel
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
         if (!o) reset();
       }}
+      title="Add provider"
+      description={'Slugs are lowercase letters, digits, dots, dashes and underscores. They never contain "/".'}
+      trigger={<Button variant={variant}>{label}</Button>}
     >
-      <DialogTrigger asChild>
-        <Button>Add provider</Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
-        <DialogTitle>Add provider</DialogTitle>
-        <DialogDescription>Slugs are lowercase letters, digits, dots, dashes and underscores. They never contain "/".</DialogDescription>
-        <form noValidate onSubmit={(e) => void submit(e)} className="space-y-3">
+        <form noValidate onSubmit={(e) => void submit(e)} className="space-y-6">
+          <Step n={1} title="Choose the provider">
           <div className="space-y-1">
             <Label htmlFor="p-slug">Slug</Label>
             <Input id="p-slug" value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="my-ollama" />
@@ -145,6 +147,8 @@ function CreateProviderDialog() {
               placeholder={manifest?.default_base_url ?? ""}
             />
           </div>
+          </Step>
+          <Step n={2} title="Sign in to it">
           {modes.length > 1 && (
             <div className="space-y-1">
               <Label htmlFor="p-mode">Auth mode</Label>
@@ -165,24 +169,25 @@ function CreateProviderDialog() {
             </div>
           )}
           <ProviderFields idPrefix="p" fields={fields} values={values} onChange={setValues} />
+          </Step>
           {problem && <Alert>{problem}</Alert>}
           <ErrorNotice error={createProvider.error} />
           {credentialFailure && (
             <Alert>
               The provider was created, but storing its credential failed: {credentialFailure.message}{" "}
-              <Link to="/providers/$providerId" params={{ providerId: credentialFailure.providerId }} className="underline">
+              <Link to="/providers/$providerId" params={{ providerId: credentialFailure.providerId }} className="link">
                 Open provider
               </Link>
             </Alert>
           )}
-          <div className="flex justify-end">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm text-muted">Next: pick its models.</p>
             <Button type="submit" disabled={createProvider.isPending || createCredential.isPending}>
               Create
             </Button>
           </div>
         </form>
-      </DialogContent>
-    </Dialog>
+    </SidePanel>
   );
 }
 
@@ -193,7 +198,7 @@ function ProviderRow({ p }: { p: Provider }) {
   return (
     <TR>
       <TD>
-        <Link to="/providers/$providerId" params={{ providerId: p.id }} className="font-medium underline">
+        <Link to="/providers/$providerId" params={{ providerId: p.id }} className="link font-medium">
           {p.slug}
         </Link>
       </TD>
@@ -238,14 +243,18 @@ function ProviderRow({ p }: { p: Provider }) {
 export function ProvidersPage() {
   const q = useProviders();
   const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
+  const filter = useFilter(rows, "providers", (p) => `${p.slug} ${p.type} ${p.name} ${p.base_url ?? ""}`, q.hasNextPage);
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Providers</h1>
-        <CreateProviderDialog />
-      </div>
+      <PageHeader title="Providers" purpose="Where your models run: each provider holds its credentials and models." action={<CreateProviderDialog />} />
+      <SetupNext />
       <ErrorNotice error={q.error} />
-      {q.isSuccess && rows.length === 0 && <p className="text-slate-600">No providers yet. Add one to get started.</p>}
+      {q.isSuccess && rows.length === 0 && (
+        <EmptyState title="No providers yet" action={<CreateProviderDialog label="Add your first provider" variant="outline" />}>
+          Add one to get started: a provider is a model service you have a key for, or a server you run.
+        </EmptyState>
+      )}
+      {filter.bar}
       {rows.length > 0 && (
         <Table aria-label="Providers">
           <THead>
@@ -259,7 +268,7 @@ export function ProvidersPage() {
             </TR>
           </THead>
           <TBody>
-            {rows.map((p) => (
+            {filter.shown.map((p) => (
               <ProviderRow key={p.id} p={p} />
             ))}
           </TBody>

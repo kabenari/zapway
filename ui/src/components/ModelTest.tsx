@@ -30,7 +30,7 @@ export function ModelTest({ modelId, slug }: { modelId: string; slug: string }) 
           </p>
           {r.provider_error && <p>Provider said: {r.provider_error}</p>}
           {r.reply && <p>Reply: {r.reply}</p>}
-          <p className="text-slate-500">
+          <p className="text-muted">
             {r.latency_ms} ms
             {r.status === "ok" ? ` · ${r.priced ? `$${r.cost_usd}` : "no price"}` : ""}
           </p>

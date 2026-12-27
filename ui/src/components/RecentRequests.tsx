@@ -11,7 +11,7 @@ export function RecentRequests({ keyId, params }: { keyId?: string; params: Rece
     <div className="space-y-2">
       <h2 className="font-semibold">Recent requests</h2>
       <ErrorNotice error={q.error} />
-      {q.data?.length === 0 && <p className="text-sm text-slate-600">No requests in this range.</p>}
+      {q.data?.length === 0 && <p className="text-sm text-muted">No requests in this range.</p>}
       {(q.data?.length ?? 0) > 0 && (
         <Table aria-label="Recent requests">
           <THead>
@@ -31,7 +31,7 @@ export function RecentRequests({ keyId, params }: { keyId?: string; params: Rece
                 <TD>{new Date(r.time).toLocaleString()}</TD>
                 {!keyId && (
                   <TD>
-                    <Link className="underline" to="/keys/$keyId" params={{ keyId: r.key_id }}>
+                    <Link className="link" to="/keys/$keyId" params={{ keyId: r.key_id }}>
                       {r.key_id}
                     </Link>
                   </TD>

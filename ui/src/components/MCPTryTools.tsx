@@ -6,6 +6,7 @@ import { unwrap, useApi } from "@/api/queries";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { textarea } from "@/components/fields";
 import { Button } from "@/components/ui/button";
+import { Select as NativeSelect } from "@/components/ui/input";
 
 interface ToolCall {
   id: string;
@@ -24,14 +25,14 @@ function Select({ label, value, onChange, options }: { label: string; value: str
   return (
     <label className="flex flex-col gap-1 text-sm">
       {label}
-      <select className="rounded-md border border-slate-300 bg-white px-2 py-1" value={value} onChange={(e) => onChange(e.target.value)}>
+      <NativeSelect value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Choose</option>
         {options.map(([v, text]) => (
           <option key={v} value={v}>
             {text}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </label>
   );
 }
@@ -65,7 +66,7 @@ function DirectCall({ keyId, serverId, tools }: { keyId: string; serverId: strin
         Arguments (JSON)
         <textarea className={textarea} rows={4} value={args} onChange={(e) => setArgs(e.target.value)} />
       </label>
-      <Button type="submit" disabled={name === "" || call.isPending}>
+      <Button type="submit" variant="outline" disabled={name === "" || call.isPending}>
         Run tool
       </Button>
       <ErrorNotice error={invalid ?? call.error} />
@@ -131,7 +132,7 @@ function ModelChat({ keyId, serverId }: { keyId: string; serverId: string }) {
           Prompt
           <textarea className={textarea} rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
         </label>
-        <Button type="submit" disabled={model === "" || prompt === "" || turn.isPending}>
+        <Button type="submit" variant="outline" disabled={model === "" || prompt === "" || turn.isPending}>
           Ask
         </Button>
       </form>
@@ -147,7 +148,7 @@ function ModelChat({ keyId, serverId }: { keyId: string; serverId: string }) {
                   {c.function.name} {c.function.arguments}
                 </code>
                 {open.some((o) => o.id === c.id) && (
-                  <Button type="button" disabled={run.isPending || turn.isPending} onClick={() => run.mutate(c)}>
+                  <Button type="button" variant="outline" disabled={run.isPending || turn.isPending} onClick={() => run.mutate(c)}>
                     Run {c.function.name}
                   </Button>
                 )}
@@ -182,14 +183,14 @@ export function MCPTryTools() {
         />
         <Select label="Server" value={serverId} onChange={setServerId} options={(granted.data ?? []).map((s) => [s.id, s.name])} />
       </div>
-      {granted.data?.length === 0 && <p className="text-sm text-slate-600">This key has no MCP server. Give it one above.</p>}
+      {granted.data?.length === 0 && <p className="text-sm text-muted">This key has no MCP server. Give it one above.</p>}
       <ErrorNotice error={tools.error} />
       {tools.data && (
         <>
           <ul aria-label="Tools" className="text-sm">
             {tools.data.map((t) => (
               <li key={t.name}>
-                <code>{t.name}</code> <span className="text-slate-600">{t.description}</span>
+                <code>{t.name}</code> <span className="text-muted">{t.description}</span>
               </li>
             ))}
           </ul>

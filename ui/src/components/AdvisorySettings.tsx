@@ -24,7 +24,7 @@ export function AdvisorySettings() {
       <h2 id="advisories-title" className="text-lg font-semibold">
         Known vulnerabilities
       </h2>
-      <p className="max-w-2xl text-sm text-slate-600">
+      <p className="max-w-2xl text-sm text-muted">
         The gateway downloads public advisory lists once a day and compares them with its own components on this
         machine. Nothing about this installation is sent. It needs internet access; the npm list is about 230 MB.
       </p>
@@ -34,7 +34,7 @@ export function AdvisorySettings() {
           <p className="text-sm">
             Downloads are {q.data.enabled ? "allowed" : "off"}. {q.data.components} components checked.
           </p>
-          <ul className="text-sm text-slate-600">
+          <ul className="text-sm text-muted">
             {q.data.sources.map((s) => (
               <li key={s.source}>
                 {names[s.source] ?? s.source}: {age(s.fetched_at)}

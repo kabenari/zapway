@@ -101,6 +101,7 @@ describe("teams and users (WI-55 done-when)", () => {
     expect(screen.queryByRole("button", { name: `Delete ${adminUser.email}` })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: "Teams" }));
+    await user.click((await screen.findAllByRole("button", { name: /^Create (your first )?team$/ }))[0] as HTMLElement);
     await user.type(await screen.findByLabelText("Team slug"), "squad");
     await user.click(screen.getByRole("button", { name: "Create team" }));
     await user.click(await screen.findByRole("link", { name: "squad" }));
@@ -115,8 +116,7 @@ describe("teams and users (WI-55 done-when)", () => {
       await user.click(screen.getByRole("button", { name: "Create key" }));
       dialog = await screen.findByRole("dialog");
       await user.type(within(dialog).getByLabelText("Name"), name);
-      await within(dialog).findByRole("option", { name: "tier-1" });
-      await user.selectOptions(within(dialog).getByLabelText("Policy"), "lpol_1");
+      await user.click(await screen.findByRole("radio", { name: "tier-1" }));
       await user.click(within(dialog).getByLabelText("No limit on expiry"));
       await user.click(within(dialog).getByRole("button", { name: "Create" }));
       await user.click(await screen.findByRole("button", { name: /done|close/i }));

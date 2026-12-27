@@ -9,6 +9,9 @@ import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatCount, formatMs, formatUsd } from "@/lib/format";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { Link } from "@tanstack/react-router";
 
 const none: LogFilter = { trace_id: "", model: "", outcome: "" };
 const cost = (usd: number | null) => (usd === null ? "" : formatUsd(usd * 1e9));
@@ -28,7 +31,7 @@ function Body({ title, text }: { title: string; text: string }) {
       <h3 className="text-sm font-medium">{title}</h3>
       <pre
         aria-label={title}
-        className="max-h-64 overflow-auto rounded-md bg-slate-100 p-2 text-xs whitespace-pre-wrap break-all"
+        className="max-h-64 overflow-auto rounded-md bg-soft p-2 text-xs whitespace-pre-wrap break-all"
       >
         {pretty(text)}
       </pre>
@@ -56,7 +59,7 @@ function Detail({ traceId }: { traceId: string }) {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
         {facts.map(([k, v]) => (
           <div key={k} className="flex gap-2">
-            <dt className="text-slate-500">{k}</dt>
+            <dt className="text-muted">{k}</dt>
             <dd>{v}</dd>
           </div>
         ))}
@@ -70,7 +73,7 @@ function Detail({ traceId }: { traceId: string }) {
 /** HowTo explains why there may be nothing to show. */
 function HowTo() {
   return (
-    <p className="text-sm text-slate-600">
+    <p className="text-sm text-muted">
       Request and response bodies are logged only when tracing is on. To turn it on for one key, open Keys, choose
       Settings and set Request logging to On. For the organisation or a team, set <code>{'{"tracing": true}'}</code> with
       the admin API at <code>/api/v1/org/policy</code> or <code>/api/v1/teams/{"{id}"}/policy</code>; that call replaces
@@ -96,17 +99,22 @@ export function LogsPage() {
   };
 
   return (
-    <>
-      <h1 className="text-xl font-semibold">Logs</h1>
+    <section className="space-y-4">
+      <PageHeader title="Logs" purpose="Requests whose bodies were kept, for debugging what was sent and returned." />
       <ErrorNotice error={q.error} />
       {off ? (
-        <Alert>
-          The request log is off: this gateway has no log database. Set GW_LOG_DATABASE_URL (or GW_DATABASE_URL) to a
-          Postgres server and restart. Nothing is stored until then.
-        </Alert>
+        <>
+          <Alert>
+            The request log is off: this gateway has no log database. Set GW_LOG_DATABASE_URL (or GW_DATABASE_URL) to a
+            Postgres server and restart. Nothing is stored until then.
+          </Alert>
+          <Button asChild variant="outline">
+            <Link to="/analytics">See recent requests in Analytics</Link>
+          </Button>
+        </>
       ) : (
         <>
-          <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
+          <form onSubmit={submit} className="flex flex-wrap items-end gap-3 rounded-xl border border-line px-3 py-2">
             <div className="space-y-1">
               <Label htmlFor="log-trace">Trace id</Label>
               <Input id="log-trace" value={draft.trace_id} onChange={(e) => setDraft({ ...draft, trace_id: e.target.value })} />
@@ -125,13 +133,33 @@ export function LogsPage() {
                 <option value="client_closed">client_closed</option>
               </Select>
             </div>
-            <Button type="submit">Search</Button>
+            <Button type="submit" variant="outline">
+              Search
+            </Button>
           </form>
           {q.data && rows.length === 0 ? (
-            <div className="space-y-2">
-              <p>{filtered ? "No logged request matches." : "Nothing has been logged."}</p>
+            <EmptyState
+              title={filtered ? "No logged request matches." : "Nothing has been logged."}
+              action={
+                filtered ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setDraft(none);
+                      setFilter(none);
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : (
+                  <Button asChild variant="outline">
+                    <Link to="/keys">Turn logging on for a key</Link>
+                  </Button>
+                )
+              }
+            >
               <HowTo />
-            </div>
+            </EmptyState>
           ) : (
             <Table>
               <THead>
@@ -182,6 +210,6 @@ export function LogsPage() {
           {open !== undefined && <Detail traceId={open} />}
         </DialogContent>
       </Dialog>
-    </>
+    </section>
   );
 }

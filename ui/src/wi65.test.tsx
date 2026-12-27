@@ -23,6 +23,7 @@ describe("policies (WI-65)", () => {
 
   it("creates a shared policy", async () => {
     const { user, fake } = await renderApp("/policies");
+    await user.click(await screen.findByRole("button", { name: "New policy" }));
     const form = await screen.findByRole("form", { name: "New policy" });
     await user.type(within(form).getByLabelText("Policy name"), "tier-2");
     await user.selectOptions(within(form).getByLabelText("Budget counts"), "shared");

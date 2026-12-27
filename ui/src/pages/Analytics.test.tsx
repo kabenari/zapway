@@ -56,7 +56,7 @@ describe("OverviewPage", () => {
     expect(app.router.state.location.pathname).toBe("/overview");
     expect(await screen.findByText("25.0%", { selector: "dd" })).toBeInTheDocument();
     expect(screen.getAllByText("$3.00", { selector: "dd" })).toHaveLength(2);
-    expect(screen.getByText("240 ms")).toBeInTheDocument();
+    expect(screen.getByText("240 ms", { selector: "dd" })).toBeInTheDocument();
     expect(await screen.findByText("model A")).toBeInTheDocument();
     expect(await screen.findByText("team A")).toBeInTheDocument();
     expect(await screen.findByText("key A")).toBeInTheDocument();

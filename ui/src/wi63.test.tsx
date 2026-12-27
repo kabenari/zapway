@@ -36,6 +36,7 @@ describe("MCP servers (WI-63)", () => {
   it("registers a server", async () => {
     const sent: { path: string; body: unknown }[] = [];
     const { user } = await renderApp("/mcp-servers", { wrapFetch: fakeMCP(sent) });
+    await user.click(await screen.findByRole("button", { name: "Register server" }));
     const form = await screen.findByRole("form", { name: "Register server" });
     await user.type(within(form).getByLabelText("Short name"), "docs");
     await user.type(within(form).getByLabelText("Server URL"), "https://mcp.example.com/mcp");

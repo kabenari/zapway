@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { SidePanel, Step } from "@/components/SidePanel";
 
 function AccountRow({ a }: { a: ServiceAccount }) {
   const update = useUpdateServiceAccount();
@@ -22,7 +23,7 @@ function AccountRow({ a }: { a: ServiceAccount }) {
   return (
     <TR>
       <TD>
-        <Link to="/service-accounts/$accountId" params={{ accountId: a.id }} className="underline">
+        <Link to="/service-accounts/$accountId" params={{ accountId: a.id }} className="link">
           {a.name}
         </Link>
       </TD>
@@ -61,28 +62,48 @@ export function ServiceAccounts({ teamId }: { teamId: string }) {
   const q = useServiceAccounts();
   const create = useCreateServiceAccount();
   const [name, setName] = useState("");
+  const [open, setOpen] = useState(false);
   const rows = q.data?.filter((a) => a.team_id === teamId) ?? [];
 
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
-    create.mutate({ team_id: teamId, name: name.trim() }, { onSuccess: () => setName("") });
+    create.mutate({ team_id: teamId, name: name.trim() }, {
+      onSuccess: () => {
+        setName("");
+        setOpen(false);
+      },
+    });
   };
 
   return (
     <>
-      <h2 className="text-lg font-semibold">Service accounts</h2>
-      <p className="text-sm text-slate-600">
-        Identities for programs. They cannot sign in, and their keys keep working when a person leaves.
-      </p>
-      <form noValidate onSubmit={submit} className="flex items-end gap-3">
-        <div className="space-y-1">
-          <Label htmlFor="sa-name">Service account name</Label>
-          <Input id="sa-name" value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-        <Button type="submit" disabled={name.trim() === "" || create.isPending}>
-          Create service account
-        </Button>
-      </form>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Service accounts</h2>
+        <SidePanel
+          open={open}
+          onOpenChange={setOpen}
+          title="Create service account"
+          trigger={<Button variant="outline">New service account</Button>}
+        >
+          <form noValidate onSubmit={submit} className="space-y-6">
+            <Step n={1} title="Name it">
+              <div className="space-y-1">
+                <Label htmlFor="sa-name">Service account name</Label>
+                <Input id="sa-name" value={name} onChange={(e) => setName(e.target.value)} />
+              </div>
+            </Step>
+            <ErrorNotice error={create.error} />
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-muted">Next: open it and create its key.</p>
+              <Button type="submit" disabled={name.trim() === "" || create.isPending}>
+                Create service account
+              </Button>
+            </div>
+          </form>
+        </SidePanel>
+      </div>
+      <p className="text-sm text-muted">Identities for programs. They cannot sign in, and their keys keep working when a person leaves.</p>
+      {q.isSuccess && rows.length === 0 && <p className="text-sm text-muted">No service accounts yet. Press New service account.</p>}
       <ErrorNotice error={q.error ?? create.error} />
       {rows.length > 0 && (
         <Table aria-label="Service accounts">

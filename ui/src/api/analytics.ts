@@ -46,3 +46,25 @@ export function csvHref(params: UsageParams): string {
   for (const f of params.filter ?? []) q.append("filter", f);
   return `/api/v1/analytics/usage.csv?${q.toString()}`;
 }
+
+/** LIVE_LIMIT is how many of the newest requests the live map reads. */
+export const LIVE_LIMIT = 200;
+
+/**
+ * useLiveRequests polls the newest requests. now is the server's clock at the
+ * answer, so ages do not depend on the browser's.
+ */
+export function useLiveRequests() {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["analytics", "live"],
+    queryFn: async () => {
+      const r = await api.GET("/analytics/requests", { params: { query: { limit: LIVE_LIMIT } } });
+      if (!r.response.ok || r.data === undefined) throw toApiError(r.error, r.response);
+      const date = Date.parse(r.response.headers.get("Date") ?? "");
+      return { rows: r.data.data, now: Number.isNaN(date) ? Date.now() : date };
+    },
+    refetchInterval: 3000,
+    retry: false,
+  });
+}

@@ -12,6 +12,11 @@ import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { number } from "@/lib/configBody";
+import { Link } from "@tanstack/react-router";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { SidePanel, Step } from "@/components/SidePanel";
+import { useFilter } from "@/components/FilterBar";
 
 interface Row {
   model: string;
@@ -44,16 +49,19 @@ function ModelEditor({ current, slugs, onClose }: { current?: ModelDeployment | 
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-label="Model editor" className="space-y-3 rounded-lg border border-slate-300 bg-white p-4">
-      <h2 className="text-lg font-semibold">{current ? `Edit ${current.name}` : "New model"}</h2>
-      <div className="w-72 space-y-1">
+    <SidePanel open onOpenChange={(o) => !o && onClose()} title={current ? `Edit ${current.name}` : "New model"}>
+    <form noValidate onSubmit={submit} aria-label="Model editor" className="space-y-6">
+      <Step n={1} title="Name it">
+      <div className="space-y-1">
         <Label htmlFor="md-name">Model name</Label>
         <Input id="md-name" value={name} placeholder="gpt-5.6" onChange={(e) => setName(e.target.value)} />
       </div>
+      </Step>
+      <Step n={2} title="Choose what serves it">
       {rows.map((r, i) => (
         // Rows have no ids; position is their identity.
         <div key={i} className="flex flex-wrap items-center gap-3">
-          <Select aria-label={`Deployment ${i + 1}`} className="w-72 font-mono" value={r.model} onChange={(e) => change(i, { model: e.target.value })}>
+          <Select aria-label={`Deployment ${i + 1}`} className="w-full font-mono sm:w-64" value={r.model} onChange={(e) => change(i, { model: e.target.value })}>
             <option value="">Pick a provider/model</option>
             {slugs.map((s) => (
               <option key={s} value={s}>
@@ -79,6 +87,7 @@ function ModelEditor({ current, slugs, onClose }: { current?: ModelDeployment | 
       <Button variant="outline" size="sm" onClick={() => setRows([...rows, { model: "", weight: "" }])}>
         Add deployment
       </Button>
+      </Step>
       {problem && <Alert>{problem}</Alert>}
       <ErrorNotice error={save.error} />
       <div className="flex gap-2">
@@ -90,6 +99,7 @@ function ModelEditor({ current, slugs, onClose }: { current?: ModelDeployment | 
         </Button>
       </div>
     </form>
+    </SidePanel>
   );
 }
 
@@ -103,18 +113,34 @@ export function ModelsPage() {
   const [editing, setEditing] = useState<ModelDeployment | null>();
   const [deleting, setDeleting] = useState<ModelDeployment>();
   const rows = models.data ?? [];
+  const filter = useFilter(rows, "models", (m) => `${m.name} ${m.deployments.map((d) => d.model).join(" ")}`);
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Models</h1>
-        <Button onClick={() => setEditing(null)}>New model</Button>
-      </div>
-      <p className="text-sm text-slate-600">
-        A name clients call, served by one or more deployments in turn. A deployment that fails or is rate limited rests briefly and another takes the
-        request.
-      </p>
+      <PageHeader
+        title="Models"
+        purpose="Names clients call, each served by one or more deployments in turn. One that fails or is rate limited rests briefly and another takes the request."
+        action={<Button onClick={() => setEditing(null)}>New model</Button>}
+      />
       <ErrorNotice error={models.error ?? slugs.error ?? del.error} />
-      {models.isSuccess && rows.length === 0 && <p className="text-slate-600">No models yet.</p>}
+      {models.isSuccess && rows.length === 0 && (
+        <EmptyState
+          title="No models yet."
+          action={
+            slugs.isSuccess && slugs.data.length === 0 ? (
+              <Button asChild variant="outline">
+                <Link to="/providers">Add a provider and its models</Link>
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => setEditing(null)}>
+                Name your first model
+              </Button>
+            )
+          }
+        >
+          Optional: clients can already call a provider&apos;s models as provider/model. A name here spreads requests over several.
+        </EmptyState>
+      )}
+      {filter.bar}
       {rows.length > 0 && (
         <Table aria-label="Models">
           <THead>
@@ -125,7 +151,7 @@ export function ModelsPage() {
             </TR>
           </THead>
           <TBody>
-            {rows.map((m) => (
+            {filter.shown.map((m) => (
               <TR key={m.id}>
                 <TD className="font-mono">{m.name}</TD>
                 <TD className="space-y-2">

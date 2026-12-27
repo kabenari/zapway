@@ -13,14 +13,19 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { MCPTryTools } from "@/components/MCPTryTools";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { SidePanel, Step } from "@/components/SidePanel";
+import { useFilter } from "@/components/FilterBar";
 
 const empty = { slug: "", url: "", auth_header: "", secret: "" };
 
-function Register() {
+function Register({ label = "Register server", variant = "default" }: { label?: string; variant?: "default" | "outline" }) {
   const create = useCreateMCPServer();
+  const [open, setOpen] = useState(false);
   const [form, setForm] = useState(empty);
   const field = (name: keyof typeof empty, label: string, type = "text") => (
     <div className="space-y-1">
@@ -37,21 +42,35 @@ function Register() {
         url: form.url.trim(),
         ...(form.secret !== "" && { secret: form.secret, auth_header: form.auth_header.trim() }),
       },
-      { onSuccess: () => setForm(empty) },
+      {
+        onSuccess: () => {
+          setForm(empty);
+          setOpen(false);
+        },
+      },
     );
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-label="Register server" className="flex flex-wrap items-end gap-3">
-      {field("slug", "Short name")}
-      {field("url", "Server URL")}
-      {field("auth_header", "Credential header (default Authorization)")}
-      {field("secret", "Credential, for example Bearer and a token", "password")}
-      <Button type="submit" disabled={create.isPending || form.slug === "" || form.url === ""}>
-        Register server
-      </Button>
-      <ErrorNotice error={create.error} />
-    </form>
+    <SidePanel open={open} onOpenChange={setOpen} title="Register server" trigger={<Button variant={variant}>{label}</Button>}>
+      <form noValidate onSubmit={submit} aria-label="Register server" className="space-y-6">
+        <Step n={1} title="Where it is">
+          {field("slug", "Short name")}
+          {field("url", "Server URL")}
+        </Step>
+        <Step n={2} title="Its credential, if it needs one">
+          {field("auth_header", "Credential header (default Authorization)")}
+          {field("secret", "Credential, for example Bearer and a token", "password")}
+        </Step>
+        <ErrorNotice error={create.error} />
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-muted">Next: choose which keys may use it.</p>
+          <Button type="submit" disabled={create.isPending || form.slug === "" || form.url === ""}>
+            Register server
+          </Button>
+        </div>
+      </form>
+    </SidePanel>
   );
 }
 
@@ -59,9 +78,11 @@ function Servers({ servers }: { servers: MCPServer[] }) {
   const enable = useSetMCPServerEnabled();
   const remove = useDeleteMCPServer();
   const [removing, setRemoving] = useState<MCPServer | null>(null);
+  const filter = useFilter(servers, "servers", (s) => `${s.slug} ${s.url}`);
   return (
     <>
       <ErrorNotice error={enable.error ?? remove.error} />
+      {filter.bar}
       <Table aria-label="MCP servers">
         <THead>
           <TR>
@@ -73,7 +94,7 @@ function Servers({ servers }: { servers: MCPServer[] }) {
           </TR>
         </THead>
         <TBody>
-          {servers.map((s) => (
+          {filter.shown.map((s) => (
             <TR key={s.id}>
               <TD className="font-mono">{s.slug}</TD>
               <TD className="break-all font-mono">{s.url}</TD>
@@ -87,7 +108,7 @@ function Servers({ servers }: { servers: MCPServer[] }) {
                 />
               </TD>
               <TD>
-                <Button type="button" onClick={() => setRemoving(s)}>
+                <Button type="button" variant="outline" size="sm" onClick={() => setRemoving(s)}>
                   Delete {s.slug}
                 </Button>
               </TD>
@@ -138,27 +159,35 @@ export function MCPPage() {
   const [keyId, setKeyId] = useState("");
   return (
     <section className="space-y-4">
-      <h1 className="text-xl font-semibold">MCP servers</h1>
-      <p className="text-sm text-slate-600">
-        Clients connect to <code>/mcp</code> on the gateway with their virtual key. A server's credential stays in the gateway.
-      </p>
-      <Register />
+      <PageHeader
+        title="MCP servers"
+        purpose={
+          <>
+            Tool servers your keys may use. Clients connect to <code>/mcp</code> on the gateway with their virtual key; a server&apos;s credential stays in the gateway.
+          </>
+        }
+        action={<Register />}
+      />
       <ErrorNotice error={servers.error} />
-      {servers.data?.length === 0 && <p className="text-slate-600">No MCP servers yet.</p>}
+      {servers.data?.length === 0 && (
+        <EmptyState title="No MCP servers yet" action={<Register label="Register your first server" variant="outline" />}>
+          Register one to give keys its tools.
+        </EmptyState>
+      )}
       {servers.data && servers.data.length > 0 && (
         <>
           <Servers servers={servers.data} />
           <h2 className="pt-4 text-lg font-semibold">Access</h2>
           <label className="flex w-fit flex-col gap-1 text-sm">
             Key
-            <select className="rounded-md border border-slate-300 bg-white px-2 py-1" value={keyId} onChange={(e) => setKeyId(e.target.value)}>
+            <Select value={keyId} onChange={(e) => setKeyId(e.target.value)}>
               <option value="">Choose</option>
               {(keys.data ?? []).map((k) => (
                 <option key={k.id} value={k.id}>
                   {k.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {keyId !== "" && <Grants key={keyId} keyId={keyId} servers={servers.data} />}
           <h2 className="pt-4 text-lg font-semibold">Try tools</h2>

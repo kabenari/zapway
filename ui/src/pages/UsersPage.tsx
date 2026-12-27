@@ -10,6 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PageHeader } from "@/components/PageHeader";
+import { SidePanel, Step } from "@/components/SidePanel";
+import { useFilter } from "@/components/FilterBar";
 
 type Role = Account["role"];
 const roles: Role[] = ["admin", "member", "viewer"];
@@ -26,7 +29,7 @@ function RoleSelect({ value, onChange }: { value: Role; onChange: (r: Role) => v
           </option>
         ))}
       </Select>
-      <p className="text-xs text-slate-500">Only admins can use this web UI.</p>
+      <p className="text-xs text-muted">Only admins can use this web UI.</p>
     </div>
   );
 }
@@ -48,11 +51,9 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogTitle>Create user</DialogTitle>
-        <DialogDescription>Give the user this password; they can change it after signing in.</DialogDescription>
-        <form noValidate onSubmit={submit} className="space-y-3">
+    <SidePanel open onOpenChange={(o) => !o && onClose()} title="Create user" description="Give the user this password; they can change it after signing in.">
+        <form noValidate onSubmit={submit} className="space-y-6">
+          <Step n={1} title="Who they are">
           <div className="space-y-1">
             <Label htmlFor="u-email">Email</Label>
             <Input id="u-email" type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -61,11 +62,14 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
             <Label htmlFor="u-name">Name</Label>
             <Input id="u-name" autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
           </div>
+          </Step>
+          <Step n={2} title="What they may do">
           <RoleSelect value={role} onChange={setRole} />
           <div className="space-y-1">
             <Label htmlFor="u-password">Password</Label>
             <Input id="u-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
+          </Step>
           {problem && <Alert>{problem}</Alert>}
           <ErrorNotice error={create.error} />
           <div className="flex justify-end">
@@ -74,8 +78,7 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
             </Button>
           </div>
         </form>
-      </DialogContent>
-    </Dialog>
+    </SidePanel>
   );
 }
 
@@ -132,7 +135,7 @@ function EditDialog({ user, self, onClose }: { user: Account; self: boolean; onC
                 <input type="checkbox" checked={disabled} onChange={(e) => setDisabled(e.target.checked)} />
                 Disabled: cannot sign in
               </label>
-              {disabled && <p className="text-xs text-slate-500">Their API keys keep working. Disable those on the Keys page.</p>}
+              {disabled && <p className="text-xs text-muted">Their API keys keep working. Disable those on the Keys page.</p>}
             </>
           )}
           {problem && <Alert>{problem}</Alert>}
@@ -189,14 +192,17 @@ export function UsersPage() {
   const q = useUsers();
   const me = useMe();
   const [creating, setCreating] = useState(false);
+  const filter = useFilter(q.data ?? [], "users", (u) => `${u.email} ${u.name} ${u.role}`);
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Users</h1>
-        <Button onClick={() => setCreating(true)}>Create user</Button>
-      </div>
+      <PageHeader
+        title="Users"
+        purpose="The people who can sign in, and what each may do."
+        action={<Button onClick={() => setCreating(true)}>Create user</Button>}
+      />
       {creating && <CreateDialog onClose={() => setCreating(false)} />}
       <ErrorNotice error={q.error} />
+      {filter.bar}
       {q.data && (
         <Table aria-label="Users">
           <THead>
@@ -209,7 +215,7 @@ export function UsersPage() {
             </TR>
           </THead>
           <TBody>
-            {q.data.map((u) => (
+            {filter.shown.map((u) => (
               <UserRow key={u.id} user={u} self={u.id === me.data?.id} />
             ))}
           </TBody>

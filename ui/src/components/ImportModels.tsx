@@ -43,17 +43,17 @@ export function ImportModels({ providerId }: { providerId: string }) {
 
   return (
     <div className="space-y-2">
-      <Button variant="outline" disabled={discover.isPending} onClick={() => discover.mutate(providerId)}>
+      <Button disabled={discover.isPending} onClick={() => discover.mutate(providerId)}>
         Discover models
       </Button>
       <ErrorNotice error={discover.error} />
       {discover.data && !discover.data.supported && (
-        <p role="status" className="text-sm text-slate-600">
+        <p role="status" className="text-sm text-muted">
           This provider type cannot list its models. Add them by name below.
         </p>
       )}
       {discover.data?.supported && (
-        <fieldset className="space-y-2 rounded border border-slate-200 p-3">
+        <fieldset className="space-y-2 rounded border border-line p-3">
           <legend className="text-sm font-medium">Models the provider serves</legend>
           <Input aria-label="Filter models" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
           <Button variant="outline" size="sm" onClick={() => setPicked(new Set([...picked, ...open.map((m) => m.id)]))}>
@@ -65,12 +65,12 @@ export function ImportModels({ providerId }: { providerId: string }) {
                 <label className="flex items-center gap-2">
                   <input type="checkbox" disabled={m.imported} checked={m.imported || picked.has(m.id)} onChange={() => toggle(m.id)} />
                   <span className="font-mono">{m.id}</span>
-                  {m.imported && <span className="text-slate-500">(added)</span>}
+                  {m.imported && <span className="text-muted">(added)</span>}
                 </label>
               </li>
             ))}
           </ul>
-          <Button disabled={picked.size === 0 || imp.isPending} onClick={run}>
+          <Button variant="outline" disabled={picked.size === 0 || imp.isPending} onClick={run}>
             Import {picked.size} selected
           </Button>
           <ErrorNotice error={imp.error} />

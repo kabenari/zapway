@@ -5,6 +5,10 @@ import { textarea } from "@/components/fields";
 import { SkillDetail } from "@/components/SkillDetail";
 import { Button } from "@/components/ui/button";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { SidePanel, Step } from "@/components/SidePanel";
+import { useFilter } from "@/components/FilterBar";
 
 const template = "---\nname: my-skill\ndescription: What it does and when to use it.\n---\n\nWrite the instructions here.\n";
 
@@ -25,6 +29,8 @@ export function SkillsPage() {
   const [writing, setWriting] = useState(false);
   const [open, setOpen] = useState("");
 
+  const filter = useFilter(skills.data ?? [], "skills", (s) => `${s.name} ${s.description} ${s.latest_status}`);
+
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
     create.mutate(text, {
@@ -43,34 +49,49 @@ export function SkillsPage() {
 
   return (
     <section className="space-y-4">
-      <h1 className="text-xl font-semibold">Skills</h1>
-      <p className="text-sm text-slate-600">
-        Instructions in the Agent Skills format. An administrator approves a version before others see it. Scripts are kept and never run.
-      </p>
-      <div className="flex flex-wrap items-end gap-4">
-        <Button type="button" onClick={() => setWriting(!writing)}>
-          New skill
-        </Button>
-        <label className="flex flex-col gap-1 text-sm">
-          Import a zip
-          <input type="file" accept=".zip,application/zip" onChange={(e) => void pick(e)} />
-        </label>
-      </div>
-      <ErrorNotice error={upload.error} />
-      {writing && (
-        <form noValidate onSubmit={submit} aria-label="New skill" className="space-y-2">
-          <label className="flex flex-col gap-1 text-sm">
-            New SKILL.md
-            <textarea className={`${textarea} font-mono`} rows={10} value={text} onChange={(e) => setText(e.target.value)} />
-          </label>
-          <Button type="submit" disabled={create.isPending}>
-            Create skill
+      <PageHeader
+        title="Skills"
+        purpose="Instructions in the Agent Skills format. An administrator approves a version before others see it. Scripts are kept and never run."
+        action={
+          <Button type="button" onClick={() => setWriting(true)}>
+            New skill
           </Button>
+        }
+      />
+      <label className="flex w-fit max-w-full flex-col gap-1 text-sm">
+        Import a zip
+        <input type="file" accept=".zip,application/zip" onChange={(e) => void pick(e)} />
+      </label>
+      <ErrorNotice error={upload.error} />
+      <SidePanel wide open={writing} onOpenChange={setWriting} title="New skill">
+        <form noValidate onSubmit={submit} aria-label="New skill" className="space-y-4">
+          <Step n={1} title="Write its name, description and instructions">
+            <label className="flex flex-col gap-1 text-sm">
+              New SKILL.md
+              <textarea className={`${textarea} font-mono`} rows={14} value={text} onChange={(e) => setText(e.target.value)} />
+            </label>
+          </Step>
           <ErrorNotice error={create.error} />
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm text-muted">Next: test it, then ask for approval.</p>
+            <Button type="submit" disabled={create.isPending}>
+              Create skill
+            </Button>
+          </div>
         </form>
-      )}
+      </SidePanel>
       <ErrorNotice error={skills.error} />
-      {skills.data?.length === 0 && <p className="text-slate-600">No skills yet.</p>}
+      {skills.data?.length === 0 && (
+        <EmptyState
+          title="No skills yet"
+          action={
+            <Button variant="outline" onClick={() => setWriting(true)}>
+              Write your first skill
+            </Button>
+          }
+        />
+      )}
+      {filter.bar}
       {skills.data && skills.data.length > 0 && (
         <Table aria-label="Skills">
           <THead>
@@ -82,10 +103,10 @@ export function SkillsPage() {
             </TR>
           </THead>
           <TBody>
-            {skills.data.map((s) => (
+            {filter.shown.map((s) => (
               <TR key={s.id}>
                 <TD>
-                  <button type="button" className="font-mono underline" onClick={() => setOpen(s.id)}>
+                  <button type="button" className="link font-mono" onClick={() => setOpen(s.id)}>
                     {s.name}
                   </button>
                 </TD>

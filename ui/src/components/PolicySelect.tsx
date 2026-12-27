@@ -30,8 +30,8 @@ export function PolicySelect({ id, value, onChange, none }: { id: string; value:
           </option>
         ))}
       </Select>
-      {chosen && <p className="text-xs text-slate-500">{describePolicy(chosen)}</p>}
-      {q.data?.length === 0 && <p className="text-xs text-slate-500">No policies yet. An admin creates them on the Policies page.</p>}
+      {chosen && <p className="text-xs text-muted">{describePolicy(chosen)}</p>}
+      {q.data?.length === 0 && <p className="text-xs text-muted">No policies yet. An admin creates them on the Policies page.</p>}
       <ErrorNotice error={q.error} />
     </div>
   );

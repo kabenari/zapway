@@ -2,9 +2,9 @@ import type { HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 const tones = {
-  green: "bg-green-100 text-green-800",
-  gray: "bg-slate-200 text-slate-700",
-  red: "bg-red-100 text-red-800",
+  green: "bg-success-soft text-success",
+  gray: "bg-hover text-muted",
+  red: "bg-danger-soft text-danger",
 } as const;
 
 export function Badge({ tone = "gray", className, ...props }: HTMLAttributes<HTMLSpanElement> & { tone?: keyof typeof tones }) {
