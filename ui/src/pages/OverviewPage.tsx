@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { type UsageReport, useBudgetStatus, useUsage } from "@/api/analytics";
+import { useMemo, useState } from "react";
+import { type UsageReport, type UsageStats, useBudgetStatus, useUsage } from "@/api/analytics";
 import { BarList } from "@/components/BarChart";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { formatCount, formatMs, formatPercent, formatUsd } from "@/lib/format";
@@ -7,6 +7,11 @@ import { PageHeader } from "@/components/PageHeader";
 import { Link } from "@tanstack/react-router";
 import { SetupGuide } from "@/components/SetupGuide";
 import { CreateKeyDialog } from "@/pages/KeysPage";
+import { ChartCard } from "@/components/ChartCard";
+import { LiveMap } from "@/components/LiveMap";
+import { Select } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { pointLabel, type Range, RANGES, rangeStart } from "@/lib/range";
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
@@ -69,7 +74,9 @@ function Budgets() {
             aria-label={`${b.label} ${b.period} budget`}
             min={0}
             max={Math.max(1, b.limit_nanousd)}
-            high={b.limit_nanousd * 0.8}
+            low={b.limit_nanousd * 0.8}
+            high={b.limit_nanousd * 0.99}
+            optimum={0}
             value={b.spent_nanousd}
           />
         </div>
@@ -78,34 +85,53 @@ function Budgets() {
   );
 }
 
-/** OverviewPage shows spend, traffic, the top spenders and budget burn. Days and months are UTC. */
+/** OverviewPage shows live traffic, spend, the top spenders and budget burn. Days and months are UTC. */
 export function OverviewPage() {
-  const [starts] = useState(() => {
+  const [range, setRange] = useState<Range>("month");
+  const from = useMemo(() => rangeStart(range), [range]);
+  const [day] = useState(() => {
     const now = new Date();
-    return {
-      day: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString(),
-      month: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString(),
-    };
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
   });
-  const today = useUsage({ from: starts.day });
-  const month = useUsage({ from: starts.month });
-  const models = useUsage({ from: starts.month, group_by: "model", limit: 5 });
-  const teams = useUsage({ from: starts.month, group_by: "team", limit: 5 });
-  const keys = useUsage({ from: starts.month, group_by: "key", limit: 5 });
-  const t = month.data?.totals;
+  const today = useUsage({ from: day });
+  const period = useUsage({ from, interval: range === "24h" ? "hour" : "day" });
+  const models = useUsage({ from, group_by: "model", limit: 5 });
+  const teams = useUsage({ from, group_by: "team", limit: 5 });
+  const keys = useUsage({ from, group_by: "key", limit: 5 });
+  const t = period.data?.totals;
+  const when = range === "month" ? "this month" : `in the ${RANGES[range].toLowerCase()}`;
+  const points = (value: (s: UsageStats) => number, text: (n: number) => string) =>
+    (period.data?.series ?? []).map((p) => ({ label: pointLabel(p.time, range), value: value(p.stats), text: text(value(p.stats)) }));
   return (
     <div className="space-y-4">
       <PageHeader title="Overview" purpose="What the gateway is spending and serving." action={<CreateKeyDialog />} />
       <SetupGuide />
-      <ErrorNotice error={today.error ?? month.error ?? models.error ?? teams.error ?? keys.error} />
+      <LiveMap />
+      <div className="card flex flex-wrap items-center gap-3">
+        <Label htmlFor="o-range">Time range</Label>
+        <Select id="o-range" className="w-auto" value={range} onChange={(e) => setRange(e.target.value as Range)}>
+          {Object.entries(RANGES).map(([id, text]) => (
+            <option key={id} value={id}>
+              {text}
+            </option>
+          ))}
+        </Select>
+        <p className="text-xs text-muted">Days and months are UTC.</p>
+      </div>
+      <ErrorNotice error={today.error ?? period.error ?? models.error ?? teams.error ?? keys.error} />
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Tile label="Spend today" value={today.data ? formatUsd(today.data.totals.cost_nanousd) : "…"} />
-        <Tile label="Spend this month" value={t ? formatUsd(t.cost_nanousd) : "…"} />
-        <Tile label="Requests this month" value={t ? formatCount(t.requests) : "…"} />
-        <Tile label="Error rate this month" value={t ? formatPercent(t.errors, t.requests) : "…"} />
-        <Tile label="p95 latency this month" value={t ? formatMs(t.latency_p95_ms) : "…"} />
+        <Tile label={`Spend ${when}`} value={t ? formatUsd(t.cost_nanousd) : "…"} />
+        <Tile label={`Requests ${when}`} value={t ? formatCount(t.requests) : "…"} />
+        <Tile label={`Error rate ${when}`} value={t ? formatPercent(t.errors, t.requests) : "…"} />
+        <Tile label={`p95 latency ${when}`} value={t ? formatMs(t.latency_p95_ms) : "…"} />
       </dl>
-      <p className="text-xs text-muted">Days and months are UTC.</p>
+      {period.data && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          <ChartCard label="Spend over time (UTC)" bars={points((s) => s.cost_nanousd, formatUsd)} totals={period.data.totals} />
+          <ChartCard label="Requests over time (UTC)" bars={points((s) => s.requests, formatCount)} totals={period.data.totals} />
+        </div>
+      )}
       <div className="grid gap-3 lg:grid-cols-2">
         <Top title="Top models" report={models.data} />
         <Top title="Top teams" report={teams.data} />

@@ -50,6 +50,19 @@ export function ColumnChart({ label, bars }: { label: string; bars: Bar[] }) {
         <span>{bars[0]?.label}</span>
         <span>{bars[bars.length - 1]?.label}</span>
       </div>
+      {/* The same numbers for a screen reader, which cannot read the columns. */}
+      <div className="sr-only">
+        <table aria-label={`${label}, as a table`}>
+          <tbody>
+            {bars.map((b, i) => (
+              <tr key={i}>
+                <th scope="row">{b.label}</th>
+                <td>{b.text}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

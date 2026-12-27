@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { type FormEvent, useMemo, useState } from "react";
 import { csvHref, type UsageParams, type UsageStats, useUsage } from "@/api/analytics";
 import { BarList, ColumnChart } from "@/components/BarChart";
+import { ChartCard } from "@/components/ChartCard";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { RecentRequests } from "@/components/RecentRequests";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatCount, formatMs, formatUsd } from "@/lib/format";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
+import { pointLabel, type Range, RANGES, rangeStart } from "@/lib/range";
 
 const METRICS = {
   cost: { name: "Cost", value: (s: UsageStats) => s.cost_nanousd, text: formatUsd },
@@ -30,17 +32,6 @@ type Dimension = (typeof DIMENSIONS)[number];
 /** The dimensions that still split one key's usage. */
 const KEY_DIMENSIONS: readonly Dimension[] = ["model", "provider", "status", "tag"];
 
-const RANGES = { "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", month: "Month to date" };
-type Range = keyof typeof RANGES;
-
-const HOUR = 3_600_000;
-
-function rangeStart(range: Range): string {
-  const now = new Date();
-  if (range === "month") return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-  const hours = { "24h": 24, "7d": 24 * 7, "30d": 24 * 30 }[range];
-  return new Date(now.getTime() - hours * HOUR).toISOString();
-}
 
 interface Filter {
   dim: Dimension;
@@ -91,7 +82,7 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
   const rows = [...groups].sort((a, b) => m.value(b.stats) - m.value(a.stats));
   const name = (g: (typeof rows)[number]) => g.dimensions.map((d) => d.label).join(" · ");
   const points = (report?.series ?? []).map((p) => ({
-    label: p.time.slice(0, range === "24h" ? 16 : 10).replace("T", " "),
+    label: pointLabel(p.time, range),
     value: m.value(p.stats),
     text: m.text(m.value(p.stats)),
   }));
@@ -126,6 +117,7 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
         )}
       </div>
 
+      <div role="group" aria-label="Filters" className="card space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <Label htmlFor="a-metric">Metric</Label>
@@ -210,17 +202,11 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
           </Button>
         ))}
       </form>
+      </div>
 
       <ErrorNotice error={q.error} />
       {!ready && <p className="text-muted">Choose a tag key to group by.</p>}
-      {report && (
-        <>
-          <p className="text-sm">
-            Total {m.name.toLowerCase()}: <strong>{m.text(m.value(report.totals))}</strong>
-          </p>
-          <ColumnChart label={`${m.name} over time (UTC)`} bars={points} />
-        </>
-      )}
+      {report && <ChartCard label={`${m.name} over time (UTC)`} bars={points} totals={report.totals} extra={[`Total ${m.name.toLowerCase()}`, m.text(m.value(report.totals))]} />}
       {report && ready && rows.length === 0 && (
         <EmptyState
           title="No usage in this range"
@@ -235,10 +221,12 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
       )}
       {rows.length > 0 && (
         <>
-          <BarList
-            label={`${m.name} by ${dims.join(" and ")}`}
-            bars={rows.slice(0, 10).map((g) => ({ label: name(g), value: m.value(g.stats), text: m.text(m.value(g.stats)) }))}
-          />
+          <div className="card">
+            <BarList
+              label={`${m.name} by ${dims.join(" and ")}`}
+              bars={rows.slice(0, 10).map((g) => ({ label: name(g), value: m.value(g.stats), text: m.text(m.value(g.stats)) }))}
+            />
+          </div>
           <Table aria-label="Usage">
             <THead>
               <TR>
@@ -324,15 +312,16 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
             .filter((g) => (g.series?.length ?? 0) > 0)
             .slice(0, 5)
             .map((g) => (
+              <div key={JSON.stringify(g.dimensions)} className="card">
               <ColumnChart
-                key={JSON.stringify(g.dimensions)}
                 label={`${m.name} over time: ${name(g)}`}
                 bars={g.series.map((p) => ({
-                  label: p.time.slice(0, range === "24h" ? 16 : 10).replace("T", " "),
+                  label: pointLabel(p.time, range),
                   value: m.value(p.stats),
                   text: m.text(m.value(p.stats)),
                 }))}
               />
+              </div>
             ))}
         </>
       )}

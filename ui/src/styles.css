@@ -145,3 +145,36 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Budget meters: accent below 80%, warning from there, danger at the limit. */
+meter {
+  appearance: none;
+  height: 0.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--soft);
+}
+meter::-webkit-meter-bar {
+  height: 0.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--soft);
+}
+meter::-webkit-meter-optimum-value {
+  background: var(--accent);
+}
+meter::-webkit-meter-suboptimum-value {
+  background: var(--warning);
+}
+meter::-webkit-meter-even-less-good-value {
+  background: var(--danger-solid);
+}
+meter:-moz-meter-optimum::-moz-meter-bar {
+  background: var(--accent);
+}
+meter:-moz-meter-sub-optimum::-moz-meter-bar {
+  background: var(--warning);
+}
+meter:-moz-meter-sub-sub-optimum::-moz-meter-bar {
+  background: var(--danger-solid);
+}
