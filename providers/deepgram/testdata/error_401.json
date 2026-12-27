@@ -1,0 +1,35 @@
+{
+  "name": "error_401",
+  "kind": "error",
+  "call": "speech",
+  "request": {
+    "model": "",
+    "messages": null
+  },
+  "speech": {
+    "model": "test-model",
+    "input": "Hello there.",
+    "voice": "alloy"
+  },
+  "upstream": {
+    "status": 401,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "err_code": "bad_key",
+      "err_msg": "Synthetic failure."
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/speak"
+  },
+  "expect": {
+    "error": {
+      "kind": "auth",
+      "status": 401,
+      "code": "bad_key"
+    }
+  }
+}

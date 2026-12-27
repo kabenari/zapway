@@ -1,0 +1,46 @@
+{
+  "name": "transcription_basic",
+  "kind": "transcription",
+  "request": {
+    "model": "",
+    "messages": null
+  },
+  "transcription": {
+    "model": "test-model",
+    "audio": "c3ludGhldGljLXdhdg==",
+    "filename": "file.wav",
+    "content_type": "audio/wav",
+    "language": "en"
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "language_code": "eng",
+      "text": "Hello there.",
+      "words": [],
+      "audio_duration_secs": 2.5
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/speech-to-text",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_contains": [
+      "name=\"model_id\"",
+      "name=\"language_code\"",
+      "synthetic-wav"
+    ]
+  },
+  "expect": {
+    "transcription": {
+      "text": "Hello there.",
+      "language": "eng",
+      "duration_millis": 2500
+    }
+  }
+}

@@ -1,0 +1,151 @@
+{
+  "name": "decision_basic",
+  "kind": "decision",
+  "request": {
+    "model": "",
+    "messages": null
+  },
+  "decision": {
+    "model": "test-model",
+    "input": "The package arrived broken and I want my money back.",
+    "questions": [
+      {
+        "type": "predicate",
+        "name": "refund",
+        "instructions": "Is a refund requested?"
+      },
+      {
+        "type": "choice",
+        "name": "topic",
+        "instructions": "Pick the topic.",
+        "choices": [
+          {
+            "value": "damage",
+            "description": "Damaged goods"
+          },
+          {
+            "value": "billing"
+          }
+        ]
+      },
+      {
+        "type": "score",
+        "instructions": "How upset is the writer?",
+        "levels": [
+          {
+            "label": "calm"
+          },
+          {
+            "label": "angry",
+            "description": "Clearly upset"
+          }
+        ]
+      }
+    ]
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "answers": {
+        "q0": {
+          "type": "noul",
+          "noul": 0.9,
+          "confidence": 0.8
+        },
+        "q1": {
+          "type": "choice",
+          "choice": "damage",
+          "probabilities": {
+            "damage": 0.7,
+            "billing": 0.3
+          },
+          "confidence": 0.6
+        },
+        "q2": {
+          "type": "score",
+          "score": 0.8,
+          "legend": [
+            "calm",
+            "angry"
+          ],
+          "probabilities": {
+            "0": 0.2,
+            "1": 0.8
+          },
+          "confidence": 0.5
+        }
+      },
+      "usage": {
+        "input_tokens": 40,
+        "output_tokens": 6
+      },
+      "model": "test-model"
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/systemone",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "body_model": "test-model",
+    "body_contains": [
+      "\"type\":\"noul\"",
+      "\"q2\""
+    ]
+  },
+  "expect": {
+    "decision": {
+      "answers": [
+        {
+          "type": "predicate",
+          "name": "refund",
+          "probability": 0.9
+        },
+        {
+          "type": "choice",
+          "name": "topic",
+          "choice": "damage",
+          "confidence": 0.6,
+          "probabilities": [
+            {
+              "value": "damage",
+              "probability": 0.7
+            },
+            {
+              "value": "billing",
+              "probability": 0.3
+            }
+          ]
+        },
+        {
+          "type": "score",
+          "name": null,
+          "score": 0.8,
+          "confidence": 0.5,
+          "probabilities": [
+            {
+              "label": "calm",
+              "value": 0,
+              "probability": 0.2
+            },
+            {
+              "label": "angry",
+              "value": 1,
+              "probability": 0.8
+            }
+          ]
+        }
+      ],
+      "model": "test-model",
+      "usage": {
+        "prompt_tokens": 40,
+        "completion_tokens": 6,
+        "total_tokens": 46
+      }
+    }
+  }
+}

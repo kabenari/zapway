@@ -31,3 +31,7 @@ credential is available to the executing agent.
 | `error_400_context_length` | error | hand-written |
 | `error_500` | error | hand-written |
 | `error_503_retry_after` | error | hand-written |
+
+The Audio and Decisions fixtures (`speech_basic`, `transcription_basic`, `decision_basic`
+where present) are also hand-written from the official documentation, never
+recorded.

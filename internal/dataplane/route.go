@@ -28,7 +28,10 @@ func (h *chatHandler) checkLeaf(snap *snapshot.Snapshot, need provider.Capabilit
 			(stream && !slices.Contains(tg.manifest.Capabilities, provider.CapStream)) {
 			return router.ReasonUnsupported
 		}
-		if need == provider.CapEmbeddings && tg.embedder == nil {
+		if (need == provider.CapEmbeddings && tg.embedder == nil) ||
+			(need == provider.CapSpeech && tg.speaker == nil) ||
+			(need == provider.CapTranscription && tg.transcriber == nil) ||
+			(need == provider.CapDecisions && tg.decider == nil) {
 			return router.ReasonUnsupported
 		}
 		return router.ReasonNone

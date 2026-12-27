@@ -170,8 +170,15 @@ func Verify(ctx context.Context, s Suite) Report {
 
 	add("no_secret_leak", s.checkNoSecretLeak(outcomes))
 	add("no_typed_nil", checkNoTypedNil(outcomes))
-	add("context_cancel/chat", s.checkCancel(ctx, false, mode))
-	add("context_cancel/stream", s.checkCancel(ctx, true, mode))
+	if m := s.Factory().Manifest(); m.Supports(provider.CapChat) {
+		add("context_cancel/chat", s.checkCancel(ctx, false, mode))
+		add("context_cancel/stream", s.checkCancel(ctx, true, mode))
+	}
+	for _, fx := range fixtures {
+		if call := fx.call(); call != "" && fx.Expect.Error == nil {
+			add("context_cancel/"+fx.Name, s.checkCancelOther(ctx, fx, mode))
+		}
+	}
 	add("list_models", s.checkListModels(ctx, mode))
 	return finish()
 }

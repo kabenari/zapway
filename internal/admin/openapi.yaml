@@ -3162,13 +3162,16 @@ components:
       type: object
       additionalProperties: false
       description: >-
-        Per-model prices in USD per 1M tokens. Each field set here replaces the
-        shipped catalogue's and the operator override file's price for that
-        field; {} means no override.
+        Per-model prices in USD: per 1M tokens, per minute of audio
+        (transcription) and per 1M characters (speech). Each field set here
+        replaces the shipped catalogue's and the operator override file's price
+        for that field; {} means no override.
       properties:
         input_per_mtok: {type: number, minimum: 0, maximum: 1000000}
         output_per_mtok: {type: number, minimum: 0, maximum: 1000000}
         cached_input_per_mtok: {type: number, minimum: 0, maximum: 1000000}
+        per_minute: {type: number, minimum: 0, maximum: 1000000}
+        per_million_characters: {type: number, minimum: 0, maximum: 1000000}
     Model:
       type: object
       required: [id, provider_id, name, slug, upstream_id, pricing_override, capabilities, enabled, created_at, updated_at]

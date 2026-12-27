@@ -71,6 +71,8 @@ type call struct {
 	// rates and priced are resolved once the model is known (in-memory only).
 	rates  pricing.Rates
 	priced bool
+	// unit is how this request is metered; the zero value is tokens.
+	unit pricing.Unit
 	// providerType and upstreamID name the model for the unpriced warning.
 	providerType, upstreamID string
 
@@ -307,7 +309,8 @@ func (c *call) bindLeaf(l *router.Leaf) {
 	c.ticket.Served(l.Provider.ID)
 	c.ev.ProviderSlug, c.ev.Model = l.Provider.Slug, l.Model.Name
 	c.providerType, c.upstreamID = l.Provider.Type, l.Model.UpstreamID
-	c.rates, c.priced = c.h.pricing.Resolve(l.Provider.Type, l.Model.UpstreamID, l.Model.Pricing)
+	c.rates, _ = c.h.pricing.Resolve(l.Provider.Type, l.Model.UpstreamID, l.Model.Pricing)
+	c.priced = c.rates.PricedFor(c.unit)
 	c.ri.provider, c.ri.model = l.Provider.Slug, l.Model.Name
 }
 

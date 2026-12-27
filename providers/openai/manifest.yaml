@@ -3,7 +3,7 @@ name: OpenAI
 docs_url: https://platform.openai.com/docs/api-reference/chat
 default_base_url: https://api.openai.com/v1
 base_url_required: false
-capabilities: [chat, stream, tools, vision, json_schema, reasoning, embeddings, responses]
+capabilities: [chat, stream, tools, vision, json_schema, reasoning, embeddings, responses, speech, transcription, decisions]
 auth_modes:
   - id: api_key
     name: API key

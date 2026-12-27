@@ -1,0 +1,68 @@
+{
+  "name": "error_429",
+  "kind": "error",
+  "call": "decision",
+  "request": {
+    "model": "",
+    "messages": null
+  },
+  "decision": {
+    "model": "test-model",
+    "input": "The package arrived broken and I want my money back.",
+    "questions": [
+      {
+        "type": "predicate",
+        "name": "refund",
+        "instructions": "Is a refund requested?"
+      },
+      {
+        "type": "choice",
+        "name": "topic",
+        "instructions": "Pick the topic.",
+        "choices": [
+          {
+            "value": "damage",
+            "description": "Damaged goods"
+          },
+          {
+            "value": "billing"
+          }
+        ]
+      },
+      {
+        "type": "score",
+        "instructions": "How upset is the writer?",
+        "levels": [
+          {
+            "label": "calm"
+          },
+          {
+            "label": "angry",
+            "description": "Clearly upset"
+          }
+        ]
+      }
+    ]
+  },
+  "upstream": {
+    "status": 429,
+    "headers": {
+      "Content-Type": "application/json",
+      "Retry-After": "2"
+    },
+    "body": {
+      "detail": "Synthetic failure."
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/systemone"
+  },
+  "expect": {
+    "error": {
+      "kind": "quota",
+      "status": 429,
+      "retry_after_ms": 2000
+    }
+  }
+}

@@ -1,0 +1,12 @@
+id: elevenlabs
+name: ElevenLabs
+docs_url: https://elevenlabs.io/docs/api-reference
+default_base_url: https://api.elevenlabs.io
+base_url_required: false
+capabilities: [speech, transcription]
+auth_modes:
+  - id: api_key
+    name: API key
+    fields:
+      - {name: api_key, label: API key, type: string, required: true, secret: true, help: "Sent as the xi-api-key header."}
+      - {name: default_voice, label: Default voice ID, type: string, help: "Used when a request names an OpenAI voice such as alloy."}

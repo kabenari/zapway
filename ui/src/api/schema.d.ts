@@ -1923,11 +1923,13 @@ export interface components {
             data: components["schemas"]["Credential"][];
             next_after: string | null;
         };
-        /** @description Per-model prices in USD per 1M tokens. Each field set here replaces the shipped catalogue's and the operator override file's price for that field; {} means no override. */
+        /** @description Per-model prices in USD: per 1M tokens, per minute of audio (transcription) and per 1M characters (speech). Each field set here replaces the shipped catalogue's and the operator override file's price for that field; {} means no override. */
         PricingOverride: {
             input_per_mtok?: number;
             output_per_mtok?: number;
             cached_input_per_mtok?: number;
+            per_minute?: number;
+            per_million_characters?: number;
         };
         Model: {
             id: string;

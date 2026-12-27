@@ -31,6 +31,10 @@ type target struct {
 	messages    provider.MessagesNative
 	responses   provider.ResponsesNative
 	nativeModel provider.NativeModelFilter
+	// The audio and decision assertions; nil when not implemented.
+	speaker     provider.Speaker
+	transcriber provider.Transcriber
+	decider     provider.Decider
 	manifest    provider.Manifest
 	slug        string // provider slug, for x-gw-provider
 	typ         string
@@ -156,6 +160,9 @@ func (t *targets) build(p *snapshot.Provider, fp string) *target {
 	tg.messages, _ = prov.(provider.MessagesNative)
 	tg.responses, _ = prov.(provider.ResponsesNative)
 	tg.nativeModel, _ = prov.(provider.NativeModelFilter)
+	tg.speaker, _ = prov.(provider.Speaker)
+	tg.transcriber, _ = prov.(provider.Transcriber)
+	tg.decider, _ = prov.(provider.Decider)
 	tg.manifest = prov.Manifest()
 
 	tg.tr = t.transport()

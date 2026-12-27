@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -37,15 +38,29 @@ func (s *Suite) checkManifest() (provider.AuthMode, error) {
 // checkCapabilityInterfaces enforces that the manifest and the optional
 // capability interfaces agree: a manifest that lists "embeddings" must
 // implement provider.Embedder, and a provider that implements it must list the
-// capability.
+// capability. The same holds for speech, transcription and decisions.
 func checkCapabilityInterfaces(p provider.Provider) error {
-	_, isEmbedder := p.(provider.Embedder)
-	declared := p.Manifest().Supports(provider.CapEmbeddings)
-	switch {
-	case declared && !isEmbedder:
-		return fmt.Errorf("manifest lists %q but the provider does not implement provider.Embedder", provider.CapEmbeddings)
-	case !declared && isEmbedder:
-		return fmt.Errorf("provider implements provider.Embedder but the manifest does not list %q", provider.CapEmbeddings)
+	_, embedder := p.(provider.Embedder)
+	_, speaker := p.(provider.Speaker)
+	_, transcriber := p.(provider.Transcriber)
+	_, decider := p.(provider.Decider)
+	for _, c := range []struct {
+		capability provider.Capability
+		name       string
+		ok         bool
+	}{
+		{provider.CapEmbeddings, "Embedder", embedder},
+		{provider.CapSpeech, "Speaker", speaker},
+		{provider.CapTranscription, "Transcriber", transcriber},
+		{provider.CapDecisions, "Decider", decider},
+	} {
+		declared := p.Manifest().Supports(c.capability)
+		switch {
+		case declared && !c.ok:
+			return fmt.Errorf("manifest lists %q but the provider does not implement provider.%s", c.capability, c.name)
+		case !declared && c.ok:
+			return fmt.Errorf("provider implements provider.%s but the manifest does not list %q", c.name, c.capability)
+		}
 	}
 	return nil
 }
@@ -74,14 +89,25 @@ func (s *Suite) checkCoverage(fixtures []*LoadedFixture) error {
 			errs = append(errs, fmt.Errorf("missing fixture: %s", what))
 		}
 	}
-	need(have[FixtureChat], "a chat fixture")
+	if m.Supports(provider.CapChat) {
+		need(have[FixtureChat], "a chat fixture")
+		need(have[FixtureUsage], "a usage fixture")
+	}
 	if m.Supports(provider.CapStream) {
 		need(have[FixtureStream], "a stream fixture")
 	}
 	if m.Supports(provider.CapTools) {
 		need(have[FixtureTools], "a tools fixture")
 	}
-	need(have[FixtureUsage], "a usage fixture")
+	if m.Supports(provider.CapSpeech) {
+		need(have[FixtureSpeech], "a speech fixture")
+	}
+	if m.Supports(provider.CapTranscription) {
+		need(have[FixtureTranscription], "a transcription fixture")
+	}
+	if m.Supports(provider.CapDecisions) {
+		need(have[FixtureDecision], "a decision fixture")
+	}
 	need(has401, "an error fixture with status 401")
 	need(has429, "an error fixture with status 429")
 	need(has5xx, "an error fixture with a status >= 500")
@@ -106,9 +132,14 @@ func derive(out *outcome, old Expect) Expect {
 		}
 		e.Error = ee
 	}
-	if out.fx.isStream() {
+	switch {
+	case out.fx.call() != "":
+		if out.err == nil {
+			e.Speech, e.Transcription, e.Decision = out.speech, out.transcription, out.decision
+		}
+	case out.fx.isStream():
 		e.Events = toFixtureEvents(out.events)
-	} else if out.err == nil {
+	case out.err == nil:
 		e.Response = out.resp
 	}
 	if out.fx.Kind == FixtureUsage {
@@ -173,7 +204,14 @@ func compare(out *outcome) error {
 	} else if out.err != nil {
 		errs = append(errs, fmt.Errorf("unexpected error: %w", out.err))
 	}
-	if fx.isStream() {
+	if fx.call() != "" {
+		if fx.Expect.Error == nil {
+			want := []any{fx.Expect.Speech, fx.Expect.Transcription, fx.Expect.Decision}
+			if ok, diff := jsonEqual(want, []any{out.speech, out.transcription, out.decision}); !ok {
+				errs = append(errs, fmt.Errorf("result differs:\n%s", diff))
+			}
+		}
+	} else if fx.isStream() {
 		if ok, diff := jsonEqual(emptyIfNil(fx.Expect.Events), emptyIfNil(toFixtureEvents(out.events))); !ok {
 			errs = append(errs, fmt.Errorf("stream events differ:\n%s", diff))
 		}
@@ -222,6 +260,17 @@ func checkUpstream(out *outcome) []error {
 	for _, h := range c.HeadersPresent {
 		if r.Header.Get(h) == "" {
 			errs = append(errs, fmt.Errorf("upstream request lacks header %s", h))
+		}
+	}
+	for k, v := range c.Query {
+		u, err := url.Parse(r.URL)
+		if err != nil || u.Query().Get(k) != v {
+			errs = append(errs, fmt.Errorf("upstream query %s is not %q in %s", k, v, r.URL))
+		}
+	}
+	for _, sub := range c.BodyContains {
+		if !bytes.Contains(r.Body, []byte(sub)) {
+			errs = append(errs, fmt.Errorf("upstream body lacks %q", sub))
 		}
 	}
 	if c.BodyModel != "" {
@@ -367,6 +416,11 @@ func (s *Suite) checkNoSecretLeak(outcomes []*outcome) error {
 				leak(name, "the response")
 			}
 		}
+		if o.transcription != nil || o.decision != nil || o.speech != "" {
+			if b, _ := json.Marshal([]any{o.speech, o.transcription, o.decision}); has(string(b)) {
+				leak(name, "the result")
+			}
+		}
 		if len(o.events) > 0 {
 			if b, _ := json.Marshal(o.events); has(string(b)) {
 				leak(name, "the stream events")
@@ -426,6 +480,49 @@ func (s *Suite) checkCancel(parent context.Context, stream bool, mode provider.A
 	select {
 	case callErr := <-done:
 		_ = callErr // the goroutine turns "no error" into an error, so any value means the call ended
+		return nil
+	case <-failsafe.C:
+		return errors.New("the call did not return after its context was cancelled (the adapter ignores ctx)")
+	}
+}
+
+// checkCancelOther is checkCancel for a non-chat call.
+func (s *Suite) checkCancelOther(parent context.Context, fx *LoadedFixture, mode provider.AuthMode) error {
+	bs := newBlockingServer()
+	defer bs.close()
+	p, err := s.newProvider(bs.URL, mode)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		out := &outcome{}
+		if err := callOther(ctx, p, &fx.Fixture, out); err != nil {
+			done <- err
+			return
+		}
+		if out.err == nil {
+			out.err = errors.New("the call succeeded although the upstream never answered")
+		}
+		done <- out.err
+	}()
+	failsafe := time.NewTimer(s.timeout())
+	defer failsafe.Stop()
+	select {
+	case <-bs.received:
+	case err := <-done:
+		return fmt.Errorf("the call returned before the upstream received it: %w", err)
+	case <-failsafe.C:
+		return errors.New("the upstream never received the request")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil {
+			return errors.New("the cancelled call succeeded")
+		}
 		return nil
 	case <-failsafe.C:
 		return errors.New("the call did not return after its context was cancelled (the adapter ignores ctx)")

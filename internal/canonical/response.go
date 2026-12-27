@@ -64,4 +64,8 @@ type Usage struct {
 	// CacheCreationTokens counts prompt tokens written to the provider cache.
 	CacheCreationTokens int `json:"cache_creation_tokens,omitempty"`
 	ReasoningTokens     int `json:"reasoning_tokens,omitempty"`
+	// Characters and AudioMillis meter audio requests, which are not billed by
+	// token: the characters spoken and the length of the audio transcribed.
+	Characters  int   `json:"characters,omitempty"`
+	AudioMillis int64 `json:"audio_millis,omitempty"`
 }
