@@ -5,6 +5,8 @@ import { ErrorNotice } from "@/components/ErrorNotice";
 import { ScopeBudgets } from "@/components/ScopeBudgets";
 import { ScopePolicy } from "@/components/ScopePolicy";
 import { CreateKeyDialog, KeyTable } from "@/pages/KeysPage";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
 
 /** ServiceAccountPage manages one service account: its keys, budgets and policy. */
 export function ServiceAccountPage() {
@@ -18,7 +20,7 @@ export function ServiceAccountPage() {
   // Keyed by account, so no draft survives a move to another one.
   return (
     <section key={accountId} className="space-y-4">
-      <h1 className="text-xl font-semibold">Service account {a.name}</h1>
+      <PageHeader title={`Service account ${a.name}`} purpose="An identity for a program: its keys, budget and policy." />
       <p className="text-sm">
         <Link to="/teams/$teamId" params={{ teamId: a.team_id }} className="link">
           Back to its team
@@ -30,7 +32,9 @@ export function ServiceAccountPage() {
         <CreateKeyDialog accountId={accountId} />
       </div>
       <ErrorNotice error={keys.error} />
-      {keys.isSuccess && keys.data.length === 0 && <p className="text-muted">This account has no keys yet.</p>}
+      {keys.isSuccess && keys.data.length === 0 && (
+        <EmptyState title="This account has no keys yet" action={<CreateKeyDialog accountId={accountId} label="Create its first key" variant="outline" />} />
+      )}
       {keys.data && keys.data.length > 0 && (
         <KeyTable label="Service account keys" rows={keys.data} me={me.data?.id} now={keys.dataUpdatedAt} />
       )}

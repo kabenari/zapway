@@ -3,6 +3,10 @@ import { type UsageReport, useBudgetStatus, useUsage } from "@/api/analytics";
 import { BarList } from "@/components/BarChart";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { formatCount, formatMs, formatPercent, formatUsd } from "@/lib/format";
+import { PageHeader } from "@/components/PageHeader";
+import { Link } from "@tanstack/react-router";
+import { SetupGuide } from "@/components/SetupGuide";
+import { CreateKeyDialog } from "@/pages/KeysPage";
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
@@ -22,7 +26,16 @@ function Top({ title, report }: { title: string; report: UsageReport | undefined
   return (
     <section className="space-y-2 card">
       <h2 className="font-medium">{title}</h2>
-      {report && bars.length === 0 ? <p className="text-sm text-muted">No usage yet.</p> : <BarList label={title} bars={bars} />}
+      {report && bars.length === 0 ? (
+        <p className="text-sm text-muted">
+          No usage yet.{" "}
+          <Link to="/playground" className="link">
+            Send a request
+          </Link>
+        </p>
+      ) : (
+        <BarList label={title} bars={bars} />
+      )}
     </section>
   );
 }
@@ -33,7 +46,14 @@ function Budgets() {
     <section className="space-y-2 card">
       <h2 className="font-medium">Budget burn</h2>
       <ErrorNotice error={q.error} />
-      {q.data?.length === 0 && <p className="text-sm text-muted">No budgets are set.</p>}
+      {q.data?.length === 0 && (
+        <p className="text-sm text-muted">
+          No budgets are set.{" "}
+          <Link to="/policies" className="link">
+            Set one in a policy
+          </Link>
+        </p>
+      )}
       {q.data?.map((b) => (
         <div key={`${b.scope_type}-${b.scope_id}-${b.period}`} className="text-sm">
           <div className="flex justify-between">
@@ -75,7 +95,8 @@ export function OverviewPage() {
   const t = month.data?.totals;
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Overview</h1>
+      <PageHeader title="Overview" purpose="What the gateway is spending and serving." action={<CreateKeyDialog />} />
+      <SetupGuide />
       <ErrorNotice error={today.error ?? month.error ?? models.error ?? teams.error ?? keys.error} />
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <Tile label="Spend today" value={today.data ? formatUsd(today.data.totals.cost_nanousd) : "…"} />

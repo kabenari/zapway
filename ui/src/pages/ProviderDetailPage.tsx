@@ -28,6 +28,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { type AuthMode, buildSecret, fieldProblem, modeById, secretFields } from "@/lib/providerForm";
+import { PageHeader } from "@/components/PageHeader";
+import { SetupNext } from "@/components/SetupGuide";
 
 const route = getRouteApi("/app/providers/$providerId");
 
@@ -146,7 +148,7 @@ function Credentials({ providerId, mode }: { providerId: string; mode: AuthMode 
           <Label htmlFor="c-weight">Weight</Label>
           <Input id="c-weight" inputMode="numeric" value={weight} onChange={(e) => setWeight(e.target.value)} />
         </div>
-        <Button type="submit" disabled={create.isPending}>
+        <Button type="submit" variant="outline" disabled={create.isPending}>
           Add credential
         </Button>
       </form>
@@ -245,7 +247,7 @@ function Models({ providerId }: { providerId: string }) {
           <Label htmlFor="m-upstream">Upstream id (optional)</Label>
           <Input id="m-upstream" value={upstream} onChange={(e) => setUpstream(e.target.value)} />
         </div>
-        <Button type="submit" disabled={create.isPending}>
+        <Button type="submit" variant="outline" disabled={create.isPending}>
           Add model
         </Button>
       </form>
@@ -285,15 +287,13 @@ export function ProviderDetailPage() {
         <Link to="/providers" className="link text-sm">
           Providers
         </Link>
-        <h1 className="text-xl font-semibold">{p.data?.slug ?? "Provider"}</h1>
-        {p.data && (
-          <p className="text-sm text-muted">
-            {p.data.type}
-            {p.data.base_url ? ` · ${p.data.base_url}` : ""}
-          </p>
-        )}
+        <PageHeader
+          title={p.data?.slug ?? "Provider"}
+          purpose={p.data ? `${p.data.type}${p.data.base_url ? ` · ${p.data.base_url}` : ""}: its credentials and models.` : "Its credentials and models."}
+        />
         <ErrorNotice error={p.error} />
       </div>
+      <SetupNext />
       {p.isSuccess && types.isSuccess && (
         <>
           <ProviderBody providerId={providerId} manifest={manifest} authMode={String(p.data.settings.auth_mode ?? "")} />

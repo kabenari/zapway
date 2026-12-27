@@ -47,8 +47,7 @@ describe("KeysPage", () => {
     await user.type(within(dialog).getByLabelText("Name"), "ci");
     await create();
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Pick a policy.");
-    await within(dialog).findByRole("option", { name: "tier-1" });
-    await user.selectOptions(within(dialog).getByLabelText("Policy"), "lpol_1");
+    await user.click(await within(dialog).findByRole("radio", { name: "tier-1" }));
     await create();
     expect(within(dialog).getByRole("alert")).toHaveTextContent("Expiry: pick a date");
     await user.click(within(dialog).getByLabelText("No limit on expiry"));
@@ -76,8 +75,7 @@ describe("KeysPage", () => {
     await user.click(await screen.findByRole("button", { name: "Create key" }));
     await user.type(await screen.findByLabelText("Name"), "ci");
     await user.type(screen.getByLabelText("Expires"), "2099-01-02T03:04");
-    await screen.findByRole("option", { name: "tier-1" });
-    await user.selectOptions(screen.getByLabelText("Policy"), "lpol_1");
+    await user.click(await screen.findByRole("radio", { name: "tier-1" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Create" }));
 
     expect(await screen.findByLabelText("New key")).toHaveTextContent(PLAINTEXT);

@@ -66,7 +66,7 @@ function DirectCall({ keyId, serverId, tools }: { keyId: string; serverId: strin
         Arguments (JSON)
         <textarea className={textarea} rows={4} value={args} onChange={(e) => setArgs(e.target.value)} />
       </label>
-      <Button type="submit" disabled={name === "" || call.isPending}>
+      <Button type="submit" variant="outline" disabled={name === "" || call.isPending}>
         Run tool
       </Button>
       <ErrorNotice error={invalid ?? call.error} />
@@ -132,7 +132,7 @@ function ModelChat({ keyId, serverId }: { keyId: string; serverId: string }) {
           Prompt
           <textarea className={textarea} rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
         </label>
-        <Button type="submit" disabled={model === "" || prompt === "" || turn.isPending}>
+        <Button type="submit" variant="outline" disabled={model === "" || prompt === "" || turn.isPending}>
           Ask
         </Button>
       </form>
@@ -148,7 +148,7 @@ function ModelChat({ keyId, serverId }: { keyId: string; serverId: string }) {
                   {c.function.name} {c.function.arguments}
                 </code>
                 {open.some((o) => o.id === c.id) && (
-                  <Button type="button" disabled={run.isPending || turn.isPending} onClick={() => run.mutate(c)}>
+                  <Button type="button" variant="outline" disabled={run.isPending || turn.isPending} onClick={() => run.mutate(c)}>
                     Run {c.function.name}
                   </Button>
                 )}

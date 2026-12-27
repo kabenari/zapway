@@ -53,7 +53,7 @@ function BudgetForm({ teamId, accountId, budgets }: { teamId?: string; accountId
       </p>
       {problem && <Alert>{problem}</Alert>}
       <ErrorNotice error={save.error} />
-      <Button type="submit" disabled={save.isPending}>
+      <Button type="submit" variant="outline" disabled={save.isPending}>
         Save budgets
       </Button>
     </form>

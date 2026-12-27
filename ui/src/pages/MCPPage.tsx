@@ -16,11 +16,15 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { SidePanel, Step } from "@/components/SidePanel";
 
 const empty = { slug: "", url: "", auth_header: "", secret: "" };
 
-function Register() {
+function Register({ label = "Register server", variant = "default" }: { label?: string; variant?: "default" | "outline" }) {
   const create = useCreateMCPServer();
+  const [open, setOpen] = useState(false);
   const [form, setForm] = useState(empty);
   const field = (name: keyof typeof empty, label: string, type = "text") => (
     <div className="space-y-1">
@@ -37,21 +41,35 @@ function Register() {
         url: form.url.trim(),
         ...(form.secret !== "" && { secret: form.secret, auth_header: form.auth_header.trim() }),
       },
-      { onSuccess: () => setForm(empty) },
+      {
+        onSuccess: () => {
+          setForm(empty);
+          setOpen(false);
+        },
+      },
     );
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-label="Register server" className="flex flex-wrap items-end gap-3">
-      {field("slug", "Short name")}
-      {field("url", "Server URL")}
-      {field("auth_header", "Credential header (default Authorization)")}
-      {field("secret", "Credential, for example Bearer and a token", "password")}
-      <Button type="submit" disabled={create.isPending || form.slug === "" || form.url === ""}>
-        Register server
-      </Button>
-      <ErrorNotice error={create.error} />
-    </form>
+    <SidePanel open={open} onOpenChange={setOpen} title="Register server" trigger={<Button variant={variant}>{label}</Button>}>
+      <form noValidate onSubmit={submit} aria-label="Register server" className="space-y-6">
+        <Step n={1} title="Where it is">
+          {field("slug", "Short name")}
+          {field("url", "Server URL")}
+        </Step>
+        <Step n={2} title="Its credential, if it needs one">
+          {field("auth_header", "Credential header (default Authorization)")}
+          {field("secret", "Credential, for example Bearer and a token", "password")}
+        </Step>
+        <ErrorNotice error={create.error} />
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-muted">Next: choose which keys may use it.</p>
+          <Button type="submit" disabled={create.isPending || form.slug === "" || form.url === ""}>
+            Register server
+          </Button>
+        </div>
+      </form>
+    </SidePanel>
   );
 }
 
@@ -138,13 +156,21 @@ export function MCPPage() {
   const [keyId, setKeyId] = useState("");
   return (
     <section className="space-y-4">
-      <h1 className="text-xl font-semibold">MCP servers</h1>
-      <p className="text-sm text-muted">
-        Clients connect to <code>/mcp</code> on the gateway with their virtual key. A server's credential stays in the gateway.
-      </p>
-      <Register />
+      <PageHeader
+        title="MCP servers"
+        purpose={
+          <>
+            Tool servers your keys may use. Clients connect to <code>/mcp</code> on the gateway with their virtual key; a server&apos;s credential stays in the gateway.
+          </>
+        }
+        action={<Register />}
+      />
       <ErrorNotice error={servers.error} />
-      {servers.data?.length === 0 && <p className="text-muted">No MCP servers yet.</p>}
+      {servers.data?.length === 0 && (
+        <EmptyState title="No MCP servers yet" action={<Register label="Register your first server" variant="outline" />}>
+          Register one to give keys its tools.
+        </EmptyState>
+      )}
       {servers.data && servers.data.length > 0 && (
         <>
           <Servers servers={servers.data} />

@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { Link } from "@tanstack/react-router";
 
 const filters: FindingFilter[] = ["open", "resolved", "dismissed", "all"];
 const rank = { high: 0, medium: 1, low: 2 };
@@ -22,10 +25,7 @@ export function SecurityPage() {
 
   return (
     <>
-      <h1 className="text-xl font-semibold">Security</h1>
-      <p className="text-sm text-muted">
-        Fixed checks on usage totals and settings, without AI. They change nothing.
-      </p>
+      <PageHeader title="Security" purpose="Fixed checks on usage totals and settings, without AI. They change nothing." />
       {q.data && !q.data.checks_enabled && <p role="status">Security checks are turned off on this gateway.</p>}
       {q.data?.checks_enabled && (
         <p className="text-sm text-muted">
@@ -49,7 +49,20 @@ export function SecurityPage() {
         </Select>
       </div>
       {q.data && rows.length === 0 ? (
-        <p>No findings.</p>
+        <EmptyState
+          title="No findings."
+          action={
+            status === "all" ? (
+              <Button asChild variant="outline">
+                <Link to="/keys">Review your keys</Link>
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => setStatus("all")}>
+                Show all findings
+              </Button>
+            )
+          }
+        />
       ) : (
         <Table>
           <THead>

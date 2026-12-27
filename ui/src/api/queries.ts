@@ -223,7 +223,8 @@ export function useCreateModel() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (body: ModelCreate) => unwrap(await api.POST("/models", { body })),
-    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ["models", v.provider_id] }),
+    onSuccess: (_d, v) =>
+      Promise.all([qc.invalidateQueries({ queryKey: ["models", v.provider_id] }), qc.invalidateQueries({ queryKey: ["model-slugs"] })]),
   });
 }
 
@@ -233,7 +234,8 @@ export function useDeleteModel() {
   return useMutation({
     mutationFn: async (v: { providerId: string; id: string }) =>
       unwrapVoid(await api.DELETE("/models/{id}", { params: { path: { id: v.id } } })),
-    onSuccess: (_d, v) => qc.invalidateQueries({ queryKey: ["models", v.providerId] }),
+    onSuccess: (_d, v) =>
+      Promise.all([qc.invalidateQueries({ queryKey: ["models", v.providerId] }), qc.invalidateQueries({ queryKey: ["model-slugs"] })]),
   });
 }
 

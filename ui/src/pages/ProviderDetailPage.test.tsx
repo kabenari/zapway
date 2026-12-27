@@ -77,7 +77,7 @@ describe("ProviderDetailPage", () => {
   it("filters models by provider", async () => {
     const { fake } = await renderApp("/providers/prov_1", { state: base });
     await screen.findByRole("table", { name: "Models" });
-    expect(fake.callsTo("GET", /^\/models$/)[0]?.query.get("provider_id")).toBe("prov_1");
+    expect(fake.callsTo("GET", /^\/models$/).map((c) => c.query.get("provider_id"))).toContain("prov_1");
   });
 
   it("asks before deleting a model and a credential", async () => {

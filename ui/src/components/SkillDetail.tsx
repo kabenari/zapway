@@ -85,7 +85,7 @@ function TryVersion({ skillId, version }: { skillId: string; version: number }) 
         Input
         <textarea className={textarea} rows={3} value={input} onChange={(e) => setInput(e.target.value)} />
       </label>
-      <Button type="submit" disabled={keyId === "" || model === "" || input === "" || test.isPending}>
+      <Button type="submit" variant="outline" disabled={keyId === "" || model === "" || input === "" || test.isPending}>
         Run test
       </Button>
       <ErrorNotice error={test.error} />
@@ -140,17 +140,17 @@ function Version({ skill, v }: { skill: Skill; v: SkillVersion }) {
       </label>
       <div className="flex flex-wrap gap-2">
         {mayEdit && (
-          <Button type="button" disabled={text === v.skill_md || edit.isPending} onClick={() => edit.mutate({ id: skill.id, skill_md: text })}>
+          <Button type="button" variant="outline" disabled={text === v.skill_md || edit.isPending} onClick={() => edit.mutate({ id: skill.id, skill_md: text })}>
             Save as new version
           </Button>
         )}
         {v.author_id === me?.id && (v.status === "draft" || v.status === "rejected") && (
-          <Button type="button" disabled={submit.isPending} onClick={() => submit.mutate(ref)}>
+          <Button type="button" variant="outline" disabled={submit.isPending} onClick={() => submit.mutate(ref)}>
             Ask for approval
           </Button>
         )}
         {admin && v.status === "pending" && (
-          <Button type="button" disabled={approve.isPending} onClick={() => approve.mutate(ref)}>
+          <Button type="button" variant="outline" disabled={approve.isPending} onClick={() => approve.mutate(ref)}>
             Approve
           </Button>
         )}

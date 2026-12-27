@@ -22,6 +22,8 @@ import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { CreateKeyDialog, KeyTable } from "@/pages/KeysPage";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
 
 function TeamHeader({ team }: { team: Team }) {
   const save = useSaveTeam();
@@ -38,7 +40,7 @@ function TeamHeader({ team }: { team: Team }) {
 
   return (
     <>
-      <h1 className="text-xl font-semibold">Team {team.name}</h1>
+      <PageHeader title={`Team ${team.name}`} purpose="Its members, keys, service accounts, budget and policy." />
       <form noValidate onSubmit={submit} className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label htmlFor="td-slug">Slug</Label>
@@ -100,11 +102,12 @@ function Members({ teamId }: { teamId: string }) {
             ))}
           </Select>
         </div>
-        <Button type="submit" disabled={userId === "" || add.isPending}>
+        <Button type="submit" variant="outline" disabled={userId === "" || add.isPending}>
           Add member
         </Button>
       </form>
       <ErrorNotice error={members.error ?? users.error ?? add.error ?? remove.error} />
+      {members.data && members.data.length === 0 && <p className="text-sm text-muted">No members yet. Pick a user above and press Add member.</p>}
       {members.data && members.data.length > 0 && (
         <Table aria-label="Members">
           <THead>
@@ -151,7 +154,9 @@ function TeamKeys({ teamId }: { teamId: string }) {
         <CreateKeyDialog teamId={teamId} />
       </div>
       <ErrorNotice error={q.error} />
-      {q.isSuccess && q.data.length === 0 && <p className="text-muted">This team has no keys yet.</p>}
+      {q.isSuccess && q.data.length === 0 && (
+        <EmptyState title="This team has no keys yet" action={<CreateKeyDialog teamId={teamId} label="Create a team key" variant="outline" />} />
+      )}
       {q.data && q.data.length > 0 && <KeyTable label="Team keys" rows={q.data} me={me.data?.id} now={q.dataUpdatedAt} />}
     </>
   );

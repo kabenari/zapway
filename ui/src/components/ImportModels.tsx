@@ -43,7 +43,7 @@ export function ImportModels({ providerId }: { providerId: string }) {
 
   return (
     <div className="space-y-2">
-      <Button variant="outline" disabled={discover.isPending} onClick={() => discover.mutate(providerId)}>
+      <Button disabled={discover.isPending} onClick={() => discover.mutate(providerId)}>
         Discover models
       </Button>
       <ErrorNotice error={discover.error} />
@@ -70,7 +70,7 @@ export function ImportModels({ providerId }: { providerId: string }) {
               </li>
             ))}
           </ul>
-          <Button disabled={picked.size === 0 || imp.isPending} onClick={run}>
+          <Button variant="outline" disabled={picked.size === 0 || imp.isPending} onClick={run}>
             Import {picked.size} selected
           </Button>
           <ErrorNotice error={imp.error} />

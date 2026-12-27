@@ -91,6 +91,7 @@ describe("ConfigsPage", () => {
       body: { strategy: { mode: "loadbalance" }, targets: [{ model: "a/one", weight: 3 }, { model: "b/two" }] },
     });
 
+    await user.click(await screen.findByRole("button", { name: "New alias" }));
     await user.type(await screen.findByLabelText("Alias name"), "team-default");
     await user.click(screen.getByRole("button", { name: "Add alias" }));
     await waitFor(() => expect(fake.callsTo("POST", /^\/aliases$/)).toHaveLength(1));

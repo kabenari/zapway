@@ -9,6 +9,9 @@ import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatCount, formatMs, formatUsd } from "@/lib/format";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { Link } from "@tanstack/react-router";
 
 const none: LogFilter = { trace_id: "", model: "", outcome: "" };
 const cost = (usd: number | null) => (usd === null ? "" : formatUsd(usd * 1e9));
@@ -97,13 +100,18 @@ export function LogsPage() {
 
   return (
     <>
-      <h1 className="text-xl font-semibold">Logs</h1>
+      <PageHeader title="Logs" purpose="Requests whose bodies were kept, for debugging what was sent and returned." />
       <ErrorNotice error={q.error} />
       {off ? (
-        <Alert>
-          The request log is off: this gateway has no log database. Set GW_LOG_DATABASE_URL (or GW_DATABASE_URL) to a
-          Postgres server and restart. Nothing is stored until then.
-        </Alert>
+        <>
+          <Alert>
+            The request log is off: this gateway has no log database. Set GW_LOG_DATABASE_URL (or GW_DATABASE_URL) to a
+            Postgres server and restart. Nothing is stored until then.
+          </Alert>
+          <Button asChild variant="outline">
+            <Link to="/analytics">See recent requests in Analytics</Link>
+          </Button>
+        </>
       ) : (
         <>
           <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
@@ -125,13 +133,33 @@ export function LogsPage() {
                 <option value="client_closed">client_closed</option>
               </Select>
             </div>
-            <Button type="submit">Search</Button>
+            <Button type="submit" variant="outline">
+              Search
+            </Button>
           </form>
           {q.data && rows.length === 0 ? (
-            <div className="space-y-2">
-              <p>{filtered ? "No logged request matches." : "Nothing has been logged."}</p>
+            <EmptyState
+              title={filtered ? "No logged request matches." : "Nothing has been logged."}
+              action={
+                filtered ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setDraft(none);
+                      setFilter(none);
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : (
+                  <Button asChild variant="outline">
+                    <Link to="/keys">Turn logging on for a key</Link>
+                  </Button>
+                )
+              }
+            >
               <HowTo />
-            </div>
+            </EmptyState>
           ) : (
             <Table>
               <THead>

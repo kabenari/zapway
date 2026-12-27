@@ -30,7 +30,7 @@ export function ConnectionTest({ providerId, models }: { providerId: string; mod
             ))}
           </Select>
         </div>
-        <Button disabled={test.isPending} onClick={() => test.mutate({ id: providerId, ...(modelId ? { modelId } : {}) })}>
+        <Button variant="outline" disabled={test.isPending} onClick={() => test.mutate({ id: providerId, ...(modelId ? { modelId } : {}) })}>
           Test connection
         </Button>
       </div>

@@ -9,6 +9,8 @@ import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatCount, formatMs, formatUsd } from "@/lib/format";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
 
 const METRICS = {
   cost: { name: "Cost", value: (s: UsageStats) => s.cost_nanousd, text: formatUsd },
@@ -112,7 +114,11 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
   return (
     <>
       <div className="flex items-center justify-between">
-        {keyId ? <h2 className="text-lg font-semibold">Activity</h2> : <h1 className="text-xl font-semibold">Analytics</h1>}
+        {keyId ? (
+          <h2 className="text-lg font-semibold">Activity</h2>
+        ) : (
+          <PageHeader title="Analytics" purpose="Usage and cost over time: group it, filter it and export it." />
+        )}
         {ready && !keyId && (
           <a className="link text-sm" href={csvHref(params)} download>
             Export CSV
@@ -215,7 +221,18 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
           <ColumnChart label={`${m.name} over time (UTC)`} bars={points} />
         </>
       )}
-      {report && ready && rows.length === 0 && <p className="text-muted">No usage in this range.</p>}
+      {report && ready && rows.length === 0 && (
+        <EmptyState
+          title="No usage in this range"
+          action={
+            <Button asChild variant="outline">
+              {keyId ? <Link to="/keys">Back to keys</Link> : <Link to="/playground">Send a request in the playground</Link>}
+            </Button>
+          }
+        >
+          Choose a longer time range, or send a request.
+        </EmptyState>
+      )}
       {rows.length > 0 && (
         <>
           <BarList

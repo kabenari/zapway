@@ -6,6 +6,7 @@ import { renderApp } from "@/test/render";
 describe("provider budgets", () => {
   it("creates a budget limited to one provider", async () => {
     const { user, fake } = await renderApp("/policies", { state: { providers: [provider({ id: "prov_1", name: "Azure" })] } });
+    await user.click(await screen.findByRole("button", { name: "New provider budget" }));
     await user.type(await screen.findByLabelText("Budget name"), "azure cap");
     await screen.findByRole("option", { name: "Azure only" });
     await user.selectOptions(screen.getByLabelText("Counts calls to"), "prov_1");

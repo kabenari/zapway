@@ -7,15 +7,18 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { NoLimit } from "@/components/fields";
 import { KeySettings } from "@/components/KeySettings";
-import { PolicySelect } from "@/components/PolicySelect";
+import { PolicyCards } from "@/components/PolicyCards";
 import { SecretOnce } from "@/components/SecretOnce";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { SidePanel, Step } from "@/components/SidePanel";
+import { SetupNext } from "@/components/SetupGuide";
 
 type Status = "Active" | "Disabled" | "Expired";
 
@@ -92,7 +95,17 @@ function KeyRow({ k, me, now, readOnly }: { k: Key; me: string | undefined; now:
   );
 }
 
-export function CreateKeyDialog({ teamId, accountId }: { teamId?: string; accountId?: string }) {
+export function CreateKeyDialog({
+  teamId,
+  accountId,
+  label = "Create key",
+  variant = "default",
+}: {
+  teamId?: string;
+  accountId?: string;
+  label?: string;
+  variant?: "default" | "outline";
+}) {
   const create = useCreateKey();
   const configs = useConfigs();
   const [configId, setConfigId] = useState("");
@@ -142,7 +155,7 @@ export function CreateKeyDialog({ teamId, accountId }: { teamId?: string; accoun
 
   return (
     <>
-      <Dialog
+      <SidePanel
         open={open}
         onOpenChange={(o) => {
           setOpen(o);
@@ -151,18 +164,14 @@ export function CreateKeyDialog({ teamId, accountId }: { teamId?: string; accoun
             create.reset();
           }
         }}
+        title="Create key"
+        description={`The key is shown once, right after it is created.${
+          accountId ? " It belongs to the service account; the account's, team's and organisation's budgets apply to it too." : ""
+        }${teamId ? " It belongs to the team, and the team's and organisation's budgets apply to it too." : ""}`}
+        trigger={<Button variant={variant}>{label}</Button>}
       >
-        <DialogTrigger asChild>
-          <Button>Create key</Button>
-        </DialogTrigger>
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
-          <DialogTitle>Create key</DialogTitle>
-          <DialogDescription>
-            The key is shown once, right after it is created.
-            {accountId ? " It belongs to the service account; the account's, team's and organisation's budgets apply to it too." : ""}
-            {teamId ? " It belongs to the team, and the team's and organisation's budgets apply to it too." : ""}
-          </DialogDescription>
-          <form noValidate onSubmit={submit} className="space-y-3">
+          <form noValidate onSubmit={submit} className="space-y-6">
+            <Step n={1} title="Name it">
             <div className="space-y-1">
               <Label htmlFor="k-name">Name</Label>
               <Input id="k-name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -178,7 +187,9 @@ export function CreateKeyDialog({ teamId, accountId }: { teamId?: string; accoun
               />
               <NoLimit what="expiry" checked={neverExpires} onChange={setNeverExpires} />
             </div>
-            <PolicySelect id="k-policy" value={policyId} onChange={setPolicyId} none="Choose a policy" />
+            </Step>
+            <Step n={2} title="Pick a policy">
+            <PolicyCards value={policyId} onChange={setPolicyId} />
             {(configs.data?.length ?? 0) > 0 && (
               <div className="space-y-1">
                 <Label htmlFor="k-config">Routing config (optional)</Label>
@@ -192,16 +203,17 @@ export function CreateKeyDialog({ teamId, accountId }: { teamId?: string; accoun
                 </Select>
               </div>
             )}
+            </Step>
             {problem && <Alert>{problem}</Alert>}
             <ErrorNotice error={create.error} />
-            <div className="flex justify-end">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-muted">Next: copy the key, then send a request with it.</p>
               <Button type="submit" disabled={create.isPending}>
                 Create
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+      </SidePanel>
       {plaintext !== undefined && <SecretOnce secret={plaintext} onClose={close} />}
     </>
   );
@@ -239,12 +251,31 @@ export function KeysPage() {
   const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Keys</h1>
-        {admin && <CreateKeyDialog />}
-      </div>
+      <PageHeader
+        title="Keys"
+        purpose="What your programs send instead of a provider's key. Each has its own limits."
+        action={admin ? <CreateKeyDialog /> : undefined}
+      />
+      <SetupNext />
       <ErrorNotice error={q.error} />
-      {q.isSuccess && rows.length === 0 && <p className="text-muted">No keys yet.{admin && " Create one for your first client."}</p>}
+      {q.isSuccess &&
+        rows.length === 0 &&
+        (admin ? (
+          <EmptyState title="No keys yet" action={<CreateKeyDialog label="Create your first key" variant="outline" />}>
+            Create one for your first client.
+          </EmptyState>
+        ) : (
+          <EmptyState
+            title="No keys yet"
+            action={
+              <Button asChild variant="outline">
+                <Link to="/skills">Browse skills</Link>
+              </Button>
+            }
+          >
+            An administrator creates keys: ask one for a key of your own.
+          </EmptyState>
+        ))}
       {rows.length > 0 && (
         <KeyTable label="Keys" rows={rows} me={me.data?.id} now={q.dataUpdatedAt} readOnly={!admin} />
       )}

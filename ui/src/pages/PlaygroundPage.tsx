@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { useSearch } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { errorMessage } from "@/api/client";
 import {
   type PlaygroundChat,
@@ -27,6 +27,8 @@ import {
   typescriptEmbeddingSnippet,
   typescriptSnippet,
 } from "@/lib/snippets";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
 
 const MAX_COLUMNS = 3;
 
@@ -119,7 +121,8 @@ function Snippets({ baseUrl, guessed, kind, request, metadata, notes, open }: {
               role="tab"
               aria-selected={language === l}
               size="sm"
-              variant={language === l ? "default" : "outline"}
+              variant="outline"
+              className="aria-selected:border-accent aria-selected:bg-accent-soft aria-selected:text-accent-ink"
               onClick={() => {
                 setLanguage(l);
                 setCopied(false);
@@ -304,10 +307,27 @@ export function PlaygroundPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Playground</h1>
-      <p className="text-sm text-muted">
-        Runs spend real money and count against budgets and rate limits. Usage is tagged as playground.
-      </p>
+      <PageHeader title="Playground" purpose="Try models with a prompt. Runs spend real money and count against budgets and rate limits; usage is tagged as playground." />
+      {keys.isSuccess && keyRows.length === 0 && mode === "key" && (
+        <EmptyState
+          title="No key to run with"
+          action={
+            <Button asChild variant="outline">
+              <Link to="/keys">Create a key</Link>
+            </Button>
+          }
+        />
+      )}
+      {slugs.isSuccess && aliases.isSuccess && !firstChoice && (
+        <EmptyState
+          title="No model to run"
+          action={
+            <Button asChild variant="outline">
+              <Link to="/providers">Add a provider and its models</Link>
+            </Button>
+          }
+        />
+      )}
       <ErrorNotice error={keys.error ?? configs.error ?? aliases.error ?? slugs.error} />
       <form noValidate onSubmit={submit} aria-label="Playground run" className="space-y-3 card">
         <div className="flex flex-wrap items-end gap-3">

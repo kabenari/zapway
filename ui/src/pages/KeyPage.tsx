@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { UsageExplorer } from "@/pages/AnalyticsPage";
+import { PageHeader } from "@/components/PageHeader";
 
 const rate = (v: number | null) => (v === null ? "not set" : v === 0 ? "no limit" : String(v));
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "never");
@@ -132,7 +133,7 @@ export function RequestList({ requests, admin, me }: { requests: PolicyRequest[]
             </span>
             {admin && r.status === "pending" && r.requested_by !== me && (
               <>
-                <Button size="sm" aria-label={`Approve ${r.key_name}`} disabled={decide.isPending} onClick={() => decide.mutate({ r, approve: true })}>
+                <Button size="sm" variant="outline" aria-label={`Approve ${r.key_name}`} disabled={decide.isPending} onClick={() => decide.mutate({ r, approve: true })}>
                   Approve
                 </Button>
                 <Button size="sm" variant="outline" aria-label={`Reject ${r.key_name}`} disabled={decide.isPending} onClick={() => decide.mutate({ r, approve: false })}>
@@ -157,10 +158,11 @@ export function KeyPage() {
   const admin = me.data?.role === "admin";
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">{key.data ? `Key ${key.data.name}` : "Key"}</h1>
-        {admin && key.data && <KeySettings k={key.data} />}
-      </div>
+      <PageHeader
+        title={key.data ? `Key ${key.data.name}` : "Key"}
+        purpose="What this key may do, what it has spent, and its recent requests."
+        action={admin && key.data ? <KeySettings k={key.data} /> : undefined}
+      />
       <ErrorNotice error={key.error ?? limits.error ?? requests.error} />
       {limits.data && <Limits v={limits.data} />}
       {(requests.data?.length ?? 0) > 0 && <RequestList requests={requests.data ?? []} admin={admin} me={me.data?.id} />}

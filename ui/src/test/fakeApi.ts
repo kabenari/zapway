@@ -118,6 +118,8 @@ export interface FakeState {
   sharedBudgets: components["schemas"]["SharedBudget"][];
   /** dataPlaneUrl is GW_PUBLIC_URL; "" when unset. */
   dataPlaneUrl: string;
+  /** succeeded is how many requests usage analytics reports as answered. */
+  succeeded: number;
   /** pageSize limits list pages so tests can exercise "Load more". */
   pageSize: number;
 }
@@ -191,6 +193,7 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     limitPolicies: [],
     policyRequests: [],
     dataPlaneUrl: "https://gw.example.test",
+    succeeded: 0,
     pageSize: 100,
     ...init,
   };
@@ -484,6 +487,16 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
         state.keys = state.keys.filter((x) => x !== k);
         return new Response(null, { status: 204 });
       }
+    }
+    if (req.method === "GET" && path === "/analytics/usage") {
+      const totals = {
+        requests: state.succeeded, errors: 0, input_tokens: 0, output_tokens: 0, cached_tokens: 0, cost_nanousd: 0,
+        latency_avg_ms: null, latency_p95_ms: null, limit_rejections: 0,
+      };
+      return json(200, { from: NOW, to: NOW, totals, groups: [], series: [], truncated: false, tag_keys: [] });
+    }
+    if (req.method === "GET" && ["/analytics/budgets", "/users", "/teams", "/mcp-servers", "/skills", "/service-accounts"].includes(path)) {
+      return json(200, { data: [] });
     }
     return json(404, errBody("not_found", `No fake route for ${req.method} ${path}`));
   };

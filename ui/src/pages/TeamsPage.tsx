@@ -8,9 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { PageHeader } from "@/components/PageHeader";
+import { EmptyState } from "@/components/EmptyState";
+import { SidePanel, Step } from "@/components/SidePanel";
 
-function CreateTeam() {
+function CreateTeam({ label = "Create team", variant = "default" }: { label?: string; variant?: "default" | "outline" }) {
   const save = useSaveTeam();
+  const [open, setOpen] = useState(false);
   const [slug, setSlug] = useState("");
   const [name, setName] = useState("");
 
@@ -22,26 +26,34 @@ function CreateTeam() {
         onSuccess: () => {
           setSlug("");
           setName("");
+          setOpen(false);
         },
       },
     );
   };
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-wrap items-end gap-3">
-      <div className="space-y-1">
-        <Label htmlFor="t-slug">Team slug</Label>
-        <Input id="t-slug" value={slug} onChange={(e) => setSlug(e.target.value)} />
-      </div>
-      <div className="space-y-1">
-        <Label htmlFor="t-name">Team name (optional)</Label>
-        <Input id="t-name" value={name} onChange={(e) => setName(e.target.value)} />
-      </div>
-      <Button type="submit" disabled={save.isPending || slug.trim() === ""}>
-        Create team
-      </Button>
-      <ErrorNotice error={save.error} />
-    </form>
+    <SidePanel open={open} onOpenChange={setOpen} title="Create team" trigger={<Button variant={variant}>{label}</Button>}>
+      <form noValidate onSubmit={submit} className="space-y-6">
+        <Step n={1} title="Name it">
+          <div className="space-y-1">
+            <Label htmlFor="t-slug">Team slug</Label>
+            <Input id="t-slug" value={slug} onChange={(e) => setSlug(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="t-name">Team name (optional)</Label>
+            <Input id="t-name" value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+        </Step>
+        <ErrorNotice error={save.error} />
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-muted">Next: add members and keys to it.</p>
+          <Button type="submit" disabled={save.isPending || slug.trim() === ""}>
+            Create team
+          </Button>
+        </div>
+      </form>
+    </SidePanel>
   );
 }
 
@@ -50,10 +62,13 @@ export function TeamsPage() {
   const q = useTeams();
   return (
     <section className="space-y-4">
-      <h1 className="text-xl font-semibold">Teams</h1>
-      <CreateTeam />
+      <PageHeader title="Teams" purpose="Groups of people and programs that share a budget and a policy." action={<CreateTeam />} />
       <ErrorNotice error={q.error} />
-      {q.isSuccess && q.data.length === 0 && <p className="text-muted">No teams yet.</p>}
+      {q.isSuccess && q.data.length === 0 && (
+        <EmptyState title="No teams yet" action={<CreateTeam label="Create your first team" variant="outline" />}>
+          A team groups people and service accounts, with a budget and policy of its own.
+        </EmptyState>
+      )}
       {q.data && q.data.length > 0 && (
         <Table aria-label="Teams">
           <THead>

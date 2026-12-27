@@ -89,7 +89,7 @@ function PolicyForm({ teamId, accountId, policy }: { teamId?: string; accountId?
       </label>
       {problem && <Alert>{problem}</Alert>}
       <ErrorNotice error={save.error} />
-      <Button type="submit" disabled={save.isPending}>
+      <Button type="submit" variant="outline" disabled={save.isPending}>
         Save policy
       </Button>
     </form>

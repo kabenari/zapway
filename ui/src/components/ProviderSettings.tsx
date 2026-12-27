@@ -121,7 +121,7 @@ export function ProviderSettings({ provider, manifest }: { provider: Provider; m
         )}
         {problem && <Alert>{problem}</Alert>}
         <ErrorNotice error={update.error} />
-        <Button type="submit" disabled={update.isPending}>
+        <Button type="submit" variant="outline" disabled={update.isPending}>
           Save settings
         </Button>
         {update.isSuccess && (
