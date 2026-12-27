@@ -3,6 +3,8 @@ import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { ApiError, errorMessage } from "@/api/client";
 import { meQuery, useApi, useLogin } from "@/api/queries";
+import { Icon } from "@/components/Icon";
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,7 +54,12 @@ export function LoginPage() {
   };
 
   return (
-    <div className="mx-auto mt-24 max-w-sm space-y-4 rounded-lg border border-slate-200 bg-white p-6">
+    <div className="mx-auto max-w-sm space-y-4 px-4 pt-20">
+      <div className="flex items-center gap-2 text-lg font-semibold">
+        <Icon name="logo" className="size-6 text-accent" />
+        zapway
+      </div>
+      <div className="card space-y-4 sm:p-6">
       <h1 className="text-xl font-semibold">Sign in to zapway</h1>
       <form noValidate onSubmit={submit} className="space-y-4">
         <div className="space-y-1">
@@ -75,6 +82,8 @@ export function LoginPage() {
           Sign in
         </Button>
       </form>
+      </div>
+      <ThemeSwitch />
     </div>
   );
 }

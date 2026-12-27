@@ -40,13 +40,13 @@ function Limits({ v }: { v: KeyLimitsView }) {
       <dl aria-label="Limits" className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
         {facts.map(([name, value]) => (
           <div key={name} className="contents">
-            <dt className="text-slate-600">{name}</dt>
+            <dt className="text-muted">{name}</dt>
             <dd>{value}</dd>
           </div>
         ))}
       </dl>
       {v.budgets.length === 0 ? (
-        <p className="text-sm text-slate-600">{v.unlimited_budget ? "No budget." : "No budget of its own."}</p>
+        <p className="text-sm text-muted">{v.unlimited_budget ? "No budget." : "No budget of its own."}</p>
       ) : (
         <Table aria-label="Budgets">
           <THead>
@@ -125,7 +125,7 @@ export function RequestList({ requests, admin, me }: { requests: PolicyRequest[]
           <li key={r.id} className="flex flex-wrap items-center gap-2 text-sm">
             <span>
               {r.requester} asks for <strong>{r.policy_name}</strong> on{" "}
-              <Link className="underline" to="/keys/$keyId" params={{ keyId: r.key_id }}>
+              <Link className="link" to="/keys/$keyId" params={{ keyId: r.key_id }}>
                 {r.key_name}
               </Link>
               : {r.reason} ({r.status})

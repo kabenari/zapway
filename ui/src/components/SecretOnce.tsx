@@ -19,7 +19,7 @@ export function SecretOnce({ secret, onClose }: { secret: string; onClose: () =>
         <DialogDescription>
           Copy it now. It will not be shown again. The gateway may take a moment to accept a new key.
         </DialogDescription>
-        <code aria-label="New key" className="block rounded bg-slate-100 p-3 text-sm break-all">
+        <code aria-label="New key" className="block rounded bg-soft p-3 text-sm break-all">
           {secret}
         </code>
         <div className="flex justify-end gap-2">

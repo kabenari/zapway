@@ -170,7 +170,7 @@ function CreateProviderDialog() {
           {credentialFailure && (
             <Alert>
               The provider was created, but storing its credential failed: {credentialFailure.message}{" "}
-              <Link to="/providers/$providerId" params={{ providerId: credentialFailure.providerId }} className="underline">
+              <Link to="/providers/$providerId" params={{ providerId: credentialFailure.providerId }} className="link">
                 Open provider
               </Link>
             </Alert>
@@ -193,7 +193,7 @@ function ProviderRow({ p }: { p: Provider }) {
   return (
     <TR>
       <TD>
-        <Link to="/providers/$providerId" params={{ providerId: p.id }} className="font-medium underline">
+        <Link to="/providers/$providerId" params={{ providerId: p.id }} className="link font-medium">
           {p.slug}
         </Link>
       </TD>
@@ -245,7 +245,7 @@ export function ProvidersPage() {
         <CreateProviderDialog />
       </div>
       <ErrorNotice error={q.error} />
-      {q.isSuccess && rows.length === 0 && <p className="text-slate-600">No providers yet. Add one to get started.</p>}
+      {q.isSuccess && rows.length === 0 && <p className="text-muted">No providers yet. Add one to get started.</p>}
       {rows.length > 0 && (
         <Table aria-label="Providers">
           <THead>

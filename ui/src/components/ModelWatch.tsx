@@ -43,7 +43,7 @@ export function ModelWatch() {
       {data && (
         <>
           {!data.enabled && <p role="status">The model watch is turned off on this gateway.</p>}
-          {data.problems.length === 0 && <p className="text-sm text-slate-600">No problems found.</p>}
+          {data.problems.length === 0 && <p className="text-sm text-muted">No problems found.</p>}
           {data.problems.length > 0 && (
             <Table aria-label="Model problems">
               <THead>
@@ -59,7 +59,7 @@ export function ModelWatch() {
                     <TD className="font-mono">{p.models.join(", ")}</TD>
                     <TD>
                       {describe(p)}
-                      {p.checked_at && <span className="block text-xs text-slate-500">List {age(p.checked_at)}</span>}
+                      {p.checked_at && <span className="block text-xs text-muted">List {age(p.checked_at)}</span>}
                     </TD>
                     <TD>{suggestion(p)}</TD>
                   </TR>
@@ -68,13 +68,13 @@ export function ModelWatch() {
             </Table>
           )}
           {failed.map((p) => (
-            <p key={p.provider_id} className="text-sm text-slate-600">
+            <p key={p.provider_id} className="text-sm text-muted">
               {p.provider}: the last check failed ({p.error}){" "}
               {p.fetched_at ? `The list in use is ${age(p.fetched_at)}.` : "Its models have not been checked."}
             </p>
           ))}
-          {unchecked.length > 0 && <p className="text-sm text-slate-600">No model list to check for: {unchecked.join(", ")}.</p>}
-          <p className="max-w-2xl text-sm text-slate-600">
+          {unchecked.length > 0 && <p className="text-sm text-muted">No model list to check for: {unchecked.join(", ")}.</p>}
+          <p className="max-w-2xl text-sm text-muted">
             Shutdown dates come from the provider where it gives them. A public feed (deprecations.info, run by a community) adds dates for OpenAI,
             Anthropic and Gemini. It needs internet access and nothing about this installation is sent. It is {data.feed.enabled ? "allowed" : "off"}.
             {data.feed.enabled && (data.feed.fetched_at ? ` The copy is ${age(data.feed.fetched_at)}.` : " Not downloaded yet.")}

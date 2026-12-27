@@ -28,7 +28,7 @@ function Body({ title, text }: { title: string; text: string }) {
       <h3 className="text-sm font-medium">{title}</h3>
       <pre
         aria-label={title}
-        className="max-h-64 overflow-auto rounded-md bg-slate-100 p-2 text-xs whitespace-pre-wrap break-all"
+        className="max-h-64 overflow-auto rounded-md bg-soft p-2 text-xs whitespace-pre-wrap break-all"
       >
         {pretty(text)}
       </pre>
@@ -56,7 +56,7 @@ function Detail({ traceId }: { traceId: string }) {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
         {facts.map(([k, v]) => (
           <div key={k} className="flex gap-2">
-            <dt className="text-slate-500">{k}</dt>
+            <dt className="text-muted">{k}</dt>
             <dd>{v}</dd>
           </div>
         ))}
@@ -70,7 +70,7 @@ function Detail({ traceId }: { traceId: string }) {
 /** HowTo explains why there may be nothing to show. */
 function HowTo() {
   return (
-    <p className="text-sm text-slate-600">
+    <p className="text-sm text-muted">
       Request and response bodies are logged only when tracing is on. To turn it on for one key, open Keys, choose
       Settings and set Request logging to On. For the organisation or a team, set <code>{'{"tracing": true}'}</code> with
       the admin API at <code>/api/v1/org/policy</code> or <code>/api/v1/teams/{"{id}"}/policy</code>; that call replaces

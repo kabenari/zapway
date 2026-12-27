@@ -76,10 +76,10 @@ function Footer({ t, kind }: { t: PlaygroundTrace; kind: ModelKind }) {
   // An embeddings reply has no first token and no output tokens.
   const shown = kind === "chat" ? items : items.filter(([k]) => k !== "First token" && k !== "Output tokens");
   return (
-    <dl aria-label="Run details" className="grid grid-cols-2 gap-x-3 border-t border-slate-200 pt-2 text-xs">
+    <dl aria-label="Run details" className="grid grid-cols-2 gap-x-3 border-t border-line pt-2 text-xs">
       {shown.map(([k, v]) => (
         <div key={k} className="contents">
-          <dt className="text-slate-600">{k}</dt>
+          <dt className="text-muted">{k}</dt>
           <dd className="text-right font-mono">{v}</dd>
         </div>
       ))}
@@ -132,8 +132,8 @@ function Snippets({ baseUrl, guessed, kind, request, metadata, notes, open }: {
             {copied ? "Copied" : "Copy"}
           </Button>
         </div>
-        {guessed && <p className="text-amber-700">GW_PUBLIC_URL is not set, so check this URL: {baseUrl}</p>}
-        <pre aria-label="Snippet" className="max-h-64 overflow-auto rounded bg-slate-100 p-2 text-xs">
+        {guessed && <p className="text-warning">GW_PUBLIC_URL is not set, so check this URL: {baseUrl}</p>}
+        <pre aria-label="Snippet" className="max-h-64 overflow-auto rounded bg-soft p-2 text-xs">
           {code}
         </pre>
       </div>
@@ -300,16 +300,16 @@ export function PlaygroundPage() {
   };
 
   const baseUrl = info.data?.data_plane_url || `${window.location.protocol}//${window.location.hostname}:8080`;
-  const textarea = "w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm";
+  const textarea = "w-full rounded-lg border border-line-strong bg-page px-3 py-2 text-sm";
 
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">Playground</h1>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         Runs spend real money and count against budgets and rate limits. Usage is tagged as playground.
       </p>
       <ErrorNotice error={keys.error ?? configs.error ?? aliases.error ?? slugs.error} />
-      <form noValidate onSubmit={submit} aria-label="Playground run" className="space-y-3 rounded-lg border border-slate-300 bg-white p-4">
+      <form noValidate onSubmit={submit} aria-label="Playground run" className="space-y-3 card">
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-32 space-y-1">
             <Label htmlFor="pg-mode">Run as</Label>
@@ -356,7 +356,7 @@ export function PlaygroundPage() {
           </Alert>
         )}
         <div role="group" aria-label="Sample prompts" className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-slate-600">Samples:</span>
+          <span className="text-sm text-muted">Samples:</span>
           {samples[firstKind].map((s) => (
             <Button key={s.label} variant="outline" size="sm" disabled={running || !firstChoice} onClick={() => runSample(s)}>
               {s.label}
@@ -387,7 +387,7 @@ export function PlaygroundPage() {
           )}
         </div>
         {routed && (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted">
             {mode === "config" ? "A config" : "This key has a config, which"} chooses the target, so there is one column. The model
             name is still sent for the config's conditions and the allowlist.
           </p>
@@ -397,7 +397,7 @@ export function PlaygroundPage() {
         {shown.map((c, i) => {
           const snippet = snippetFor(c);
           return (
-            <section key={c.id} aria-label={`Column ${i + 1}`} className="min-w-0 space-y-3 rounded-lg border border-slate-300 bg-white p-3">
+            <section key={c.id} aria-label={`Column ${i + 1}`} className="min-w-0 space-y-3 card">
               <div className="flex gap-2">
                 <Select
                   aria-label={`Model for column ${i + 1}`}
@@ -445,7 +445,7 @@ export function PlaygroundPage() {
                     c.embedding.dimensions > c.embedding.preview.length ? ", ..." : ""
                   }]`}
               </div>
-              {c.stopped && <p className="text-sm text-slate-600">Stopped.</p>}
+              {c.stopped && <p className="text-sm text-muted">Stopped.</p>}
               {c.error && <Alert>{c.error}</Alert>}
               {c.trace && <Footer t={c.trace} kind={kindOf(modelOf(c))} />}
               {prompt.trim() !== "" && identity && (

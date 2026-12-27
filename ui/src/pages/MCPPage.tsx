@@ -13,7 +13,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { MCPTryTools } from "@/components/MCPTryTools";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
@@ -87,7 +87,7 @@ function Servers({ servers }: { servers: MCPServer[] }) {
                 />
               </TD>
               <TD>
-                <Button type="button" onClick={() => setRemoving(s)}>
+                <Button type="button" variant="outline" size="sm" onClick={() => setRemoving(s)}>
                   Delete {s.slug}
                 </Button>
               </TD>
@@ -139,26 +139,26 @@ export function MCPPage() {
   return (
     <section className="space-y-4">
       <h1 className="text-xl font-semibold">MCP servers</h1>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         Clients connect to <code>/mcp</code> on the gateway with their virtual key. A server's credential stays in the gateway.
       </p>
       <Register />
       <ErrorNotice error={servers.error} />
-      {servers.data?.length === 0 && <p className="text-slate-600">No MCP servers yet.</p>}
+      {servers.data?.length === 0 && <p className="text-muted">No MCP servers yet.</p>}
       {servers.data && servers.data.length > 0 && (
         <>
           <Servers servers={servers.data} />
           <h2 className="pt-4 text-lg font-semibold">Access</h2>
           <label className="flex w-fit flex-col gap-1 text-sm">
             Key
-            <select className="rounded-md border border-slate-300 bg-white px-2 py-1" value={keyId} onChange={(e) => setKeyId(e.target.value)}>
+            <Select value={keyId} onChange={(e) => setKeyId(e.target.value)}>
               <option value="">Choose</option>
               {(keys.data ?? []).map((k) => (
                 <option key={k.id} value={k.id}>
                   {k.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {keyId !== "" && <Grants key={keyId} keyId={keyId} servers={servers.data} />}
           <h2 className="pt-4 text-lg font-semibold">Try tools</h2>

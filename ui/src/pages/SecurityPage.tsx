@@ -4,6 +4,7 @@ import { AdvisorySettings } from "@/components/AdvisorySettings";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
@@ -22,21 +23,21 @@ export function SecurityPage() {
   return (
     <>
       <h1 className="text-xl font-semibold">Security</h1>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         Fixed checks on usage totals and settings, without AI. They change nothing.
       </p>
       {q.data && !q.data.checks_enabled && <p role="status">Security checks are turned off on this gateway.</p>}
       {q.data?.checks_enabled && (
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted">
           {q.data.last_scan ? `Last checked ${new Date(q.data.last_scan).toLocaleString()}.` : "Not checked yet."}
         </p>
       )}
       <ErrorNotice error={q.error ?? set.error} />
       <div className="space-y-1">
         <Label htmlFor="finding-status">Show</Label>
-        <select
+        <Select
           id="finding-status"
-          className="block rounded border border-slate-300 bg-white px-2 py-1 text-sm"
+          className="w-40"
           value={status}
           onChange={(e) => setStatus(e.target.value as FindingFilter)}
         >
@@ -45,7 +46,7 @@ export function SecurityPage() {
               {f}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
       {q.data && rows.length === 0 ? (
         <p>No findings.</p>

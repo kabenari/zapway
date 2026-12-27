@@ -31,12 +31,18 @@ describe("browser rules (D6: the browser persists nothing)", () => {
     expect(sources.length).toBeGreaterThan(10);
   });
 
-  // The one stored preference (sidebar collapsed or not) holds no user or gateway data.
-  const allowed: Record<string, string> = { localStorage: "lib/sidebarPref.ts" };
+  // The only stored preferences (sidebar collapsed or not, light or dark) hold no user or gateway data.
+  const allowed: Record<string, string[]> = { localStorage: ["lib/sidebarPref.ts", "lib/themePref.ts"] };
 
   it.each(forbidden)("no source uses %s", (name, re) => {
-    const offenders = sources.filter((f) => rel(f) !== allowed[name] && re.test(readFileSync(f, "utf8"))).map(rel);
+    const offenders = sources.filter((f) => !allowed[name]?.includes(rel(f)) && re.test(readFileSync(f, "utf8"))).map(rel);
     expect(offenders).toEqual([]);
+  });
+
+  it("public/theme.js only reads the theme preference", () => {
+    const script = readFileSync(join(root, "../public/theme.js"), "utf8");
+    expect(script.match(/localStorage\.\w+\([^)]*\)/g)).toEqual(['localStorage.getItem("zapway.theme")']);
+    for (const [name, re] of forbidden) if (name !== "localStorage") expect(re.test(script)).toBe(false);
   });
 
   it("api/client.ts is the only importer of openapi-fetch", () => {

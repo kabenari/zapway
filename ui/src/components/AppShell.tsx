@@ -30,7 +30,7 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen md:flex">
-      <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-white focus:p-2">
+      <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:bg-page focus:p-2">
         Skip to content
       </a>
       <Sidebar member={member} email={user?.email} onSignOut={signOut} />

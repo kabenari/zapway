@@ -38,7 +38,7 @@ function KeyRow({ k, me, now, readOnly }: { k: Key; me: string | undefined; now:
   return (
     <TR>
       <TD className="font-medium">
-        <Link className="underline" to="/keys/$keyId" params={{ keyId: k.id }}>
+        <Link className="link" to="/keys/$keyId" params={{ keyId: k.id }}>
           {k.name}
         </Link>
       </TD>
@@ -244,7 +244,7 @@ export function KeysPage() {
         {admin && <CreateKeyDialog />}
       </div>
       <ErrorNotice error={q.error} />
-      {q.isSuccess && rows.length === 0 && <p className="text-slate-600">No keys yet.{admin && " Create one for your first client."}</p>}
+      {q.isSuccess && rows.length === 0 && <p className="text-muted">No keys yet.{admin && " Create one for your first client."}</p>}
       {rows.length > 0 && (
         <KeyTable label="Keys" rows={rows} me={me.data?.id} now={q.dataUpdatedAt} readOnly={!admin} />
       )}

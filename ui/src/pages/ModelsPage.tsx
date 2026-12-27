@@ -44,7 +44,7 @@ function ModelEditor({ current, slugs, onClose }: { current?: ModelDeployment | 
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-label="Model editor" className="space-y-3 rounded-lg border border-slate-300 bg-white p-4">
+    <form noValidate onSubmit={submit} aria-label="Model editor" className="space-y-3 card">
       <h2 className="text-lg font-semibold">{current ? `Edit ${current.name}` : "New model"}</h2>
       <div className="w-72 space-y-1">
         <Label htmlFor="md-name">Model name</Label>
@@ -109,12 +109,12 @@ export function ModelsPage() {
         <h1 className="text-xl font-semibold">Models</h1>
         <Button onClick={() => setEditing(null)}>New model</Button>
       </div>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         A name clients call, served by one or more deployments in turn. A deployment that fails or is rate limited rests briefly and another takes the
         request.
       </p>
       <ErrorNotice error={models.error ?? slugs.error ?? del.error} />
-      {models.isSuccess && rows.length === 0 && <p className="text-slate-600">No models yet.</p>}
+      {models.isSuccess && rows.length === 0 && <p className="text-muted">No models yet.</p>}
       {rows.length > 0 && (
         <Table aria-label="Models">
           <THead>

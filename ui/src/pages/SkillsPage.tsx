@@ -44,7 +44,7 @@ export function SkillsPage() {
   return (
     <section className="space-y-4">
       <h1 className="text-xl font-semibold">Skills</h1>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         Instructions in the Agent Skills format. An administrator approves a version before others see it. Scripts are kept and never run.
       </p>
       <div className="flex flex-wrap items-end gap-4">
@@ -70,7 +70,7 @@ export function SkillsPage() {
         </form>
       )}
       <ErrorNotice error={skills.error} />
-      {skills.data?.length === 0 && <p className="text-slate-600">No skills yet.</p>}
+      {skills.data?.length === 0 && <p className="text-muted">No skills yet.</p>}
       {skills.data && skills.data.length > 0 && (
         <Table aria-label="Skills">
           <THead>
@@ -85,7 +85,7 @@ export function SkillsPage() {
             {skills.data.map((s) => (
               <TR key={s.id}>
                 <TD>
-                  <button type="button" className="font-mono underline" onClick={() => setOpen(s.id)}>
+                  <button type="button" className="link font-mono" onClick={() => setOpen(s.id)}>
                     {s.name}
                   </button>
                 </TD>

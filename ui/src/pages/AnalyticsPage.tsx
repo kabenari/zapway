@@ -114,7 +114,7 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
       <div className="flex items-center justify-between">
         {keyId ? <h2 className="text-lg font-semibold">Activity</h2> : <h1 className="text-xl font-semibold">Analytics</h1>}
         {ready && !keyId && (
-          <a className="text-sm underline" href={csvHref(params)} download>
+          <a className="link text-sm" href={csvHref(params)} download>
             Export CSV
           </a>
         )}
@@ -206,7 +206,7 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
       </form>
 
       <ErrorNotice error={q.error} />
-      {!ready && <p className="text-slate-600">Choose a tag key to group by.</p>}
+      {!ready && <p className="text-muted">Choose a tag key to group by.</p>}
       {report && (
         <>
           <p className="text-sm">
@@ -215,7 +215,7 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
           <ColumnChart label={`${m.name} over time (UTC)`} bars={points} />
         </>
       )}
-      {report && ready && rows.length === 0 && <p className="text-slate-600">No usage in this range.</p>}
+      {report && ready && rows.length === 0 && <p className="text-muted">No usage in this range.</p>}
       {rows.length > 0 && (
         <>
           <BarList
@@ -249,7 +249,7 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
                     return (
                       <TD key={d.name}>
                         {dim === "key" && d.value !== "" ? (
-                          <Link className="underline" to="/keys/$keyId" params={{ keyId: d.value }}>
+                          <Link className="link" to="/keys/$keyId" params={{ keyId: d.value }}>
                             {d.label}
                           </Link>
                         ) : value === "" ? (
@@ -257,7 +257,7 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
                         ) : (
                           <button
                             type="button"
-                            className="underline"
+                            className="link"
                             aria-label={`Filter by ${dim} ${d.label}`}
                             onClick={() => addFilter({ dim, value, text: `${dim}: ${dim === "tag" ? value : d.label}` })}
                           >
@@ -284,7 +284,7 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
                           <button
                             key={d.name}
                             type="button"
-                            className="mr-2 underline"
+                            className="link mr-2"
                             aria-label={`Keys of ${dim} ${d.label}`}
                             onClick={() => {
                               addFilter({ dim, value: d.value, text: `${dim}: ${d.label}` });
@@ -302,7 +302,7 @@ export function UsageExplorer({ keyId }: { keyId?: string }) {
               ))}
             </TBody>
           </Table>
-          {report?.truncated && <p className="text-sm text-slate-600">Showing the 100 costliest groups.</p>}
+          {report?.truncated && <p className="text-sm text-muted">Showing the 100 costliest groups.</p>}
           {rows
             .filter((g) => (g.series?.length ?? 0) > 0)
             .slice(0, 5)

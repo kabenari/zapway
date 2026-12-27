@@ -41,7 +41,7 @@ function PeriodInputs({ id, value, onChange, spent }: { id: string; value: Draft
           <div key={p} className="space-y-1">
             <Label htmlFor={`${id}-${p}`}>Limit, {p} (USD)</Label>
             <Input id={`${id}-${p}`} inputMode="decimal" value={value[p] ?? ""} onChange={(e) => onChange({ ...value, [p]: e.target.value })} />
-            {stored && <p className="text-xs text-slate-500">Spent ${stored.spent_usd.toFixed(4)}</p>}
+            {stored && <p className="text-xs text-muted">Spent ${stored.spent_usd.toFixed(4)}</p>}
           </div>
         );
       })}
@@ -126,9 +126,9 @@ function BudgetCard({ b, provider }: { b: SharedBudget; provider: string }) {
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-label={b.name} className="space-y-3 rounded-md border border-slate-200 bg-white p-4">
+    <form noValidate onSubmit={submit} aria-label={b.name} className="space-y-3 card">
       <h2 className="font-semibold">{b.name}</h2>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         Counts calls to {provider}. Used by {b.key_count} {b.key_count === 1 ? "key" : "keys"}.
       </p>
       <PeriodInputs id={b.id} value={draft} onChange={setDraft} spent={b.budgets} />
@@ -160,7 +160,7 @@ export function ProviderBudgets({ budgets, providers }: { budgets: SharedBudget[
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Provider budgets</h2>
-      <p className="text-sm text-slate-600">One limit on the calls a provider serves, shared by the keys of the policies that list it.</p>
+      <p className="text-sm text-muted">One limit on the calls a provider serves, shared by the keys of the policies that list it.</p>
       <CreateBudget />
       {budgets.map((b) => (
         <BudgetCard key={b.id} b={b} provider={name(b.provider_id)} />

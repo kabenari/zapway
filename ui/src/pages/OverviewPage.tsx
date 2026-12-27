@@ -6,8 +6,8 @@ import { formatCount, formatMs, formatPercent, formatUsd } from "@/lib/format";
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-slate-200 bg-white p-4">
-      <dt className="text-sm text-slate-600">{label}</dt>
+    <div className="card">
+      <dt className="text-sm text-muted">{label}</dt>
       <dd className="text-2xl font-semibold">{value}</dd>
     </div>
   );
@@ -20,9 +20,9 @@ function Top({ title, report }: { title: string; report: UsageReport | undefined
     text: `${formatUsd(g.stats.cost_nanousd)} · ${formatCount(g.stats.requests)} req`,
   }));
   return (
-    <section className="space-y-2 rounded-md border border-slate-200 bg-white p-4">
+    <section className="space-y-2 card">
       <h2 className="font-medium">{title}</h2>
-      {report && bars.length === 0 ? <p className="text-sm text-slate-600">No usage yet.</p> : <BarList label={title} bars={bars} />}
+      {report && bars.length === 0 ? <p className="text-sm text-muted">No usage yet.</p> : <BarList label={title} bars={bars} />}
     </section>
   );
 }
@@ -30,10 +30,10 @@ function Top({ title, report }: { title: string; report: UsageReport | undefined
 function Budgets() {
   const q = useBudgetStatus();
   return (
-    <section className="space-y-2 rounded-md border border-slate-200 bg-white p-4">
+    <section className="space-y-2 card">
       <h2 className="font-medium">Budget burn</h2>
       <ErrorNotice error={q.error} />
-      {q.data?.length === 0 && <p className="text-sm text-slate-600">No budgets are set.</p>}
+      {q.data?.length === 0 && <p className="text-sm text-muted">No budgets are set.</p>}
       {q.data?.map((b) => (
         <div key={`${b.scope_type}-${b.scope_id}-${b.period}`} className="text-sm">
           <div className="flex justify-between">
@@ -84,7 +84,7 @@ export function OverviewPage() {
         <Tile label="Error rate this month" value={t ? formatPercent(t.errors, t.requests) : "…"} />
         <Tile label="p95 latency this month" value={t ? formatMs(t.latency_p95_ms) : "…"} />
       </dl>
-      <p className="text-xs text-slate-600">Days and months are UTC.</p>
+      <p className="text-xs text-muted">Days and months are UTC.</p>
       <div className="grid gap-3 lg:grid-cols-2">
         <Top title="Top models" report={models.data} />
         <Top title="Top teams" report={teams.data} />

@@ -33,7 +33,7 @@ export function AuditPage() {
   return (
     <>
       <h1 className="text-xl font-semibold">Audit log</h1>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         Admin changes and logins from the last 90 days. Secrets and passwords are never recorded.
       </p>
       <ErrorNotice error={q.error} />

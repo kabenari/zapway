@@ -2,7 +2,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { Field, FieldValues } from "@/lib/providerForm";
 
-const textarea = "w-full rounded-md border border-slate-300 bg-white px-3 py-1 font-mono text-xs";
+const textarea = "w-full rounded-lg border border-line-strong bg-page px-3 py-1 font-mono text-xs";
 
 interface Props {
   idPrefix: string;
@@ -75,7 +75,7 @@ export function ProviderFields({ idPrefix, fields, values, onChange }: Props) {
             <Label htmlFor={id}>{f.label}</Label>
             {control}
             {f.help && (
-              <p id={help} className="text-xs text-slate-500">
+              <p id={help} className="text-xs text-muted">
                 {f.help}
               </p>
             )}

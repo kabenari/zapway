@@ -67,7 +67,9 @@ describe("sidebar", () => {
   it("collapses, remembers it and expands again", async () => {
     const first = await renderApp("/keys");
     await first.user.click(await screen.findByRole("button", { name: "Collapse sidebar" }));
-    expect(screen.queryByRole("navigation", { name: "Main" })).not.toBeInTheDocument();
+    // Collapsed, the links stay as icons with their names; the account block is hidden.
+    expect(within(await nav()).getByRole("link", { name: "Keys" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
     first.unmount();
 
     const { user } = await renderApp("/keys");

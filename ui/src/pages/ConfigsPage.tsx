@@ -42,7 +42,7 @@ function ConfigEditor({ config, onClose }: { config?: Config | undefined; onClos
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-label="Config editor" className="space-y-3 rounded-lg border border-slate-300 bg-white p-4">
+    <form noValidate onSubmit={submit} aria-label="Config editor" className="space-y-3 card">
       <h2 className="text-lg font-semibold">{config ? `Edit ${config.name}` : "New config"}</h2>
       <div className="w-72 space-y-1">
         <Label htmlFor="cfg-name">Name</Label>
@@ -60,7 +60,7 @@ function ConfigEditor({ config, onClose }: { config?: Config | undefined; onClos
           aria-label="Config JSON"
           rows={18}
           spellCheck={false}
-          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-xs"
+          className="w-full rounded-lg border border-line-strong bg-page px-3 py-2 font-mono text-xs"
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
@@ -146,7 +146,7 @@ function Aliases({ aliases, configs }: { aliases: Alias[]; configs: Config[] }) 
   return (
     <section className="space-y-3">
       <h2 className="text-lg font-semibold">Aliases</h2>
-      <p className="text-sm text-slate-600">A name clients call instead of a model slug. It routes through a config.</p>
+      <p className="text-sm text-muted">A name clients call instead of a model slug. It routes through a config.</p>
       {aliases.length > 0 && (
         <Table aria-label="Aliases">
           <THead>
@@ -220,7 +220,7 @@ export function ConfigsPage() {
         </div>
         <ErrorNotice error={configs.error ?? aliases.error} />
         {configs.isSuccess && rows.length === 0 && (
-          <p className="text-slate-600">No configs yet. A config adds fallback, load balancing and retries.</p>
+          <p className="text-muted">No configs yet. A config adds fallback, load balancing and retries.</p>
         )}
         {rows.length > 0 && (
           <Table aria-label="Configs">

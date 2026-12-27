@@ -112,7 +112,7 @@ function PolicyForm({ policy, provider, onDone }: { policy?: LimitPolicy; provid
   };
 
   return (
-    <form noValidate onSubmit={submit} aria-label={policy ? `Edit ${policy.name}` : "New policy"} className="space-y-3 rounded-md border border-slate-200 bg-white p-4">
+    <form noValidate onSubmit={submit} aria-label={policy ? `Edit ${policy.name}` : "New policy"} className="space-y-3 card">
       <div className="flex flex-wrap gap-3">
         <div className="space-y-1">
           <Label htmlFor={`${id}-name`}>Policy name</Label>
@@ -223,15 +223,15 @@ function PolicyCard({ p, provider }: { p: LimitPolicy; provider: SharedBudget[] 
   if (editing) return <PolicyForm policy={p} provider={provider} onDone={() => setEditing(false)} />;
   const keys = p.key_count ?? 0;
   return (
-    <article aria-label={p.name} className="space-y-2 rounded-md border border-slate-200 bg-white p-4">
+    <article aria-label={p.name} className="space-y-2 card">
       <h2 className="font-semibold">{p.name}</h2>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         {p.complete ? describePolicy(p) : "Not complete: edit it to set models and rate limits before giving it to a key."}. Used by {keys}{" "}
         {keys === 1 ? "key" : "keys"}.
       </p>
       {p.budget_mode === "shared" &&
         p.budgets.map((b) => (
-          <p key={b.period} className="text-xs text-slate-500">
+          <p key={b.period} className="text-xs text-muted">
             {b.period}: ${b.spent_usd.toFixed(4)} of ${b.limit_usd} spent
           </p>
         ))}
@@ -269,12 +269,12 @@ export function PoliciesPage() {
   return (
     <section className="space-y-4">
       <h1 className="text-xl font-semibold">Policies</h1>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         A policy holds a key's models, rate limits, budget and logging. Each key is given one; editing it changes every key on it.
       </p>
       {(pending.data?.length ?? 0) > 0 && <RequestList requests={pending.data ?? []} admin me={me.data?.id} />}
       <ErrorNotice error={q.error ?? pending.error} />
-      {q.isSuccess && q.data.length === 0 && <p className="text-slate-600">No policies yet.</p>}
+      {q.isSuccess && q.data.length === 0 && <p className="text-muted">No policies yet.</p>}
       {q.data?.map((p) => <PolicyCard key={p.id} p={p} provider={provider} />)}
       <PolicyForm key={made} provider={provider} onDone={() => setMade(made + 1)} />
       <ProviderBudgets budgets={provider} providers={names} />

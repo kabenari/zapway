@@ -22,7 +22,7 @@ function AccountRow({ a }: { a: ServiceAccount }) {
   return (
     <TR>
       <TD>
-        <Link to="/service-accounts/$accountId" params={{ accountId: a.id }} className="underline">
+        <Link to="/service-accounts/$accountId" params={{ accountId: a.id }} className="link">
           {a.name}
         </Link>
       </TD>
@@ -71,7 +71,7 @@ export function ServiceAccounts({ teamId }: { teamId: string }) {
   return (
     <>
       <h2 className="text-lg font-semibold">Service accounts</h2>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         Identities for programs. They cannot sign in, and their keys keep working when a person leaves.
       </p>
       <form noValidate onSubmit={submit} className="flex items-end gap-3">

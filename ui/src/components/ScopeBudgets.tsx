@@ -43,11 +43,11 @@ function BudgetForm({ teamId, accountId, budgets }: { teamId?: string; accountId
           <div key={p} className="space-y-1">
             <Label htmlFor={`sb-${p}`}>Budget, {p} (USD)</Label>
             <Input id={`sb-${p}`} inputMode="decimal" value={draft[p] ?? ""} onChange={(e) => setDraft({ ...draft, [p]: e.target.value })} />
-            {stored(p) && <p className="text-xs text-slate-500">Spent ${stored(p)?.spent_usd.toFixed(4)}</p>}
+            {stored(p) && <p className="text-xs text-muted">Spent ${stored(p)?.spent_usd.toFixed(4)}</p>}
           </div>
         ))}
       </div>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-muted">
         Empty means no budget for that period. A new budget counts spend from now on. With any budget set, models without a price are
         refused.
       </p>

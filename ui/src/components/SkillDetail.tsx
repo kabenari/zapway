@@ -17,8 +17,8 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { textarea } from "@/components/fields";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/input";
 
-const select = "rounded-md border border-slate-300 bg-white px-2 py-1";
 
 /** saveBlob hands a file to the browser's downloads. */
 function saveBlob(blob: Blob, name: string) {
@@ -54,31 +54,31 @@ function TryVersion({ skillId, version }: { skillId: string; version: number }) 
   return (
     <form noValidate onSubmit={submit} aria-label="Test skill" className="space-y-2">
       <h3 className="font-semibold">Test</h3>
-      <p className="text-sm text-slate-600">
+      <p className="text-sm text-muted">
         The instructions and your input go to the model and the key pays. No tool is offered and no file is run.
       </p>
       <div className="flex flex-wrap gap-3">
         <label className="flex flex-col gap-1 text-sm">
           Run as key
-          <select className={select} value={keyId} onChange={(e) => setKeyId(e.target.value)}>
+          <Select value={keyId} onChange={(e) => setKeyId(e.target.value)}>
             <option value="">Choose</option>
             {(keys.data ?? []).map((k) => (
               <option key={k.id} value={k.id}>
                 {k.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Model
-          <select className={select} value={model} onChange={(e) => setModel(e.target.value)}>
+          <Select value={model} onChange={(e) => setModel(e.target.value)}>
             <option value="">Choose</option>
             {(slugs.data ?? []).map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       </div>
       <label className="flex flex-col gap-1 text-sm">
@@ -129,8 +129,8 @@ function Version({ skill, v }: { skill: Skill; v: SkillVersion }) {
       <ul aria-label="Files" className="text-sm">
         {v.files.map((f) => (
           <li key={f.path}>
-            <code>{f.path}</code> <span className="text-slate-600">{f.size} bytes</span>
-            {f.not_run && <span className="text-amber-700"> not run</span>}
+            <code>{f.path}</code> <span className="text-muted">{f.size} bytes</span>
+            {f.not_run && <span className="text-warning"> not run</span>}
           </li>
         ))}
       </ul>
@@ -186,13 +186,13 @@ export function SkillDetail({ id, onDeleted }: { id: string; onDeleted: () => vo
         <h2 className="text-lg font-semibold">{skill.data.name}</h2>
         <label className="flex flex-col gap-1 text-sm">
           Version
-          <select className={select} value={v.number} onChange={(e) => setPicked(Number(e.target.value))}>
+          <Select value={v.number} onChange={(e) => setPicked(Number(e.target.value))}>
             {versions.map((x) => (
               <option key={x.number} value={x.number}>
                 {x.number} ({x.status})
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <Button type="button" variant="outline" onClick={() => setAsking(true)}>
           Delete skill

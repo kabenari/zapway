@@ -26,7 +26,7 @@ function RoleSelect({ value, onChange }: { value: Role; onChange: (r: Role) => v
           </option>
         ))}
       </Select>
-      <p className="text-xs text-slate-500">Only admins can use this web UI.</p>
+      <p className="text-xs text-muted">Only admins can use this web UI.</p>
     </div>
   );
 }
@@ -132,7 +132,7 @@ function EditDialog({ user, self, onClose }: { user: Account; self: boolean; onC
                 <input type="checkbox" checked={disabled} onChange={(e) => setDisabled(e.target.checked)} />
                 Disabled: cannot sign in
               </label>
-              {disabled && <p className="text-xs text-slate-500">Their API keys keep working. Disable those on the Keys page.</p>}
+              {disabled && <p className="text-xs text-muted">Their API keys keep working. Disable those on the Keys page.</p>}
             </>
           )}
           {problem && <Alert>{problem}</Alert>}

@@ -151,7 +151,7 @@ function TeamKeys({ teamId }: { teamId: string }) {
         <CreateKeyDialog teamId={teamId} />
       </div>
       <ErrorNotice error={q.error} />
-      {q.isSuccess && q.data.length === 0 && <p className="text-slate-600">This team has no keys yet.</p>}
+      {q.isSuccess && q.data.length === 0 && <p className="text-muted">This team has no keys yet.</p>}
       {q.data && q.data.length > 0 && <KeyTable label="Team keys" rows={q.data} me={me.data?.id} now={q.dataUpdatedAt} />}
     </>
   );
@@ -172,7 +172,7 @@ export function TeamDetailPage() {
       <TeamKeys teamId={teamId} />
       <ServiceAccounts teamId={teamId} />
       <h2 className="pt-4 text-lg font-semibold">Team budget</h2>
-      <p className="text-sm text-slate-600">All keys of this team spend from it, on top of their own limits.</p>
+      <p className="text-sm text-muted">All keys of this team spend from it, on top of their own limits.</p>
       <ScopeBudgets teamId={teamId} />
       <h2 className="pt-4 text-lg font-semibold">Team policy</h2>
       <ScopePolicy teamId={teamId} />

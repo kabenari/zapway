@@ -38,10 +38,10 @@ export function ConnectionTest({ providerId, models }: { providerId: string; mod
       {r && (
         <div role="status" className="space-y-1 text-sm">
           <Badge tone={tones[r.status]}>{titles[r.status]}</Badge> <span>{r.message}</span>
-          <span className="text-slate-500"> {r.latency_ms} ms</span>
+          <span className="text-muted"> {r.latency_ms} ms</span>
           {r.identity && <p>Identity: {r.identity}</p>}
           {Object.entries(r.details).map(([k, v]) => (
-            <p key={k} className="text-slate-600">
+            <p key={k} className="text-muted">
               {k.replaceAll("_", " ")}: {v}
             </p>
           ))}

@@ -1,4 +1,5 @@
 import { ChangePassword } from "@/components/ChangePassword";
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { Button } from "@/components/ui/button";
 
 /** RoleNotice replaces the pages for an account that is not an admin. */
@@ -11,6 +12,7 @@ export function RoleNotice({ onSignOut }: { onSignOut: () => void }) {
         <Button onClick={onSignOut}>Sign out</Button>
         <ChangePassword />
       </div>
+      <ThemeSwitch />
     </div>
   );
 }

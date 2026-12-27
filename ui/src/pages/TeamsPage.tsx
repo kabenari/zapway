@@ -53,7 +53,7 @@ export function TeamsPage() {
       <h1 className="text-xl font-semibold">Teams</h1>
       <CreateTeam />
       <ErrorNotice error={q.error} />
-      {q.isSuccess && q.data.length === 0 && <p className="text-slate-600">No teams yet.</p>}
+      {q.isSuccess && q.data.length === 0 && <p className="text-muted">No teams yet.</p>}
       {q.data && q.data.length > 0 && (
         <Table aria-label="Teams">
           <THead>
@@ -66,7 +66,7 @@ export function TeamsPage() {
             {q.data.map((t) => (
               <TR key={t.id}>
                 <TD>
-                  <Link to="/teams/$teamId" params={{ teamId: t.id }} className="font-medium underline">
+                  <Link to="/teams/$teamId" params={{ teamId: t.id }} className="link font-medium">
                     {t.name}
                   </Link>
                 </TD>
@@ -77,7 +77,7 @@ export function TeamsPage() {
         </Table>
       )}
       <h2 className="pt-4 text-lg font-semibold">Organisation budget</h2>
-      <p className="text-sm text-slate-600">Every key spends from it.</p>
+      <p className="text-sm text-muted">Every key spends from it.</p>
       <ScopeBudgets />
       <h2 className="pt-4 text-lg font-semibold">Organisation policy</h2>
       <ScopePolicy />

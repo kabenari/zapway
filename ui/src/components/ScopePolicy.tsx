@@ -52,7 +52,7 @@ function PolicyForm({ teamId, accountId, policy }: { teamId?: string; accountId?
         <div className="space-y-1">
           <Label htmlFor="sp-allow">Allowed models</Label>
           <textarea id="sp-allow" rows={3} className={textarea} value={allow} onChange={(e) => setAllow(e.target.value)} />
-          <p className="text-xs text-slate-500">Empty adds no restriction. A key still needs its own list to allow a model too.</p>
+          <p className="text-xs text-muted">Empty adds no restriction. A key still needs its own list to allow a model too.</p>
         </div>
         <div className="space-y-1">
           <Label htmlFor="sp-deny">Denied models</Label>
