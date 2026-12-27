@@ -52,6 +52,10 @@ type Alert struct {
 	// limit, as strict enforcement does.
 	Refusing bool       `json:"refusing,omitempty"`
 	ResetAt  *time.Time `json:"reset_at,omitempty"`
+	// Data, when set, makes this a message that is not about a budget: it is
+	// sent as the webhook body in place of the fields above, with Name as the
+	// email subject and Text as its body.
+	Data any `json:"-"`
 }
 
 // Sender delivers alerts to one channel. Its errors never contain the

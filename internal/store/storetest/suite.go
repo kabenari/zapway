@@ -192,6 +192,7 @@ var suite = []testCase{
 	{"security findings are deduplicated, resolved, dismissed and pruned", securityFindings},
 	{"hourly usage sums total rows by hour", hourlyUsage},
 	{"an advisory feed is saved and replaced", advisoryFeeds},
+	{"model listings and alerts are saved", modelWatch},
 	{"delete org removes its policy and budgets", scopeCleanupOrg},
 	{"delete org with children fails and keeps its policy", deleteOrgWithChildren},
 
@@ -1349,6 +1350,40 @@ func advisoryFeeds(t *testing.T, e *env) {
 	got = save()
 	eq(t, "fetched", got.FetchedAt, f.FetchedAt)
 	eq(t, "advisories", string(got.Advisories), `[{"id":"x"}]`)
+}
+
+func modelWatch(t *testing.T, e *env) {
+	l := store.ModelListing{Source: "prov_x", Fingerprint: "a", AttemptedAt: epoch.Truncate(time.Millisecond), Unsupported: true}
+	save := func() store.ModelListing {
+		t.Helper()
+		if err := e.s.SaveModelListing(e.ctx, l); err != nil {
+			t.Fatal(err)
+		}
+		got := must(e.s.ListModelListings(e.ctx))
+		eq(t, "rows", len(got), 1)
+		return got[0]
+	}
+	got := save()
+	eq(t, "never fetched", got.FetchedAt.IsZero(), true)
+	eq(t, "unsupported", got.Unsupported, true)
+	eq(t, "empty list", string(got.Models), "[]")
+	l.FetchedAt, l.Unsupported, l.Models = l.AttemptedAt, false, []byte(`[{"id":"x"}]`)
+	got = save()
+	eq(t, "fetched", got.FetchedAt, l.FetchedAt)
+	eq(t, "models", string(got.Models), `[{"id":"x"}]`)
+	if err := e.s.DeleteModelListing(e.ctx, "prov_x"); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "deleted", len(must(e.s.ListModelListings(e.ctx))), 0)
+
+	claim := func(stage string) bool { return must(e.s.ClaimModelAlert(e.ctx, "p", stage)) }
+	eq(t, "first", claim("30"), true)
+	eq(t, "again", claim("30"), false)
+	eq(t, "next stage", claim("7"), true)
+	if err := e.s.ReleaseModelAlert(e.ctx, "p", "30"); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, "after release", claim("30"), true)
 }
 
 func hourlyUsage(t *testing.T, e *env) {

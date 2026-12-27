@@ -51,6 +51,8 @@ type Deps struct {
 	Logs LogReader
 	// Security reports on the security checks; nil means they are off.
 	Security SecurityChecks
+	// ModelWatch says whether this deployment runs the model watch.
+	ModelWatch bool
 	// Sleep waits out a login delay; tests only. Nil means a real timer.
 	Sleep func(context.Context, time.Duration) error
 	// Guard decides which provider addresses are accepted and dialled. Nil
@@ -98,6 +100,7 @@ type api struct {
 	publicURL  string
 	logs       LogReader
 	security   SecurityChecks
+	modelWatch bool
 }
 
 // NewHandler returns the admin-plane handler.
@@ -113,6 +116,22 @@ func NewHandler(d Deps) http.Handler {
 	if d.Store == nil {
 		return mux
 	}
+	a := newAPI(d)
+	mux.Handle("/api/", a.chain(singleAuthorization(a.apiMux())))
+	ui := d.UI
+	if ui == nil {
+		ui = embeddedUI()
+	}
+	uh := newUIHandler(ui, a.log)
+	if !uiBuilt(uh) {
+		a.log.Warn("admin ui is not built into this binary; run make build-ui")
+	}
+	mux.Handle("/", uh)
+	return mux
+}
+
+// newAPI resolves d's defaults.
+func newAPI(d Deps) *api {
 	a := &api{st: d.Store, cipher: d.Cipher, reg: d.Providers, sessions: d.Sessions,
 		hasher: d.Hasher, throttle: d.Throttle, log: d.Logger, maxBody: d.Options.MaxBodyBytes, now: d.Now}
 	a.playground, a.publicURL, a.logs, a.security = d.Playground, d.PublicURL, d.Logs, d.Security
@@ -145,17 +164,8 @@ func NewHandler(d Deps) http.Handler {
 	if a.now == nil {
 		a.now = time.Now
 	}
-	mux.Handle("/api/", a.chain(singleAuthorization(a.apiMux())))
-	ui := d.UI
-	if ui == nil {
-		ui = embeddedUI()
-	}
-	uh := newUIHandler(ui, a.log)
-	if !uiBuilt(uh) {
-		a.log.Warn("admin ui is not built into this binary; run make build-ui")
-	}
-	mux.Handle("/", uh)
-	return mux
+	a.modelWatch = d.ModelWatch
+	return a
 }
 
 func sleepContext(ctx context.Context, d time.Duration) error {

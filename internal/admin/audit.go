@@ -102,6 +102,7 @@ var auditedOps = map[string]auditOp{
 	"deleteConfig": {action: "config.delete", resource: "config", idParam: "id"},
 
 	"putAdvisories":         {action: "security.advisories_set", resource: "org"},
+	"putModelFeed":          {action: "model_watch.feed_set", resource: "org"},
 	"updateSecurityFinding": {action: "security_finding.update", resource: "security_finding", idParam: "id"},
 
 	"createAlias": {action: "alias.create", resource: "alias"},

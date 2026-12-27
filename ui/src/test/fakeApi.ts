@@ -106,6 +106,7 @@ export interface FakeState {
   providers: Provider[];
   credentials: Credential[];
   models: Model[];
+  modelWatch: components["schemas"]["ModelWatch"];
   keys: Key[];
   configs: Config[];
   aliases: Alias[];
@@ -178,6 +179,7 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     providers: [],
     credentials: [],
     models: [],
+    modelWatch: { enabled: true, feed: { enabled: false, fetched_at: null, error: "" }, problems: [], providers: [] },
     keys: [],
     configs: [],
     aliases: [],
@@ -369,6 +371,11 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
       const a: Alias = { id: id("als"), created_at: NOW, updated_at: NOW, ...(body as { name: string; config_id: string }) };
       state.aliases.push(a);
       return json(201, a);
+    }
+    if (path === "/model-watch") return json(200, state.modelWatch);
+    if (path === "/model-watch/feed") {
+      state.modelWatch.feed.enabled = (body as { enabled: boolean }).enabled;
+      return json(200, state.modelWatch);
     }
     if (path === "/model-deployments") {
       if (req.method === "GET") return json(200, page(state.modelDeployments, url.searchParams, state.pageSize));

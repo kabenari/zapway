@@ -715,6 +715,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/model-watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Models that were removed, are retiring, are missing in their region or are set up twice
+         * @description Computed from the settings and the last good model list of each provider. A list that could not be refreshed keeps its date.
+         */
+        get: operations["getModelWatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-watch/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Allow or stop the public retirement feed
+         * @description Off by default. When allowed, the gateway downloads https://deprecations.info/v1/feed.json once a day.
+         */
+        put: operations["putModelFeed"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/keys/{id}/policy": {
         parameters: {
             query?: never;
@@ -2212,6 +2252,50 @@ export interface components {
                 fetched_at: string | null;
                 /** Format: date-time */
                 attempted_at: string | null;
+                error: string;
+            }[];
+        };
+        ModelWatch: {
+            /** @description false when this deployment runs no model watch */
+            enabled: boolean;
+            feed: {
+                enabled: boolean;
+                /** Format: date-time */
+                fetched_at: string | null;
+                error: string;
+            };
+            problems: {
+                /** @enum {string} */
+                kind: "removed" | "retiring" | "missing_region" | "duplicate";
+                /** @description provider/model as set up */
+                models: string[];
+                upstream_id: string;
+                region: string;
+                /** Format: date-time */
+                shutdown_date: string | null;
+                /** @description provider, public_feed or empty */
+                date_source: string;
+                /**
+                 * Format: date-time
+                 * @description age of the provider list used
+                 */
+                checked_at: string | null;
+                replacement: {
+                    upstream_id: string;
+                    /** @enum {string} */
+                    source: "public_feed" | "similar_name";
+                    /** @description USD; null when unknown */
+                    input_per_mtok: number | null;
+                    output_per_mtok: number | null;
+                } | null;
+            }[];
+            providers: {
+                provider_id: string;
+                provider: string;
+                /** @description false when the type has no model list */
+                supported: boolean;
+                /** Format: date-time */
+                fetched_at: string | null;
                 error: string;
             }[];
         };
@@ -4043,6 +4127,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Advisories"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getModelWatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelWatch"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putModelFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelWatch"];
                 };
             };
             400: components["responses"]["Error"];

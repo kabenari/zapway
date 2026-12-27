@@ -237,6 +237,9 @@ admin_wi48() {
   # WI-49: read only, so a smoke run never starts a download.
   http GET "$A/security/advisories" "" "$AH"
   jq -e '(.enabled | type == "boolean") and .components > 0' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "advisory status listed" || fail "advisory status listed" "HTTP $HTTP_CODE: $(short_err)"
+  # WI-66: the model watch. Read-only.
+  http GET "$A/model-watch" "" "$AH"
+  jq -e '(.problems | type == "array") and (.feed.enabled | type == "boolean")' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "model watch listed" || fail "model watch listed" "HTTP $HTTP_CODE: $(short_err)"
 }
 
 # WI-10: drives the admin API end to end. Everything it creates is deleted at the

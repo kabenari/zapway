@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync/atomic"
+	"time"
 
 	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/secrets"
@@ -121,4 +122,8 @@ type ModelInfo struct {
 	ContextWindow   int          // 0 when unknown
 	MaxOutputTokens int          // 0 when unknown
 	Capabilities    []Capability // subset of the manifest's capabilities
+	// Deprecated is set when the provider marks the model as on its way out.
+	Deprecated bool
+	// ShutdownAt is when the provider says the model stops; zero if it does not say.
+	ShutdownAt time.Time
 }

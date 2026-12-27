@@ -97,6 +97,9 @@ type config struct {
 	// SecurityChecksOff stops the background checks: -security-checks,
 	// GW_SECURITY_CHECKS, on|off, default on.
 	SecurityChecksOff bool
+	// ModelWatchOff stops the model watch: -model-watch, GW_MODEL_WATCH,
+	// on|off, default on.
+	ModelWatchOff bool
 	// Alerts are the budget alert channels, from the GW_ALERT_* environment
 	// variables only: they carry tokens and a password. Nil means no alerts. A
 	// pointer keeps config comparable.
@@ -166,7 +169,7 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 		}
 	}
 
-	var level, allowedHosts, identityHosts, checks string
+	var level, allowedHosts, identityHosts, checks, watch string
 	fs := flag.NewFlagSet("gateway", flag.ContinueOnError)
 	var adminEmail string
 	fs.StringVar(&adminEmail, "admin-email", getenv("GW_ADMIN_EMAIL"), "email of the first admin, created on first start with GW_ADMIN_PASSWORD (env GW_ADMIN_EMAIL)")
@@ -194,6 +197,7 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 	fs.StringVar(&cfg.PublicURL, "public-url", getenv("GW_PUBLIC_URL"), "URL clients use to reach the data plane, shown in playground code snippets; https also marks the admin session cookie Secure (env GW_PUBLIC_URL)")
 	fs.StringVar(&cfg.PricingOverride, "pricing-override", getenv("GW_PRICING_OVERRIDE"), "operator price override file; default pricing.override.yaml beside -db-path (env GW_PRICING_OVERRIDE)")
 	fs.StringVar(&checks, "security-checks", envOr("GW_SECURITY_CHECKS", "on"), "background checks for unusual usage and unsafe settings: on or off (env GW_SECURITY_CHECKS)")
+	fs.StringVar(&watch, "model-watch", envOr("GW_MODEL_WATCH", "on"), "background checks for removed, retiring and duplicate models, which list each provider's models daily: on or off (env GW_MODEL_WATCH)")
 	fs.BoolVar(&showVersion, "version", false, "print version and exit")
 	fs.BoolVar(&cfg.Healthcheck, "healthcheck", false, "probe /readyz on the data plane and exit 0 or 1; for container healthchecks")
 
@@ -232,6 +236,13 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 		cfg.SecurityChecksOff = true
 	default:
 		return config{}, false, fmt.Errorf("invalid security-checks %q: want on or off", checks)
+	}
+	switch watch {
+	case "on":
+	case "off":
+		cfg.ModelWatchOff = true
+	default:
+		return config{}, false, fmt.Errorf("invalid model-watch %q: want on or off", watch)
 	}
 	cfg.LogLevel, err = parseLevel(level)
 	if err != nil {

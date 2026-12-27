@@ -51,7 +51,12 @@ func FromEnv(getenv func(string) string, guard *netguard.Guard) ([]Sender, error
 		env, name string
 		body      func(Alert) any
 	}{
-		{EnvWebhookURL, "webhook", func(a Alert) any { return a }},
+		{EnvWebhookURL, "webhook", func(a Alert) any {
+			if a.Data != nil {
+				return a.Data
+			}
+			return a
+		}},
 		{EnvSlackURL, "slack", func(a Alert) any { return map[string]string{"text": slackEscape(a.Text)} }},
 	} {
 		raw := get(h.env)
@@ -224,6 +229,9 @@ func (s *smtpSender) Send(ctx context.Context, a Alert) error {
 		return err
 	}
 	subject := fmt.Sprintf("zapway: %s budget at %d%% (%s)", a.Period, a.Threshold, clean(a.Name))
+	if a.Data != nil {
+		subject = "zapway: " + clean(a.Name)
+	}
 	_, err = fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\n"+
 		"Content-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n",
 		s.from.String(), strings.Join(to, ", "), mime.QEncoding.Encode("utf-8", subject),

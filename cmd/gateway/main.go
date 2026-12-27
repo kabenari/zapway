@@ -20,6 +20,7 @@ import (
 	"github.com/zapway/zapway/internal/alerts"
 	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/dataplane"
+	"github.com/zapway/zapway/internal/modelwatch"
 	"github.com/zapway/zapway/internal/policy"
 	"github.com/zapway/zapway/internal/requestlog"
 	"github.com/zapway/zapway/internal/secrets"
@@ -278,6 +279,23 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		checks = worker
 	}
 
+	// The model watch lists each provider's models on its own goroutine, beside
+	// the request path, and changes no model.
+	if !cfg.ModelWatchOff {
+		opts := modelwatch.Options{
+			Deps: modelwatch.Deps{Store: st, Pricing: catalogue},
+			List: admin.NewModelLister(admin.Deps{Store: st, Cipher: cipher, Providers: provider.Default(),
+				Guard: cfg.Guard, Logger: log}),
+			Logger: log,
+		}
+		if cfg.Alerts != nil {
+			opts.Senders = cfg.Alerts.senders
+		}
+		watch := modelwatch.New(opts)
+		watch.Start(context.WithoutCancel(ctx))
+		defer watch.Stop()
+	}
+
 	// Metrics and traces are read off the same events as usage, in front of the
 	// pipeline. Spans are flushed after g.shutdown has drained the listeners.
 	metrics := telemetry.NewMetrics()
@@ -333,6 +351,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		Logs:      logs,
 		Pricing:   catalogue,
 		Security:  checks,
+
+		ModelWatch: !cfg.ModelWatchOff,
 	})
 	if err := g.start(); err != nil {
 		log.Error("gateway failed to start", "error", err)

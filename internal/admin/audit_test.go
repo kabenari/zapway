@@ -269,6 +269,11 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 		t.Errorf("putAdvisories event = %+v", e)
 	}
 
+	_, e = do("putModelFeed", "PUT", "/model-watch/feed", map[string]any{"enabled": false}, 200)
+	if e.Detail.Changes["enabled"] != false {
+		t.Errorf("putModelFeed event = %+v", e)
+	}
+
 	// Logins: the user, a wrong password, and an email that matches nobody.
 	login := f.login("bo@example.com", pw2, nil, "")
 	f.must(login, 200)

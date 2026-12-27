@@ -274,6 +274,20 @@ type SecurityFindings interface {
 	PruneSecurityFindings(ctx context.Context, before time.Time) error
 }
 
+// ModelWatch keeps what the model watch read and sent. Writes emit no change
+// signal.
+type ModelWatch interface {
+	// SaveModelListing inserts or replaces the row of l.Source.
+	SaveModelListing(ctx context.Context, l ModelListing) error
+	ListModelListings(ctx context.Context) ([]ModelListing, error)
+	DeleteModelListing(ctx context.Context, source string) error
+	// ClaimModelAlert records a problem stage and reports true, or reports false
+	// when it was recorded before.
+	ClaimModelAlert(ctx context.Context, problem, stage string) (bool, error)
+	// ReleaseModelAlert forgets it, so it can be claimed again.
+	ReleaseModelAlert(ctx context.Context, problem, stage string) error
+}
+
 // AdvisoryFeeds keeps the downloaded vulnerability advisories. Writes emit no
 // change signal. Intended for async callers only.
 type AdvisoryFeeds interface {
@@ -309,6 +323,7 @@ type Store interface {
 	Usage
 	SecurityFindings
 	AdvisoryFeeds
+	ModelWatch
 
 	// InTx runs fn against a transactional view. It commits when fn returns
 	// nil and rolls back on an error or a panic. Change signals are emitted

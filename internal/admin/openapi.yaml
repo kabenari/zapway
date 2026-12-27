@@ -1221,6 +1221,53 @@ paths:
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /model-watch:
+    get:
+      operationId: getModelWatch
+      x-roles: [admin, viewer]
+      tags: [models]
+      summary: Models that were removed, are retiring, are missing in their region or are set up twice
+      description: >-
+        Computed from the settings and the last good model list of each
+        provider. A list that could not be refreshed keeps its date.
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelWatch"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /model-watch/feed:
+    put:
+      operationId: putModelFeed
+      x-roles: [admin]
+      tags: [models]
+      summary: Allow or stop the public retirement feed
+      description: >-
+        Off by default. When allowed, the gateway downloads
+        https://deprecations.info/v1/feed.json once a day.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              additionalProperties: false
+              properties:
+                enabled: {type: boolean}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ModelWatch"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /keys/{id}/policy:
     parameters:
       - {$ref: "#/components/parameters/Id"}
@@ -3514,6 +3561,50 @@ components:
               source: {type: string}
               fetched_at: {type: [string, "null"], format: date-time, description: age of the copy in use}
               attempted_at: {type: [string, "null"], format: date-time}
+              error: {type: string}
+    ModelWatch:
+      type: object
+      required: [enabled, feed, problems, providers]
+      properties:
+        enabled: {type: boolean, description: false when this deployment runs no model watch}
+        feed:
+          type: object
+          required: [enabled, fetched_at, error]
+          properties:
+            enabled: {type: boolean}
+            fetched_at: {type: [string, "null"], format: date-time}
+            error: {type: string}
+        problems:
+          type: array
+          items:
+            type: object
+            required: [kind, models, upstream_id, region, shutdown_date, date_source, checked_at, replacement]
+            properties:
+              kind: {type: string, enum: [removed, retiring, missing_region, duplicate]}
+              models: {type: array, items: {type: string}, description: provider/model as set up}
+              upstream_id: {type: string}
+              region: {type: string}
+              shutdown_date: {type: [string, "null"], format: date-time}
+              date_source: {type: string, description: "provider, public_feed or empty"}
+              checked_at: {type: [string, "null"], format: date-time, description: age of the provider list used}
+              replacement:
+                type: [object, "null"]
+                required: [upstream_id, source, input_per_mtok, output_per_mtok]
+                properties:
+                  upstream_id: {type: string}
+                  source: {type: string, enum: [public_feed, similar_name]}
+                  input_per_mtok: {type: [number, "null"], description: USD; null when unknown}
+                  output_per_mtok: {type: [number, "null"]}
+        providers:
+          type: array
+          items:
+            type: object
+            required: [provider_id, provider, supported, fetched_at, error]
+            properties:
+              provider_id: {type: string}
+              provider: {type: string}
+              supported: {type: boolean, description: false when the type has no model list}
+              fetched_at: {type: [string, "null"], format: date-time}
               error: {type: string}
     AuditList:
       type: object
