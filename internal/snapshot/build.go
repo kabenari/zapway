@@ -30,6 +30,8 @@ type Reader interface {
 	ListBudgets(ctx context.Context) ([]store.Budget, error)
 	ListSharedBudgets(ctx context.Context, orgID string) ([]store.SharedBudget, error)
 	ListSharedBudgetAttachments(ctx context.Context) ([]store.SharedBudgetAttachment, error)
+	ListMCPServers(ctx context.Context) ([]store.MCPServer, error)
+	ListMCPGrants(ctx context.Context) ([]store.MCPGrant, error)
 }
 
 // Source is a Reader that can also say when the store changed.
@@ -176,6 +178,16 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 			return nil, err
 		}
 		teams = append(teams, ts...)
+	}
+
+	// Grants are read before the servers they name.
+	grants, err := list(ctx, "mcp grants", r.ListMCPGrants)
+	if err != nil {
+		return nil, err
+	}
+	mcpServers, err := list(ctx, "mcp servers", r.ListMCPServers)
+	if err != nil {
+		return nil, err
 	}
 
 	// Credentials are read after providers. A provider's destination and its
@@ -342,6 +354,7 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 		s.stats.Budgets++
 	}
 
+	s.attachMCP(mcpServers, grants, dec)
 	s.buildListing()
 
 	s.stats.Orgs = len(s.orgs)

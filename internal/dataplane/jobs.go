@@ -67,6 +67,7 @@ type jobCall struct {
 	reserveOnly bool // stop after admission
 	replay      bool
 	timeout     time.Duration
+	source      string // "" = SourceJob
 
 	body []byte         // the request after input guardrails (reserveOnly)
 	held *policy.Ticket // the reservation (reserveOnly)
@@ -136,6 +137,12 @@ func (g *Gateway) RunJob(ctx context.Context, w http.ResponseWriter, r JobReques
 	return g.chat.pipeline(ctx, w, r, &jobCall{keyID: r.KeyID, timeout: r.Timeout})
 }
 
+// RunAsKey runs one request as a key without its bearer token, for the admin
+// playground (WI-63). The reply is what the endpoint would answer.
+func (g *Gateway) RunAsKey(ctx context.Context, w http.ResponseWriter, r JobRequest) (telemetry.Event, error) {
+	return g.chat.pipeline(ctx, w, r, &jobCall{keyID: r.KeyID, source: SourcePlayground})
+}
+
 // pipeline runs one job request through its endpoint's handler.
 func (h *chatHandler) pipeline(ctx context.Context, w http.ResponseWriter, r JobRequest, j *jobCall) (telemetry.Event, error) {
 	hr, err := http.NewRequestWithContext(context.WithValue(ctx, ctxTraceID, r.TraceID), http.MethodPost, r.Endpoint, bytes.NewReader(r.Body))
@@ -144,7 +151,10 @@ func (h *chatHandler) pipeline(ctx context.Context, w http.ResponseWriter, r Job
 	}
 	hr.Header = r.Header
 	surface := jobEndpoints[r.Endpoint]
-	c := &call{h: h, w: asStatusWriter(w), r: hr, ri: &reqInfo{}, start: h.now(), job: j, source: SourceJob}
+	c := &call{h: h, w: asStatusWriter(w), r: hr, ri: &reqInfo{}, start: h.now(), job: j, source: j.source}
+	if c.source == "" {
+		c.source = SourceJob
+	}
 	c.ev = telemetry.Event{TraceID: r.TraceID, Time: c.start.UTC(), Surface: surface,
 		Outcome: telemetry.OutcomeError, UsageSource: telemetry.UsageNone}
 	func() {

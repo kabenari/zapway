@@ -39,6 +39,7 @@ tags:
   - name: keys
   - name: configs
   - name: aliases
+  - name: mcp
   - name: analytics
   - name: logs
   - name: audit
@@ -1714,6 +1715,197 @@ paths:
         "415": {$ref: "#/components/responses/Error"}
         "429": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /mcp-servers:
+    get:
+      operationId: listMCPServers
+      x-roles: [admin, viewer]
+      tags: [mcp]
+      summary: List registered MCP servers
+      parameters:
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/After"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MCPServerList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createMCPServer
+      x-roles: [admin]
+      tags: [mcp]
+      summary: Register a remote MCP server
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MCPServerCreate"}
+      responses:
+        "201":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MCPServer"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /mcp-servers/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    patch:
+      operationId: updateMCPServer
+      x-roles: [admin]
+      tags: [mcp]
+      summary: Update an MCP server; changing url needs the secret again
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MCPServerPatch"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MCPServer"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteMCPServer
+      x-roles: [admin]
+      tags: [mcp]
+      summary: Delete an MCP server and its grants
+      responses:
+        "204": {description: Deleted.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/mcp-servers:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getKeyMCPServers
+      x-roles: [admin, member, viewer]
+      tags: [mcp]
+      summary: List the MCP servers a key may use
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyMCPServers"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putKeyMCPServers
+      x-roles: [admin]
+      tags: [mcp]
+      summary: Set the MCP servers a key may use
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/KeyMCPServersPut"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyMCPServers"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /playground/mcp/tools:
+    get:
+      operationId: listPlaygroundTools
+      x-roles: [admin, member]
+      tags: [mcp]
+      summary: List the tools of one server a key may use
+      parameters:
+        - {name: key_id, in: query, required: true, schema: {type: string}}
+        - {name: server_id, in: query, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PlaygroundToolList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /playground/mcp/call:
+    post:
+      operationId: callPlaygroundTool
+      x-roles: [admin, member]
+      tags: [mcp]
+      summary: Run one tool as a virtual key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PlaygroundToolCall"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PlaygroundToolResult"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /playground/mcp/chat:
+    post:
+      operationId: runPlaygroundToolChat
+      x-roles: [admin, member]
+      tags: [mcp]
+      summary: One model turn with a server's tools offered; no tool is run
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PlaygroundToolChat"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PlaygroundToolReply"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /users:
     get:
       operationId: listUsers
@@ -2525,6 +2717,106 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
   schemas:
+    MCPServer:
+      type: object
+      required: [id, slug, name, url, auth_header, has_secret, enabled, created_at]
+      properties:
+        id: {type: string}
+        slug: {type: string}
+        name: {type: string}
+        url: {type: string}
+        auth_header: {type: string}
+        has_secret: {type: boolean}
+        enabled: {type: boolean}
+        created_at: {type: string, format: date-time}
+    MCPServerList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/MCPServer"}
+        next_after: {type: [string, "null"]}
+    MCPServerCreate:
+      type: object
+      required: [slug, url]
+      properties:
+        slug: {type: string}
+        name: {type: string}
+        url: {type: string}
+        auth_header: {type: string}
+        secret: {type: string, writeOnly: true}
+        enabled: {type: boolean}
+    MCPServerPatch:
+      type: object
+      properties:
+        name: {type: string}
+        url: {type: string}
+        auth_header: {type: string}
+        secret: {type: string, writeOnly: true}
+        enabled: {type: boolean}
+    KeyMCPServer:
+      type: object
+      required: [id, slug, name, enabled]
+      properties:
+        id: {type: string}
+        slug: {type: string}
+        name: {type: string}
+        enabled: {type: boolean}
+    KeyMCPServers:
+      type: object
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/KeyMCPServer"}}
+    KeyMCPServersPut:
+      type: object
+      required: [server_ids]
+      properties:
+        server_ids: {type: array, items: {type: string}}
+    MCPTool:
+      type: object
+      required: [name, inputSchema]
+      properties:
+        name: {type: string}
+        title: {type: string}
+        description: {type: string}
+        inputSchema: {type: object, additionalProperties: true}
+        outputSchema: {type: object, additionalProperties: true}
+        annotations: {type: object, additionalProperties: true}
+    PlaygroundToolList:
+      type: object
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/MCPTool"}}
+    PlaygroundToolCall:
+      type: object
+      required: [key_id, server_id, name]
+      properties:
+        key_id: {type: string}
+        server_id: {type: string}
+        name: {type: string}
+        arguments: {type: object, additionalProperties: true}
+        metadata: {type: string}
+    PlaygroundToolResult:
+      type: object
+      required: [result]
+      properties:
+        result: {type: object, additionalProperties: true}
+    PlaygroundToolChat:
+      type: object
+      required: [key_id, server_id, model, messages]
+      properties:
+        key_id: {type: string}
+        server_id: {type: string}
+        model: {type: string}
+        messages: {type: array, items: {type: object, additionalProperties: true}}
+        metadata: {type: string}
+    PlaygroundToolReply:
+      type: object
+      required: [message, trace]
+      properties:
+        message: {type: object, additionalProperties: true}
+        trace: {$ref: "#/components/schemas/PlaygroundTrace"}
     LimitPolicy:
       type: object
       required: [id, name, budget_mode, allowed_models, denied_models, rate_limits, budgets, unlimited_budget, provider_budget_ids, request_logging, zero_retention, complete, key_count, created_at, updated_at]

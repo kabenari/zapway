@@ -33,7 +33,13 @@ const groups = [
       { to: "/users", label: "Users" },
     ],
   },
-  { name: "Tools", links: [{ to: "/playground", label: "Playground" }] },
+  {
+    name: "Tools",
+    links: [
+      { to: "/playground", label: "Playground" },
+      { to: "/mcp-servers", label: "MCP servers" },
+    ],
+  },
 ] as const;
 
 const PHONE = "(max-width: 767px)";

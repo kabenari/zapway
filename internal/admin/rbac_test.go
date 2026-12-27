@@ -85,6 +85,10 @@ var roleMatrix = map[string]string{
 	"listSecurityFindings": "av", "updateSecurityFinding": "a",
 	"getAdvisories": "av", "putAdvisories": "a",
 	"getModelWatch": "av", "putModelFeed": "a",
+
+	"listMCPServers": "av", "createMCPServer": "a", "updateMCPServer": "a", "deleteMCPServer": "a",
+	"getKeyMCPServers": "amv", "putKeyMCPServers": "a",
+	"listPlaygroundTools": "am", "callPlaygroundTool": "am", "runPlaygroundToolChat": "am",
 }
 
 // concretePath fills every {name} of a route pattern with an id that matches

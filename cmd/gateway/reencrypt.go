@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/zapway/zapway/internal/secrets"
+	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/store"
 )
 
@@ -78,6 +79,31 @@ func reencryptCredentials(ctx context.Context, st store.Store, cipher *secrets.C
 			c.KeyVersion = cipher.KeyVersion()
 			if _, err := tx.UpdateCredential(ctx, c); err != nil {
 				return fmt.Errorf("credential %s: %w", c.ID, err)
+			}
+			changed++
+		}
+		servers, err := tx.ListMCPServers(ctx)
+		if err != nil {
+			return err
+		}
+		for _, m := range servers {
+			if m.Secret == "" {
+				continue
+			}
+			total++
+			label := snapshot.MCPSecretLabel(m.ID, m.URL)
+			plain, err := cipher.Open(m.Secret, label)
+			if err != nil {
+				return fmt.Errorf("mcp server %s: %w", m.ID, err)
+			}
+			if v, err := secrets.CiphertextKeyVersion(m.Secret); err == nil && v == cipher.KeyVersion() {
+				continue
+			}
+			if m.Secret, err = cipher.Seal(plain, label); err != nil {
+				return fmt.Errorf("mcp server %s: %w", m.ID, err)
+			}
+			if _, err := tx.UpdateMCPServer(ctx, m); err != nil {
+				return fmt.Errorf("mcp server %s: %w", m.ID, err)
 			}
 			changed++
 		}

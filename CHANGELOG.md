@@ -7,6 +7,9 @@ Until 1.0, a minor release may change behaviour.
 
 ### Added
 
+- MCP gateway: register remote MCP servers, give keys access to them, and reach
+  their tools at `/mcp` with a virtual key; try them with a model on the MCP
+  servers page.
 - Async jobs: `POST /v1/jobs`, polled or announced by a signed webhook, kept
   encrypted for 24 hours.
 - Users and teams on the admin API, with three fixed roles (admin, member,

@@ -37,6 +37,9 @@ type AdmitRequest struct {
 	// BudgetOnly takes a budget reservation without any rate-limit token: a
 	// queued job's reservation taken again after a restart (WI-61).
 	BudgetOnly bool
+	// RateOnly takes the rate-limit tokens and no budget reservation: a request
+	// that spends no money, such as an MCP tool call (WI-63).
+	RateOnly bool
 	// Unit says how the request is metered; the zero value is tokens. It
 	// decides which price a budget needs.
 	Unit pricing.Unit
@@ -286,7 +289,11 @@ func (a *Admitter) Admit(req AdmitRequest) (*Ticket, error) {
 		t.tpm, t.tpmTaken = b, amount
 	}
 
-	clamp, err := a.reserve(t, req, eff, now, in, out, choices)
+	var clamp int
+	var err error
+	if !req.RateOnly {
+		clamp, err = a.reserve(t, req, eff, now, in, out, choices)
+	}
 	if err != nil {
 		t.refundRPM(now)
 		if t.tpm != nil {

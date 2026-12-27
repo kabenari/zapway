@@ -246,6 +246,13 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	call("approvePolicyRequest", secondAdmin, "POST", "/keys/"+key+"/policy-requests/"+next+"/approve",
 		map[string]any{}, 200)
 
+	const mcpSecret = "Bearer mcp-very-secret" //nolint:gosec // a test value
+	server, _ := do("createMCPServer", "POST", "/mcp-servers", map[string]any{"slug": "docs", "url": "https://mcp.example.com/mcp", "secret": mcpSecret}, 201)
+	do("updateMCPServer", "PATCH", "/mcp-servers/"+server, map[string]any{"enabled": false}, 200)
+	// The reply is a list, so the event's resource is the key in the path.
+	do("putKeyMCPServers", "PUT", "/keys/"+key+"/mcp-servers", map[string]any{"server_ids": []string{server}}, 200)
+	do("deleteMCPServer", "DELETE", "/mcp-servers/"+server, nil, 204)
+
 	do("deleteKey", "DELETE", "/keys/"+key, nil, 204)
 	do("deleteLimitPolicy", "DELETE", "/limit-policies/"+tier, nil, 204)
 	do("deleteSharedBudget", "DELETE", "/shared-budgets/"+shared, nil, 204)
@@ -309,7 +316,7 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 		}
 	}
 	all := strings.Join(details, "\n") + f.logs.String()
-	for _, secret := range []string{pw1, pw2, pw3, upstream, rotated, created.Key, session.Token, f.token,
+	for _, secret := range []string{pw1, pw2, pw3, upstream, rotated, mcpSecret, created.Key, session.Token, f.token,
 		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note"} {
 		if strings.Contains(all, secret) {
 			t.Errorf("audit detail or log holds %q", secret)

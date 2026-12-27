@@ -109,6 +109,24 @@ type LimitPolicy struct {
 	UpdatedAt      int64
 }
 
+type McpGrant struct {
+	KeyID    string
+	ServerID string
+}
+
+type McpServer struct {
+	ID         string
+	OrgID      string
+	Slug       string
+	Name       string
+	Url        string
+	AuthHeader string
+	Secret     string
+	Enabled    bool
+	CreatedAt  int64
+	UpdatedAt  int64
+}
+
 type Model struct {
 	ID              string
 	ProviderID      string

@@ -121,6 +121,15 @@ type SharedBudget struct {
 	ProviderID string
 }
 
+// MCPServer is an enabled remote MCP server with its decrypted credential.
+type MCPServer struct {
+	ID, OrgID, Slug, Name, URL string
+	// AuthHeader carries Secret to the server; both are empty for a server
+	// that needs no credential.
+	AuthHeader string
+	Secret     secrets.Secret
+}
+
 // Stats counts what a snapshot holds.
 type Stats struct {
 	Orgs, Teams, Keys, Providers, Models, Credentials, Aliases, Configs, Policies, Budgets int
@@ -184,6 +193,8 @@ type Snapshot struct {
 	policies  map[scopeKey]*Policy
 	budgets   map[scopeKey][]Budget
 	keyShared map[string][]*SharedBudget
+	// keyMCP is each key\'s granted MCP servers.
+	keyMCP map[string][]*MCPServer
 
 	// orgModels and orgAliases are the per-org listing indexes, sorted at build.
 	orgModels  map[string][]ModelRef
@@ -220,6 +231,10 @@ func (s *Snapshot) Key(hash string) (*Key, bool) {
 	k, ok := s.keys[hash]
 	return k, ok
 }
+
+// MCPServers returns the servers a key was given, by slug. The slice is shared
+// with the snapshot and read-only.
+func (s *Snapshot) MCPServers(keyID string) []*MCPServer { return s.keyMCP[keyID] }
 
 // Org finds an org by ID.
 func (s *Snapshot) Org(id string) (*Org, bool) {

@@ -454,6 +454,28 @@ Only admins can read the log (UI: Logs). Under load, bodies are dropped before
 anything else, so the log is not an audit trail. OTLP spans and metrics carry no
 content and are not affected by these settings.
 
+### MCP servers
+
+Register remote MCP servers (Streamable HTTP) on the **MCP servers** page, then
+give each key the servers it may use; a key has none until then. Clients connect
+to `/mcp` on the data-plane address with their virtual key and see each tool as
+`<server>__<tool>`.
+
+```bash
+curl -s "$GW_URL/mcp" -H "Authorization: Bearer $GW_KEY" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+- A server's credential is stored encrypted (needs `GW_MASTER_KEY`), is sent
+  only to that server, and is removed from anything the server sends back.
+- Private and link-local addresses need `GW_ALLOWED_PRIVATE_HOSTS`, as for
+  providers. Redirects are not followed.
+- Tool calls count against the key's request rate and parallel limits, not its
+  budgets. Guardrails check arguments and results. Arguments and results are not
+  stored.
+- Only tools are proxied: no resources, prompts, or server requests for input.
+  Per-tool rules are not included.
+
 ### Async jobs
 
 `POST /v1/jobs` with a virtual key takes

@@ -118,6 +118,8 @@ type Gateway struct {
 	chat    *chatHandler
 	handler http.Handler
 	v1      *http.ServeMux
+	mux     *http.ServeMux
+	wrap    func(http.Handler) http.Handler
 }
 
 // Handler returns the data-plane HTTP handler.
@@ -202,6 +204,9 @@ func New(d Deps) *Gateway {
 
 	mux := http.NewServeMux()
 	health.Register(mux, d.Ready) // outside the chain: probes are not request-logged
-	mux.Handle("/v1/", chain(singleAuthorization(v1), d.Logger, d.Now, opts.MaxBodyBytes, opts.BodyReadTimeout))
-	return &Gateway{chat: chat, handler: mux, v1: v1}
+	wrap := func(h http.Handler) http.Handler {
+		return chain(singleAuthorization(h), d.Logger, d.Now, opts.MaxBodyBytes, opts.BodyReadTimeout)
+	}
+	mux.Handle("/v1/", wrap(v1))
+	return &Gateway{chat: chat, handler: mux, v1: v1, mux: mux, wrap: wrap}
 }
