@@ -117,6 +117,7 @@ func methodNotAllowed(allowed ...string) http.HandlerFunc {
 type Gateway struct {
 	chat    *chatHandler
 	handler http.Handler
+	v1      *http.ServeMux
 }
 
 // Handler returns the data-plane HTTP handler.
@@ -202,5 +203,5 @@ func New(d Deps) *Gateway {
 	mux := http.NewServeMux()
 	health.Register(mux, d.Ready) // outside the chain: probes are not request-logged
 	mux.Handle("/v1/", chain(singleAuthorization(v1), d.Logger, d.Now, opts.MaxBodyBytes, opts.BodyReadTimeout))
-	return &Gateway{chat: chat, handler: mux}
+	return &Gateway{chat: chat, handler: mux, v1: v1}
 }

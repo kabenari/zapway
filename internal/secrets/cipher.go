@@ -172,6 +172,51 @@ func (c *Cipher) Decrypt(ciphertext string, aad []byte) (Secret, error) {
 	return Secret{}, fmt.Errorf("secrets: decrypt: %w", ErrDecrypt)
 }
 
+// sealAAD starts the authenticated data of Seal, so a sealed value can never be
+// opened as a credential or the other way round.
+const sealAAD = "zapway/sealed/v1\x00"
+
+// maxSealedSize bounds what Seal accepts and Open decodes.
+const maxSealedSize = 32 << 20
+
+// Seal encrypts data of any size up to 32 MiB under the current key, bound to
+// label (for example a row id and field), in Encrypt's format.
+func (c *Cipher) Seal(plaintext []byte, label string) (string, error) {
+	if len(plaintext) > maxSealedSize {
+		return "", ErrSecretTooLarge
+	}
+	nonce := make([]byte, nonceSize, nonceSize+len(plaintext)+tagSize)
+	if _, err := io.ReadFull(c.rand, nonce); err != nil {
+		return "", fmt.Errorf("secrets: seal: read nonce: %w", err)
+	}
+	sealed := c.keys[0].aead.Seal(nonce, nonce, plaintext, []byte(sealAAD+label))
+	return "v" + strconv.Itoa(c.keys[0].version) + ":" + base64.RawURLEncoding.EncodeToString(sealed), nil
+}
+
+// Open reverses Seal with whichever configured key wrote the value.
+func (c *Cipher) Open(ciphertext, label string) ([]byte, error) {
+	v, err := CiphertextKeyVersion(ciphertext)
+	if err != nil || len(ciphertext) > 16+((nonceSize+maxSealedSize+tagSize)*4+2)/3 {
+		return nil, fmt.Errorf("secrets: open: %w", ErrInvalidCiphertext)
+	}
+	_, body, _ := strings.Cut(ciphertext, ":")
+	raw, err := base64.RawURLEncoding.DecodeString(body)
+	if err != nil || len(raw) < nonceSize+tagSize {
+		return nil, fmt.Errorf("secrets: open: %w", ErrInvalidCiphertext)
+	}
+	for _, k := range c.keys {
+		if k.version != v {
+			continue
+		}
+		pt, err := k.aead.Open(nil, raw[:nonceSize], raw[nonceSize:], []byte(sealAAD+label))
+		if err != nil {
+			return nil, fmt.Errorf("secrets: open: %w", ErrDecrypt)
+		}
+		return pt, nil
+	}
+	return nil, fmt.Errorf("secrets: open: %w: version %d", ErrUnknownKeyVersion, v)
+}
+
 // CiphertextKeyVersion parses only the "v<N>:" header, so callers can set
 // store.ProviderCredential.KeyVersion from the ciphertext they hold and detect
 // a credential written under a key version this process does not have.

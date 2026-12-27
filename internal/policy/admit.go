@@ -34,6 +34,9 @@ type AdmitRequest struct {
 	// is ever returned, and in strict mode a reservation that does not fit is
 	// rejected as a plain budget error (QuotaError with Strict false).
 	NoOutput bool
+	// BudgetOnly takes a budget reservation without any rate-limit token: a
+	// queued job's reservation taken again after a restart (WI-61).
+	BudgetOnly bool
 	// Unit says how the request is metered; the zero value is tokens. It
 	// decides which price a budget needs.
 	Unit pricing.Unit
@@ -262,7 +265,7 @@ func (a *Admitter) Admit(req AdmitRequest) (*Ticket, error) {
 
 	t := &Ticket{a: a}
 
-	if limit := eff.RPM(); limit > 0 {
+	if limit := eff.RPM(); limit > 0 && !req.BudgetOnly {
 		kb := a.keyBuckets(req.Key.ID)
 		b := kb.get(&kb.rpm, limit, now)
 		if ok, wait := b.take(now, 1); !ok {
@@ -271,7 +274,7 @@ func (a *Admitter) Admit(req AdmitRequest) (*Ticket, error) {
 		}
 		t.rpm = b
 	}
-	if limit := eff.TPM(); limit > 0 {
+	if limit := eff.TPM(); limit > 0 && !req.BudgetOnly {
 		kb := a.keyBuckets(req.Key.ID)
 		b := kb.get(&kb.tpm, limit, now)
 		amount := min(float64(resTokens), float64(limit))

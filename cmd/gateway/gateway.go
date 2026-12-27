@@ -17,6 +17,7 @@ import (
 
 // gateway owns the two listeners and their lifecycle.
 type gateway struct {
+	dp      *dataplane.Gateway
 	cfg     config
 	log     *slog.Logger
 	ready   *health.Readiness
@@ -59,6 +60,7 @@ func newGateway(cfg config, log *slog.Logger, deps dataplane.Deps, adm admin.Dep
 		cfg:   cfg,
 		log:   log,
 		ready: ready,
+		dp:    dp,
 		// No ReadTimeout or WriteTimeout on the data plane: streaming
 		// responses must not be cut by a server-wide write deadline.
 		data: &http.Server{

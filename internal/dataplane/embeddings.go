@@ -81,10 +81,13 @@ func (c *call) embed(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Eff
 	estimated := estimateTokens(req.Input.TextBytes()) + req.Input.Tokens()
 	tk, err := c.h.adm.Admit(policy.AdmitRequest{
 		Snap: snap, Key: key, Eff: eff,
-		Rates: rates, Providers: providers, InputTokens: estimated, NoOutput: true,
+		Rates: rates, Providers: providers, InputTokens: estimated, NoOutput: true, BudgetOnly: c.budgetOnly(),
 	})
 	if err != nil {
 		c.reject(quotaError(c.ev.Surface, err))
+		return
+	}
+	if c.hold(tk) {
 		return
 	}
 	c.ticket = tk
@@ -106,6 +109,7 @@ func (c *call) embed(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Eff
 		resp, err = tg.embedder.Embed(ctx, &up)
 		return err
 	}
+	c.jobTimeout(plan)
 	res, err := c.h.router.Run(c.r.Context(), plan, attempt)
 	c.ev.Attempts, c.ev.Fallbacks = res.Attempts, res.Fallbacks
 	c.ri.attempts, c.ri.fallbacks = res.Attempts, res.Fallbacks

@@ -7,6 +7,8 @@ Until 1.0, a minor release may change behaviour.
 
 ### Added
 
+- Async jobs: `POST /v1/jobs`, polled or announced by a signed webhook, kept
+  encrypted for 24 hours.
 - Users and teams on the admin API, with three fixed roles (admin, member,
   viewer) enforced on every route. Login stays a local email and password.
 - Postgres as an optional config store (`GW_DATABASE_URL`), with config

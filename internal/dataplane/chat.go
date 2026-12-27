@@ -103,6 +103,9 @@ type call struct {
 	// cacheAt is where the reply is to be cached; nil means nowhere.
 	cacheAt  *cache.Key
 	cacheTTL time.Duration
+
+	// job is set when this call submits or runs an async job (WI-61).
+	job *jobCall
 }
 
 // serve handles one chat completion request: authenticate, decode, resolve a
@@ -125,6 +128,10 @@ func (h *chatHandler) serve(w http.ResponseWriter, r *http.Request) {
 func (c *call) finish() {
 	if c.release != nil {
 		defer c.release()
+	}
+	// A submission that was accepted is not a request yet: the run is.
+	if c.job != nil && c.job.silent() {
+		return
 	}
 	// Both are no-ops after Settle. They cover every exit that had no usage: an
 	// upstream error before the first byte, a non-stream disconnect, a
@@ -236,10 +243,14 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 		Snap: snap, Key: key, Eff: eff,
 		Rates: rates, Providers: providers,
 		InputTokens: estimateTokens(promptBytes), ModelMaxOutput: maxOutput,
+		BudgetOnly:      c.budgetOnly(),
 		RequestedOutput: derefInt(req.OutputLimit()), Choices: derefInt(req.N),
 	})
 	if err != nil {
 		c.reject(quotaError(c.ev.Surface, err))
+		return
+	}
+	if c.hold(tk) {
 		return
 	}
 	c.ticket = tk
@@ -282,6 +293,7 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 		}
 		return err
 	}
+	c.jobTimeout(plan)
 	res, err := c.h.router.Run(c.r.Context(), plan, attempt)
 	c.ev.Attempts, c.ev.Fallbacks = res.Attempts, res.Fallbacks
 	c.ri.attempts, c.ri.fallbacks = res.Attempts, res.Fallbacks

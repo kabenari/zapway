@@ -71,14 +71,15 @@ type rnode struct {
 // Plan is the resolved route for one request: a tree of usable leaves. It is
 // built per request from the cached, compiled config.
 type Plan struct {
-	via      Via
-	configID string
-	matched  int
-	idle     time.Duration
-	total    time.Duration
-	cache    Cache
-	root     *rnode
-	leaves   []*Leaf
+	attemptTimeout time.Duration // see SetAttemptTimeout
+	via            Via
+	configID       string
+	matched        int
+	idle           time.Duration
+	total          time.Duration
+	cache          Cache
+	root           *rnode
+	leaves         []*Leaf
 }
 
 // Via reports how the route was found.
@@ -149,6 +150,10 @@ func (p *Plan) Pin(slug, providerID string) (*Plan, bool) {
 	out.root, out.leaves = leaf, []*Leaf{leaf.leaf}
 	return &out, true
 }
+
+// SetAttemptTimeout replaces the router's default per-attempt timeout for this
+// plan. A timeout the config sets still wins.
+func (p *Plan) SetAttemptTimeout(d time.Duration) { p.attemptTimeout = d }
 
 // Cache is the config's response cache setting; off for ViaSlug.
 func (p *Plan) Cache() Cache { return p.cache }

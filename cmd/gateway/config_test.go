@@ -117,6 +117,9 @@ func TestParseConfig(t *testing.T) {
 			if tt.want.SessionTTL == 0 { // WI-10: default session lifetime
 				tt.want.SessionTTL = 12 * time.Hour
 			}
+			if tt.want.JobRetention == 0 { // WI-61: default job retention
+				tt.want.JobRetention = 24 * time.Hour
+			}
 			if tt.want.LogRetention == 0 { // WI-29: default request-log retention
 				tt.want.LogRetention = 7 * 24 * time.Hour
 			}

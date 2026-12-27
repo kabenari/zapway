@@ -16,7 +16,7 @@ import (
 // caller learns nothing about the request it sent.
 func (c *call) authPolicy() (snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Effective, ok bool) {
 	snap = c.h.snaps.Current()
-	key, authed := authenticate(snap, c.r.Header, c.h.now())
+	key, authed := c.identify(snap)
 	if !authed {
 		c.ev.ErrorKind = errUnauthorized.Code
 		writeUnauthorized(c.w, c.ev.Surface)
@@ -34,6 +34,10 @@ func (c *call) authPolicy() (snap *snapshot.Snapshot, key *snapshot.Key, eff *po
 	}
 	if !eff.Complete() {
 		c.reject(errKeyLimitsMissing)
+		return nil, nil, nil, false
+	}
+	if c.job != nil && eff.ZeroRetention() {
+		c.reject(errJobZeroRetention)
 		return nil, nil, nil, false
 	}
 	if !c.acquire(key, eff) {

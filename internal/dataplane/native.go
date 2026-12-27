@@ -320,10 +320,14 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 		Snap: snap, Key: key, Eff: eff,
 		Rates: rates, Providers: providers,
 		InputTokens: estimateTokens(promptBytes), ModelMaxOutput: maxOutput,
+		BudgetOnly:      c.budgetOnly(),
 		RequestedOutput: derefInt(req.limit),
 	})
 	if err != nil {
 		c.reject(quotaError(c.ev.Surface, err))
+		return
+	}
+	if c.hold(tk) {
 		return
 	}
 	c.ticket = tk
@@ -419,6 +423,7 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 		}
 		return err
 	}
+	c.jobTimeout(plan)
 	res, err := c.h.router.Run(c.r.Context(), plan, attempt)
 	c.ev.Attempts, c.ev.Fallbacks = res.Attempts, res.Fallbacks
 	c.ri.attempts, c.ri.fallbacks = res.Attempts, res.Fallbacks
