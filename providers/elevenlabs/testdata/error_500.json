@@ -1,0 +1,37 @@
+{
+  "name": "error_500",
+  "kind": "error",
+  "call": "speech",
+  "request": {
+    "model": "",
+    "messages": null
+  },
+  "speech": {
+    "model": "test-model",
+    "input": "Hello there.",
+    "voice": "alloy"
+  },
+  "upstream": {
+    "status": 500,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "detail": {
+        "status": "server_error",
+        "message": "Synthetic failure."
+      }
+    }
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/text-to-speech/voice123/stream"
+  },
+  "expect": {
+    "error": {
+      "kind": "retryable",
+      "status": 500,
+      "code": "server_error"
+    }
+  }
+}

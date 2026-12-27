@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/zapway/zapway/internal/policy"
 	"github.com/zapway/zapway/internal/requestlog"
 	"github.com/zapway/zapway/internal/secrets"
+	"github.com/zapway/zapway/internal/security"
 	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/telemetry"
 	"github.com/zapway/zapway/pkg/provider"
@@ -262,6 +264,20 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		log.Info("budget alerts enabled", "channels", len(cfg.Alerts.senders))
 	}
 
+	// Security checks read stored usage and settings on their own goroutine,
+	// beside the request path. Deferred after the store and the snapshot
+	// manager, so they stop before both.
+	var checks admin.SecurityChecks // stays untyped nil when off
+	if !cfg.SecurityChecksOff {
+		// An advisory archive is larger than a small /tmp, so it is read beside
+		// the database.
+		worker := security.New(security.Options{Store: st, Snapshots: mgr.Holder(), Logger: log,
+			Version: version, TempDir: filepath.Dir(cfg.DBPath)})
+		worker.Start(context.WithoutCancel(ctx))
+		defer worker.Stop()
+		checks = worker
+	}
+
 	// Metrics and traces are read off the same events as usage, in front of the
 	// pipeline. Spans are flushed after g.shutdown has drained the listeners.
 	metrics := telemetry.NewMetrics()
@@ -316,6 +332,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		Metrics:   metrics.Handler(cfg.MetricsToken),
 		Logs:      logs,
 		Pricing:   catalogue,
+		Security:  checks,
 	})
 	if err := g.start(); err != nil {
 		log.Error("gateway failed to start", "error", err)

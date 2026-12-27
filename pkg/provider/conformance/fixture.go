@@ -26,11 +26,17 @@ const (
 	FixtureTools  FixtureKind = "tools"
 	FixtureError  FixtureKind = "error"
 	FixtureUsage  FixtureKind = "usage"
+	// Kinds of the non-chat calls. An error fixture for one of them uses kind
+	// "error" with the matching "call".
+	FixtureSpeech        FixtureKind = "speech"
+	FixtureTranscription FixtureKind = "transcription"
+	FixtureDecision      FixtureKind = "decision"
 )
 
 func (k FixtureKind) valid() bool {
 	switch k {
-	case FixtureChat, FixtureStream, FixtureTools, FixtureError, FixtureUsage:
+	case FixtureChat, FixtureStream, FixtureTools, FixtureError, FixtureUsage,
+		FixtureSpeech, FixtureTranscription, FixtureDecision:
 		return true
 	}
 	return false
@@ -40,13 +46,19 @@ func (k FixtureKind) valid() bool {
 // must make of it. One fixture per file in providers/<id>/testdata/*.json; the
 // file name without ".json" must equal Name.
 type Fixture struct {
-	Name     string                `json:"name"`
-	Kind     FixtureKind           `json:"kind"`
-	Call     string                `json:"call,omitempty"` // "chat" (default) or "stream"; kind stream implies stream
-	Request  canonical.ChatRequest `json:"request"`
-	Upstream Upstream              `json:"upstream"`
-	Check    *UpstreamCheck        `json:"check,omitempty"`
-	Expect   Expect                `json:"expect"`
+	Name string      `json:"name"`
+	Kind FixtureKind `json:"kind"`
+	// Call is "chat" (default), "stream", "speech", "transcription" or
+	// "decision"; kind stream and the non-chat kinds imply it.
+	Call    string                `json:"call,omitempty"`
+	Request canonical.ChatRequest `json:"request"`
+	// The request of a non-chat call.
+	Speech        *canonical.SpeechRequest        `json:"speech,omitempty"`
+	Transcription *canonical.TranscriptionRequest `json:"transcription,omitempty"`
+	Decision      *canonical.DecisionRequest      `json:"decision,omitempty"`
+	Upstream      Upstream                        `json:"upstream"`
+	Check         *UpstreamCheck                  `json:"check,omitempty"`
+	Expect        Expect                          `json:"expect"`
 }
 
 // Upstream is what the replay server answers.
@@ -65,6 +77,10 @@ type UpstreamCheck struct {
 	Path           string   `json:"path,omitempty"` // exact request path
 	HeadersPresent []string `json:"headers_present,omitempty"`
 	BodyModel      string   `json:"body_model,omitempty"` // top-level "model" in the sent JSON body
+	// Query lists query parameters the request must carry.
+	Query map[string]string `json:"query,omitempty"`
+	// BodyContains lists substrings the sent body must hold.
+	BodyContains []string `json:"body_contains,omitempty"`
 }
 
 // Expect is what the adapter must produce.
@@ -73,6 +89,10 @@ type Expect struct {
 	Events   []FixtureEvent          `json:"events,omitempty"`   // call stream; events delivered before any error
 	Usage    *canonical.Usage        `json:"usage,omitempty"`    // usage kind
 	Error    *ExpectError            `json:"error,omitempty"`
+	// Results of the non-chat calls.
+	Speech        string                           `json:"speech,omitempty"` // the audio bytes, as text
+	Transcription *canonical.TranscriptionResponse `json:"transcription,omitempty"`
+	Decision      *canonical.DecisionResponse      `json:"decision,omitempty"`
 }
 
 // ExpectError is the normalised error the adapter must produce.
@@ -140,6 +160,26 @@ func toFixtureEvents(evs []canonical.Event) []FixtureEvent {
 	return out
 }
 
+// Non-chat calls; each equals its fixture kind.
+const (
+	callSpeech        = string(FixtureSpeech)
+	callTranscription = string(FixtureTranscription)
+	callDecision      = string(FixtureDecision)
+)
+
+// call is the provider method the fixture drives, "" for Chat or ChatStream.
+func (f *Fixture) call() string {
+	switch f.Kind {
+	case FixtureSpeech, FixtureTranscription, FixtureDecision:
+		return string(f.Kind)
+	}
+	switch f.Call {
+	case callSpeech, callTranscription, callDecision:
+		return f.Call
+	}
+	return ""
+}
+
 // isStream reports whether the fixture drives ChatStream.
 func (f *Fixture) isStream() bool { return f.Kind == FixtureStream || f.Call == "stream" }
 
@@ -148,8 +188,18 @@ func (f *Fixture) validate() error {
 	if !f.Kind.valid() {
 		errs = append(errs, fmt.Errorf("unknown kind %q", f.Kind))
 	}
-	if f.Call != "" && f.Call != "chat" && f.Call != "stream" {
+	switch f.Call {
+	case "", "chat", "stream", callSpeech, callTranscription, callDecision:
+	default:
 		errs = append(errs, fmt.Errorf("unknown call %q", f.Call))
+	}
+	switch c := f.call(); {
+	case c == callSpeech && f.Speech == nil:
+		errs = append(errs, errors.New(`a speech fixture needs "speech"`))
+	case c == callTranscription && f.Transcription == nil:
+		errs = append(errs, errors.New(`a transcription fixture needs "transcription"`))
+	case c == callDecision && f.Decision == nil:
+		errs = append(errs, errors.New(`a decision fixture needs "decision"`))
 	}
 	if f.Kind == FixtureStream && f.Call == "chat" {
 		errs = append(errs, errors.New(`kind stream cannot use call "chat"`))
@@ -197,7 +247,8 @@ func (u Upstream) bytes() []byte {
 // expectEmpty reports whether no expectation has been recorded yet.
 func (f *Fixture) expectEmpty() bool {
 	e := f.Expect
-	return e.Response == nil && len(e.Events) == 0 && e.Usage == nil && e.Error == nil
+	return e.Response == nil && len(e.Events) == 0 && e.Usage == nil && e.Error == nil &&
+		e.Speech == "" && e.Transcription == nil && e.Decision == nil
 }
 
 // LoadedFixture is a parsed fixture and its raw file bytes (for the scrub lint).

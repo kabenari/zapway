@@ -1,0 +1,11 @@
+id: deepgram
+name: Deepgram
+docs_url: https://developers.deepgram.com/reference
+default_base_url: https://api.deepgram.com
+base_url_required: false
+capabilities: [speech, transcription]
+auth_modes:
+  - id: api_key
+    name: API key
+    fields:
+      - {name: api_key, label: API key, type: string, required: true, secret: true, help: "Sent as Authorization: Token."}

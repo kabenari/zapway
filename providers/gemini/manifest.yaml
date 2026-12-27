@@ -3,7 +3,7 @@ name: Google Gemini (AI Studio)
 docs_url: https://ai.google.dev/api/generate-content
 default_base_url: https://generativelanguage.googleapis.com
 base_url_required: false
-capabilities: [chat, stream, tools, vision, json_schema, reasoning]
+capabilities: [chat, stream, tools, vision, json_schema, reasoning, decisions]
 auth_modes:
   - id: api_key
     name: API key

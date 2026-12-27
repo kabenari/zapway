@@ -42,6 +42,7 @@ tags:
   - name: analytics
   - name: logs
   - name: audit
+  - name: security
   - name: gitops
 paths:
   /openapi.yaml:
@@ -1125,6 +1126,97 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/AuditList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /security/findings:
+    get:
+      operationId: listSecurityFindings
+      x-roles: [admin, viewer]
+      tags: [security]
+      summary: What the security checks found, last seen first
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [open, resolved, dismissed, all], default: open}}
+      responses:
+        "200":
+          description: OK. At most 1000 findings.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SecurityFindingList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /security/findings/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    patch:
+      operationId: updateSecurityFinding
+      x-roles: [admin]
+      tags: [security]
+      summary: Dismiss a finding, or open it again
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              additionalProperties: false
+              properties:
+                status: {type: string, enum: [open, dismissed]}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SecurityFinding"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /security/advisories:
+    get:
+      operationId: getAdvisories
+      x-roles: [admin, viewer]
+      tags: [security]
+      summary: Whether advisory downloads are allowed, and how old the copies are
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Advisories"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putAdvisories
+      x-roles: [admin]
+      tags: [security]
+      summary: Allow or stop the advisory downloads
+      description: >-
+        Off by default. When allowed, the gateway downloads public advisory
+        lists once a day from osv-vulnerabilities.storage.googleapis.com and
+        api.github.com, and matches them locally.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              additionalProperties: false
+              properties:
+                enabled: {type: boolean}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Advisories"}
         "400": {$ref: "#/components/responses/Error"}
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
@@ -3070,13 +3162,16 @@ components:
       type: object
       additionalProperties: false
       description: >-
-        Per-model prices in USD per 1M tokens. Each field set here replaces the
-        shipped catalogue's and the operator override file's price for that
-        field; {} means no override.
+        Per-model prices in USD: per 1M tokens, per minute of audio
+        (transcription) and per 1M characters (speech). Each field set here
+        replaces the shipped catalogue's and the operator override file's price
+        for that field; {} means no override.
       properties:
         input_per_mtok: {type: number, minimum: 0, maximum: 1000000}
         output_per_mtok: {type: number, minimum: 0, maximum: 1000000}
         cached_input_per_mtok: {type: number, minimum: 0, maximum: 1000000}
+        per_minute: {type: number, minimum: 0, maximum: 1000000}
+        per_million_characters: {type: number, minimum: 0, maximum: 1000000}
     Model:
       type: object
       required: [id, provider_id, name, slug, upstream_id, pricing_override, capabilities, enabled, created_at, updated_at]
@@ -3381,6 +3476,45 @@ components:
             fields sent), changes (values of non-secret fields), created and
             outcome ("failed"). Never a secret or a password.
           additionalProperties: true
+    SecurityFinding:
+      type: object
+      required: [id, kind, severity, subject_type, subject_id, title, detail, status, first_seen, last_seen]
+      properties:
+        id: {type: string}
+        kind: {type: string, description: for example cost_spike}
+        severity: {type: string, enum: [low, medium, high]}
+        subject_type: {type: string}
+        subject_id: {type: string}
+        title: {type: string}
+        detail: {type: object, additionalProperties: true, description: evidence; never secrets or bodies}
+        status: {type: string, enum: [open, resolved, dismissed]}
+        first_seen: {type: string, format: date-time}
+        last_seen: {type: string, format: date-time}
+    SecurityFindingList:
+      type: object
+      required: [data, checks_enabled, last_scan]
+      properties:
+        data:
+          type: array
+          items: {$ref: "#/components/schemas/SecurityFinding"}
+        checks_enabled: {type: boolean}
+        last_scan: {type: [string, "null"], format: date-time}
+    Advisories:
+      type: object
+      required: [enabled, components, sources]
+      properties:
+        enabled: {type: boolean}
+        components: {type: integer, description: parts of the gateway matched against advisories}
+        sources:
+          type: array
+          items:
+            type: object
+            required: [source, fetched_at, attempted_at, error]
+            properties:
+              source: {type: string}
+              fetched_at: {type: [string, "null"], format: date-time, description: age of the copy in use}
+              attempted_at: {type: [string, "null"], format: date-time}
+              error: {type: string}
     AuditList:
       type: object
       required: [data, next_after]

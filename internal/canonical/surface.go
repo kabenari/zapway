@@ -12,4 +12,8 @@ const (
 	SurfaceMessages Surface = "messages"
 	// SurfaceEmbeddings is POST /v1/embeddings.
 	SurfaceEmbeddings Surface = "embeddings"
+	// SurfaceSpeech is POST /v1/audio/speech.
+	SurfaceSpeech Surface = "audio_speech"
+	// SurfaceTranscriptions is POST /v1/audio/transcriptions.
+	SurfaceTranscriptions Surface = "audio_transcriptions"
 )

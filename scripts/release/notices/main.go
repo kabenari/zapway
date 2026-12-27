@@ -11,6 +11,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -81,17 +82,50 @@ func run(check bool) error {
 	if err != nil {
 		return err
 	}
-	if !check {
-		return os.WriteFile(outFile, out, 0o644) //nolint:gosec // a public text file
-	}
-	have, err := os.ReadFile(outFile)
+	list, err := npmList(npmComps)
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(have, out) {
-		return errors.New(outFile + " is stale: run `make notices` and commit the result")
+	for _, f := range []struct {
+		name string
+		body []byte
+	}{{outFile, out}, {npmListFile, list}} {
+		if !check {
+			if err := os.WriteFile(f.name, f.body, 0o644); err != nil { //nolint:gosec // a public text file
+				return err
+			}
+			continue
+		}
+		have, err := os.ReadFile(f.name)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(have, f.body) {
+			return errors.New(f.name + " is stale: run `make notices` and commit the result")
+		}
 	}
 	return nil
+}
+
+// npmListFile is embedded in the gateway, which matches it against
+// vulnerability advisories.
+const npmListFile = "internal/security/npm_components.json"
+
+// npmList is the name and version of every npm component, sorted.
+func npmList(comps []component) ([]byte, error) {
+	type entry struct {
+		Name    string `json:"name"`
+		Version string `json:"version"`
+	}
+	list := make([]entry, len(comps))
+	for i, c := range comps {
+		list[i] = entry{c.Name, c.Version}
+	}
+	slices.SortFunc(list, func(a, b entry) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Version, b.Version))
+	})
+	b, err := json.MarshalIndent(slices.Compact(list), "", "  ")
+	return append(b, '\n'), err
 }
 
 func goOutput(env []string, args ...string) (string, error) {

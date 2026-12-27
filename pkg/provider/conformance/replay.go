@@ -136,6 +136,10 @@ type outcome struct {
 	streamOpened bool
 	streamErr    error
 	mapDirect    *gwerr.Error
+	// Results of the non-chat calls.
+	speech        string
+	transcription *canonical.TranscriptionResponse
+	decision      *canonical.DecisionResponse
 }
 
 func isTypedNil(err error) bool {
@@ -160,7 +164,17 @@ func (s *Suite) replay(ctx context.Context, fx *LoadedFixture, mode provider.Aut
 	if fx.isStream() {
 		req.Stream = true
 	}
-	out.reqBefore, err = json.Marshal(req)
+	// The request the adapter is given, so mutation of it is detected.
+	var sent any = &req
+	switch fx.call() {
+	case callSpeech:
+		sent = fx.Speech
+	case callTranscription:
+		sent = fx.Transcription
+	case callDecision:
+		sent = fx.Decision
+	}
+	out.reqBefore, err = json.Marshal(sent)
 	if err != nil {
 		return nil, fmt.Errorf("encode request: %w", err)
 	}
@@ -168,9 +182,14 @@ func (s *Suite) replay(ctx context.Context, fx *LoadedFixture, mode provider.Aut
 	cctx, cancel := context.WithTimeout(ctx, s.timeout())
 	defer cancel()
 
-	if fx.isStream() {
+	switch {
+	case fx.call() != "":
+		if err := callOther(cctx, p, &fx.Fixture, out); err != nil {
+			return nil, err
+		}
+	case fx.isStream():
 		s.drainStream(cctx, p, &req, out)
-	} else {
+	default:
 		resp, cerr := p.Chat(cctx, &req)
 		if isTypedNil(cerr) {
 			out.typedNil, cerr = true, nil
@@ -180,7 +199,7 @@ func (s *Suite) replay(ctx context.Context, fx *LoadedFixture, mode provider.Aut
 			out.err = errors.New("chat returned a nil response and a nil error")
 		}
 	}
-	out.reqAfter, _ = json.Marshal(req)
+	out.reqAfter, _ = json.Marshal(sent)
 
 	if e := fx.Expect.Error; e != nil && e.Phase != "mid_stream" && out.err != nil {
 		hr := &http.Response{
@@ -196,6 +215,45 @@ func (s *Suite) replay(ctx context.Context, fx *LoadedFixture, mode provider.Aut
 }
 
 func upstreamBytes(u Upstream) []byte { return u.bytes() }
+
+// callOther drives a speech, transcription or decision fixture.
+func callOther(ctx context.Context, p provider.Provider, fx *Fixture, out *outcome) error {
+	out.phase = "open"
+	var err error
+	switch fx.call() {
+	case callSpeech:
+		sp, ok := p.(provider.Speaker)
+		if !ok {
+			return errors.New("the provider is not a provider.Speaker")
+		}
+		var resp *canonical.SpeechResponse
+		if resp, err = sp.Speech(ctx, fx.Speech); err == nil {
+			defer func() { _ = resp.Audio.Close() }()
+			b, rerr := io.ReadAll(resp.Audio)
+			out.speech = string(b)
+			if rerr != nil {
+				err, out.phase = rerr, "mid_stream"
+			}
+		}
+	case callTranscription:
+		tr, ok := p.(provider.Transcriber)
+		if !ok {
+			return errors.New("the provider is not a provider.Transcriber")
+		}
+		out.transcription, err = tr.Transcribe(ctx, fx.Transcription)
+	default:
+		de, ok := p.(provider.Decider)
+		if !ok {
+			return errors.New("the provider is not a provider.Decider")
+		}
+		out.decision, err = de.Decide(ctx, fx.Decision)
+	}
+	if isTypedNil(err) {
+		out.typedNil, err = true, nil
+	}
+	out.err = err
+	return nil
+}
 
 // drainStream opens a stream and reads it to the end, recording protocol violations.
 func (s *Suite) drainStream(ctx context.Context, p provider.Provider, req *canonical.ChatRequest, out *outcome) {

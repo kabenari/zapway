@@ -79,8 +79,15 @@ func (t *Tracing) Shutdown(ctx context.Context) error { return t.provider.Shutdo
 
 // operationName maps an ingress surface to gen_ai.operation.name.
 func operationName(s canonical.Surface) string {
-	if s == canonical.SurfaceEmbeddings {
+	switch s {
+	case canonical.SurfaceEmbeddings:
 		return "embeddings"
+	case canonical.SurfaceSpeech:
+		return "text_to_speech"
+	case canonical.SurfaceTranscriptions:
+		return "speech_to_text"
+	case canonical.SurfaceDecisions:
+		return "decisions"
 	}
 	return "chat"
 }

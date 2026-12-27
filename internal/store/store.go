@@ -44,6 +44,7 @@ const (
 	PrefixBudget     = "bud"
 	PrefixAudit      = "aud"
 	PrefixSSO        = "sso"
+	PrefixFinding    = "find"
 	// PrefixServiceAccount also marks a usage row's user dimension as a
 	// service account.
 	PrefixServiceAccount = "sa"
@@ -249,6 +250,36 @@ type Usage interface {
 	// as needed. The batch is atomic: one invalid row writes nothing.
 	UpsertUsageRollups(ctx context.Context, rows []UsageRollup) error
 	ListUsageRollups(ctx context.Context, f RollupFilter) ([]UsageRollup, error)
+	// ListHourlyUsage sums the total rows of every key by clock hour,
+	// provider, model and status, for hours in [from, to), oldest first.
+	ListHourlyUsage(ctx context.Context, from, to time.Time) ([]HourlyUsage, error)
+}
+
+// SecurityFindings stores what the security checks found. Writes emit no change
+// signal. Intended for async callers only.
+type SecurityFindings interface {
+	// SaveSecurityFinding inserts f, or updates the row with the same org and
+	// DedupKey: severity, title, detail and LastSeen change, FirstSeen stays, a
+	// resolved row opens again and a dismissed one stays dismissed.
+	SaveSecurityFinding(ctx context.Context, f SecurityFinding) error
+	GetSecurityFinding(ctx context.Context, orgID, id string) (SecurityFinding, error)
+	// ListSecurityFindings returns up to limit findings, last seen first. An
+	// empty status matches all.
+	ListSecurityFindings(ctx context.Context, orgID string, status FindingStatus, limit int) ([]SecurityFinding, error)
+	SetSecurityFindingStatus(ctx context.Context, orgID, id string, status FindingStatus) error
+	// ResolveSecurityFinding marks an open finding resolved. Any other status
+	// is left alone.
+	ResolveSecurityFinding(ctx context.Context, orgID, id string) error
+	// PruneSecurityFindings removes findings last seen before before.
+	PruneSecurityFindings(ctx context.Context, before time.Time) error
+}
+
+// AdvisoryFeeds keeps the downloaded vulnerability advisories. Writes emit no
+// change signal. Intended for async callers only.
+type AdvisoryFeeds interface {
+	// SaveAdvisoryFeed inserts or replaces the row of f.Source.
+	SaveAdvisoryFeed(ctx context.Context, f AdvisoryFeed) error
+	ListAdvisoryFeeds(ctx context.Context) ([]AdvisoryFeed, error)
 }
 
 // Store is the persistence contract. Every List method returns rows ordered by
@@ -276,6 +307,8 @@ type Store interface {
 	Settings
 	Audit
 	Usage
+	SecurityFindings
+	AdvisoryFeeds
 
 	// InTx runs fn against a transactional view. It commits when fn returns
 	// nil and rolls back on an error or a panic. Change signals are emitted

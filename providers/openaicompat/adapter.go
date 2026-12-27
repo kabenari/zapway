@@ -155,6 +155,11 @@ func (a *Adapter) MapError(resp *http.Response, body []byte) *gwerr.Error {
 // performs the request and maps a non-2xx reply through the error mapper. It
 // returns the open 2xx response and the credential id used.
 func (a *Adapter) send(ctx context.Context, method, path string, body []byte, accept string) (*http.Response, string, error) {
+	return a.sendTyped(ctx, method, path, "application/json", body, accept)
+}
+
+// sendTyped is send with a body that is not JSON.
+func (a *Adapter) sendTyped(ctx context.Context, method, path, contentType string, body []byte, accept string) (*http.Response, string, error) {
 	var cred provider.Credential
 	if a.secret {
 		c, err := a.creds.Pick(ctx)
@@ -175,7 +180,7 @@ func (a *Adapter) send(ctx context.Context, method, path string, body []byte, ac
 		return nil, cred.ID, gwerr.Wrap(gwerr.KindUpstream, err)
 	}
 	if body != nil {
-		hreq.Header.Set("Content-Type", "application/json")
+		hreq.Header.Set("Content-Type", contentType)
 	}
 	hreq.Header.Set("Accept", accept)
 	hreq.Header.Set("User-Agent", "zapway")

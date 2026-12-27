@@ -8,6 +8,15 @@ import (
 	"database/sql"
 )
 
+type AdvisoryFeed struct {
+	Source         string
+	FetchedAt      int64
+	AttemptedAt    int64
+	ComponentsHash string
+	Error          string
+	Advisories     string
+}
+
 type Alias struct {
 	ID        string
 	OrgID     string
@@ -176,6 +185,21 @@ type ResponseAffinity struct {
 	Slug         string
 	Tokens       int64
 	ExpiresAt    int64
+}
+
+type SecurityFinding struct {
+	ID          string
+	OrgID       string
+	DedupKey    string
+	Kind        string
+	Severity    string
+	SubjectType string
+	SubjectID   string
+	Title       string
+	Detail      string
+	Status      string
+	FirstSeen   int64
+	LastSeen    int64
 }
 
 type ServiceAccount struct {

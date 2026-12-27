@@ -34,6 +34,12 @@ type AdmitRequest struct {
 	// is ever returned, and in strict mode a reservation that does not fit is
 	// rejected as a plain budget error (QuotaError with Strict false).
 	NoOutput bool
+	// Unit says how the request is metered; the zero value is tokens. It
+	// decides which price a budget needs.
+	Unit pricing.Unit
+	// Characters and AudioMillis are what an audio request is estimated to use.
+	Characters  int
+	AudioMillis int64
 }
 
 // AdmitterOptions configure NewAdmitter.
@@ -402,7 +408,7 @@ func (a *Admitter) reserve(t *Ticket, req AdmitRequest, eff *Effective, now time
 	}
 	for _, h := range es {
 		for i, r := range req.Rates {
-			if (h.provider == "" || h.provider == providerOf(i)) && !r.Priced() {
+			if (h.provider == "" || h.provider == providerOf(i)) && !r.PricedFor(req.Unit) {
 				return 0, ErrUnpriced
 			}
 		}
@@ -421,7 +427,8 @@ func (a *Admitter) reserve(t *Ticket, req AdmitRequest, eff *Effective, now time
 			if (provider != "" && provider != p) || slices.Contains(dropped, p) {
 				continue
 			}
-			m = max(m, r.Cost(canonical.Usage{PromptTokens: in, CompletionTokens: tokens}))
+			m = max(m, r.Cost(canonical.Usage{PromptTokens: in, CompletionTokens: tokens,
+				Characters: req.Characters, AudioMillis: req.AudioMillis}))
 		}
 		return m
 	}

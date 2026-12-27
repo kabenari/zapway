@@ -1,0 +1,38 @@
+{
+  "name": "speech_basic",
+  "kind": "speech",
+  "request": {
+    "model": "",
+    "messages": null
+  },
+  "speech": {
+    "model": "test-model",
+    "input": "Hello there.",
+    "voice": "alloy",
+    "response_format": "mp3"
+  },
+  "upstream": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "audio/mpeg"
+    },
+    "body_text": "synthetic-audio-bytes"
+  },
+  "check": {
+    "method": "POST",
+    "path": "/v1/speak",
+    "headers_present": [
+      "Content-Type"
+    ],
+    "query": {
+      "encoding": "mp3",
+      "model": "test-model"
+    },
+    "body_contains": [
+      "\"text\":\"Hello there.\""
+    ]
+  },
+  "expect": {
+    "speech": "synthetic-audio-bytes"
+  }
+}

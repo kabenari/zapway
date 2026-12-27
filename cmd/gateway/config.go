@@ -94,6 +94,9 @@ type config struct {
 	// -allowed-private-hosts, GW_ALLOWED_PRIVATE_HOSTS (comma separated host
 	// names, IPs or CIDRs). Nil allows none.
 	Guard *netguard.Guard
+	// SecurityChecksOff stops the background checks: -security-checks,
+	// GW_SECURITY_CHECKS, on|off, default on.
+	SecurityChecksOff bool
 	// Alerts are the budget alert channels, from the GW_ALERT_* environment
 	// variables only: they carry tokens and a password. Nil means no alerts. A
 	// pointer keeps config comparable.
@@ -163,7 +166,7 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 		}
 	}
 
-	var level, allowedHosts, identityHosts string
+	var level, allowedHosts, identityHosts, checks string
 	fs := flag.NewFlagSet("gateway", flag.ContinueOnError)
 	var adminEmail string
 	fs.StringVar(&adminEmail, "admin-email", getenv("GW_ADMIN_EMAIL"), "email of the first admin, created on first start with GW_ADMIN_PASSWORD (env GW_ADMIN_EMAIL)")
@@ -190,6 +193,7 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 	fs.IntVar(&cfg.UsageQueueSize, "usage-queue-size", usageQueue, "usage event queue capacity; when full, bodies are dropped first and counters are kept (env GW_USAGE_QUEUE_SIZE)")
 	fs.StringVar(&cfg.PublicURL, "public-url", getenv("GW_PUBLIC_URL"), "URL clients use to reach the data plane, shown in playground code snippets; https also marks the admin session cookie Secure (env GW_PUBLIC_URL)")
 	fs.StringVar(&cfg.PricingOverride, "pricing-override", getenv("GW_PRICING_OVERRIDE"), "operator price override file; default pricing.override.yaml beside -db-path (env GW_PRICING_OVERRIDE)")
+	fs.StringVar(&checks, "security-checks", envOr("GW_SECURITY_CHECKS", "on"), "background checks for unusual usage and unsafe settings: on or off (env GW_SECURITY_CHECKS)")
 	fs.BoolVar(&showVersion, "version", false, "print version and exit")
 	fs.BoolVar(&cfg.Healthcheck, "healthcheck", false, "probe /readyz on the data plane and exit 0 or 1; for container healthchecks")
 
@@ -221,6 +225,13 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 	}
 	if len(senders) > 0 {
 		cfg.Alerts = &alertChannels{senders}
+	}
+	switch checks {
+	case "on":
+	case "off":
+		cfg.SecurityChecksOff = true
+	default:
+		return config{}, false, fmt.Errorf("invalid security-checks %q: want on or off", checks)
 	}
 	cfg.LogLevel, err = parseLevel(level)
 	if err != nil {

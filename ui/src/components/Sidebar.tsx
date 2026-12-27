@@ -13,6 +13,7 @@ const groups = [
       { to: "/analytics", label: "Analytics" },
       { to: "/logs", label: "Logs" },
       { to: "/audit", label: "Audit" },
+      { to: "/security", label: "Security" },
     ],
   },
   {

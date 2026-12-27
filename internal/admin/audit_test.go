@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/zapway/zapway/internal/admin"
+	"github.com/zapway/zapway/internal/store"
 )
 
 type auditEvent struct {
@@ -256,6 +257,17 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	do("deleteProvider", "DELETE", "/providers/"+provider, nil, 204)
 	do("deleteServiceAccount", "DELETE", "/service-accounts/"+sa, nil, 204)
 	do("deleteTeam", "DELETE", "/teams/"+team, nil, 204)
+
+	if err := f.st.SaveSecurityFinding(t.Context(), store.SecurityFinding{ID: "find_1", OrgID: f.orgID, DedupKey: "d",
+		Kind: "key_unused", Severity: store.SeverityLow, Title: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	do("updateSecurityFinding", "PATCH", "/security/findings/find_1", map[string]any{"status": "dismissed"}, 200)
+
+	_, e = do("putAdvisories", "PUT", "/security/advisories", map[string]any{"enabled": false}, 200)
+	if e.Detail.Changes["enabled"] != false {
+		t.Errorf("putAdvisories event = %+v", e)
+	}
 
 	// Logins: the user, a wrong password, and an email that matches nobody.
 	login := f.login("bo@example.com", pw2, nil, "")

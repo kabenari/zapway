@@ -431,3 +431,77 @@ type UsageRollup struct {
 	// LatencyBuckets holds non-cumulative counts, indexed by LatencyBucket.
 	LatencyBuckets [10]int64
 }
+
+// Severity ranks a security finding.
+type Severity string
+
+// Finding severities.
+const (
+	SeverityLow    Severity = "low"
+	SeverityMedium Severity = "medium"
+	SeverityHigh   Severity = "high"
+)
+
+// FindingStatus is where a security finding stands.
+type FindingStatus string
+
+// Finding statuses. A resolved finding opens again when the problem returns; a
+// dismissed one stays dismissed.
+const (
+	FindingOpen      FindingStatus = "open"
+	FindingResolved  FindingStatus = "resolved"
+	FindingDismissed FindingStatus = "dismissed"
+)
+
+// Valid reports whether s is a known finding status.
+func (s FindingStatus) Valid() bool {
+	switch s {
+	case FindingOpen, FindingResolved, FindingDismissed:
+		return true
+	}
+	return false
+}
+
+// SecurityFinding is one problem the security checks found. Detail holds the
+// evidence and must never hold secrets or request/response bodies.
+type SecurityFinding struct {
+	ID    string
+	OrgID string
+	// DedupKey names the problem, unique within the org.
+	DedupKey    string
+	Kind        string
+	Severity    Severity
+	SubjectType string
+	SubjectID   string
+	Title       string
+	Detail      json.RawMessage
+	Status      FindingStatus
+	FirstSeen   time.Time
+	LastSeen    time.Time
+}
+
+// HourlyUsage is one key's usage of one provider and model with one status in
+// one clock hour.
+type HourlyUsage struct {
+	Hour        time.Time
+	KeyID       string
+	Provider    string
+	Model       string
+	Status      int
+	Requests    int64
+	CostNanoUSD int64
+}
+
+// AdvisoryFeed is the stored copy of one vulnerability advisory source.
+type AdvisoryFeed struct {
+	Source string
+	// FetchedAt is when Advisories was downloaded; zero if never.
+	FetchedAt time.Time
+	// AttemptedAt is the last download try.
+	AttemptedAt time.Time
+	// ComponentsHash names the component set Advisories was cut down to.
+	ComponentsHash string
+	// Error says why the last try failed; "" when it worked.
+	Error      string
+	Advisories json.RawMessage
+}

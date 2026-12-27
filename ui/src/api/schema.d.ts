@@ -658,6 +658,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/security/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the security checks found, last seen first */
+        get: operations["listSecurityFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/security/findings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Dismiss a finding, or open it again */
+        patch: operations["updateSecurityFinding"];
+        trace?: never;
+    };
+    "/security/advisories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether advisory downloads are allowed, and how old the copies are */
+        get: operations["getAdvisories"];
+        /**
+         * Allow or stop the advisory downloads
+         * @description Off by default. When allowed, the gateway downloads public advisory lists once a day from osv-vulnerabilities.storage.googleapis.com and api.github.com, and matches them locally.
+         */
+        put: operations["putAdvisories"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/keys/{id}/policy": {
         parameters: {
             query?: never;
@@ -1866,11 +1923,13 @@ export interface components {
             data: components["schemas"]["Credential"][];
             next_after: string | null;
         };
-        /** @description Per-model prices in USD per 1M tokens. Each field set here replaces the shipped catalogue's and the operator override file's price for that field; {} means no override. */
+        /** @description Per-model prices in USD: per 1M tokens, per minute of audio (transcription) and per 1M characters (speech). Each field set here replaces the shipped catalogue's and the operator override file's price for that field; {} means no override. */
         PricingOverride: {
             input_per_mtok?: number;
             output_per_mtok?: number;
             cached_input_per_mtok?: number;
+            per_minute?: number;
+            per_million_characters?: number;
         };
         Model: {
             id: string;
@@ -2113,6 +2172,48 @@ export interface components {
             detail: {
                 [key: string]: unknown;
             };
+        };
+        SecurityFinding: {
+            id: string;
+            /** @description for example cost_spike */
+            kind: string;
+            /** @enum {string} */
+            severity: "low" | "medium" | "high";
+            subject_type: string;
+            subject_id: string;
+            title: string;
+            /** @description evidence; never secrets or bodies */
+            detail: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            status: "open" | "resolved" | "dismissed";
+            /** Format: date-time */
+            first_seen: string;
+            /** Format: date-time */
+            last_seen: string;
+        };
+        SecurityFindingList: {
+            data: components["schemas"]["SecurityFinding"][];
+            checks_enabled: boolean;
+            /** Format: date-time */
+            last_scan: string | null;
+        };
+        Advisories: {
+            enabled: boolean;
+            /** @description parts of the gateway matched against advisories */
+            components: number;
+            sources: {
+                source: string;
+                /**
+                 * Format: date-time
+                 * @description age of the copy in use
+                 */
+                fetched_at: string | null;
+                /** Format: date-time */
+                attempted_at: string | null;
+                error: string;
+            }[];
         };
         AuditList: {
             data: components["schemas"]["AuditEvent"][];
@@ -3829,6 +3930,119 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listSecurityFindings: {
+        parameters: {
+            query?: {
+                status?: "open" | "resolved" | "dismissed" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. At most 1000 findings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityFindingList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateSecurityFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    status: "open" | "dismissed";
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityFinding"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdvisories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Advisories"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putAdvisories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Advisories"];
                 };
             };
             400: components["responses"]["Error"];
