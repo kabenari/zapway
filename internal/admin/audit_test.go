@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/zapway/zapway/internal/admin"
+	"github.com/zapway/zapway/internal/skills"
 	"github.com/zapway/zapway/internal/store"
 )
 
@@ -253,6 +254,19 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	do("putKeyMCPServers", "PUT", "/keys/"+key+"/mcp-servers", map[string]any{"server_ids": []string{server}}, 200)
 	do("deleteMCPServer", "DELETE", "/mcp-servers/"+server, nil, 204)
 
+	const skillText = "---\nname: triage\ndescription: d\n---\nSENTINEL-SKILL-BODY"
+	skill, _ := do("createSkill", "POST", "/skills", map[string]any{"skill_md": skillText}, 201)
+	do("createSkillVersion", "POST", "/skills/"+skill+"/versions", map[string]any{"skill_md": skillText}, 201)
+	do("submitSkillVersion", "POST", "/skills/"+skill+"/versions/2/submit", nil, 200)
+	do("approveSkillVersion", "POST", "/skills/"+skill+"/versions/2/approve", nil, 200)
+	do("rejectSkillVersion", "POST", "/skills/"+skill+"/versions/2/reject", map[string]any{"note": "private-note"}, 200)
+	do("deleteSkill", "DELETE", "/skills/"+skill, nil, 204)
+	zipped, err := skills.WriteZip("imported", []skills.File{{Path: "SKILL.md", Data: []byte("---\nname: imported\ndescription: d\n---\n")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	do("importSkill", "POST", "/skill-imports", map[string]any{"archive": zipped}, 201)
+
 	do("deleteKey", "DELETE", "/keys/"+key, nil, 204)
 	do("deleteLimitPolicy", "DELETE", "/limit-policies/"+tier, nil, 204)
 	do("deleteSharedBudget", "DELETE", "/shared-budgets/"+shared, nil, 204)
@@ -317,7 +331,7 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	}
 	all := strings.Join(details, "\n") + f.logs.String()
 	for _, secret := range []string{pw1, pw2, pw3, upstream, rotated, mcpSecret, created.Key, session.Token, f.token,
-		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note"} {
+		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note", "SENTINEL-SKILL-BODY"} {
 		if strings.Contains(all, secret) {
 			t.Errorf("audit detail or log holds %q", secret)
 		}

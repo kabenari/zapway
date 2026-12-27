@@ -299,6 +299,14 @@ admin_smoke() {
     && pass "audit records writes without secrets" || fail "audit records writes without secrets" "HTTP $HTTP_CODE"
 
   # Cleanup always runs. Deleting the provider cascades to credentials and models.
+  # WI-67. A skill is written, exported and removed; nothing in it runs.
+  http POST "$A/skills" '{"skill_md":"---\nname: smoke-skill\ndescription: Smoke test.\n---\nSay ok.\n"}' "$AH"
+  if [[ "$HTTP_CODE" == 201 ]]; then
+    local id_s; id_s="$(jq -r '.id' <<<"$HTTP_BODY")"
+    http GET "$A/skills/$id_s/versions/1/export" "" "$AH"
+    [[ "$HTTP_CODE" == 200 ]] && pass "skill write and export" || fail "skill export" "HTTP $HTTP_CODE"
+    http DELETE "$A/skills/$id_s" "" "$AH"
+  else fail "skill create" "HTTP $HTTP_CODE"; fi
   [[ -n "$id_k" ]] && http DELETE "$A/keys/$id_k" "" "$AH"
   [[ -n "$id_p" ]] && http DELETE "$A/providers/$id_p" "" "$AH"
   http POST "$A/auth/logout" "" "$AH"

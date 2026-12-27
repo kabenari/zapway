@@ -38,6 +38,7 @@ const groups = [
     links: [
       { to: "/playground", label: "Playground" },
       { to: "/mcp-servers", label: "MCP servers" },
+      { to: "/skills", label: "Skills" },
     ],
   },
 ] as const;
@@ -52,8 +53,11 @@ function subscribe(onChange: () => void) {
 
 const isPhone = () => window.matchMedia?.(PHONE).matches ?? false;
 
-/** A member's sidebar holds their keys only. */
-const memberGroups = [{ name: "Access", links: [{ to: "/keys", label: "Keys" }] }] as const;
+/** A member's sidebar holds their keys and the skills library. */
+const memberGroups = [
+  { name: "Access", links: [{ to: "/keys", label: "Keys" }] },
+  { name: "Tools", links: [{ to: "/skills", label: "Skills" }] },
+] as const;
 
 interface SidebarProps {
   member?: boolean;

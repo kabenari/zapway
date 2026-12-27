@@ -476,6 +476,24 @@ curl -s "$GW_URL/mcp" -H "Authorization: Bearer $GW_KEY" \
 - Only tools are proxied: no resources, prompts, or server requests for input.
   Per-tool rules are not included.
 
+### Skills
+
+The **Skills** page keeps skills in the open
+[Agent Skills format](https://agentskills.io/specification): write a
+`SKILL.md`, or import and export a zip of the skill folder.
+
+- A member or admin writes skills. A new version is a draft only its author (and
+  admins) see. Submitted and approved by an admin, it is shared. Editing makes a
+  new draft; the approved version stays until the new one is approved.
+- **Test** sends the instructions and one input to a model on a virtual key. An
+  unapproved version runs only for its author on their own key. No tool is
+  offered.
+- Scripts and other files are kept and exported unchanged. Nothing is ever run.
+- Limits: zip 2 MiB, 4 MiB unpacked, 1 MiB per file, 100 files. Links, paths
+  leaving the folder and clashing names are refused.
+- Skills are stored in the database as written, not encrypted. Do not put
+  secrets in them.
+
 ### Async jobs
 
 `POST /v1/jobs` with a virtual key takes
