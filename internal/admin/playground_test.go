@@ -25,6 +25,10 @@ func (l *lazyRunner) RunPlayground(ctx context.Context, w http.ResponseWriter, r
 	return l.g.RunPlayground(ctx, w, r)
 }
 
+func (l *lazyRunner) RunAsKey(ctx context.Context, w http.ResponseWriter, r dataplane.JobRequest) (telemetry.Event, error) {
+	return l.g.RunAsKey(ctx, w, r)
+}
+
 type pgFx struct {
 	*fx
 	runner *lazyRunner

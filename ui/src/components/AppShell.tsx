@@ -23,10 +23,10 @@ export function AppShell() {
   };
 
   const user = me.data;
-  // Members see their own keys and key pages; viewers have no pages yet.
+  // Members see their own keys, key pages and skills; viewers have no pages yet.
   const member = user?.role === "member";
   if (user && user.role !== "admin" && !member) return <RoleNotice onSignOut={signOut} />;
-  if (member && !/^\/keys(\/|$)/.test(path)) return <Navigate to="/keys" />;
+  if (member && !/^\/(keys|skills)(\/|$)/.test(path)) return <Navigate to="/keys" />;
 
   return (
     <div className="min-h-screen md:flex">

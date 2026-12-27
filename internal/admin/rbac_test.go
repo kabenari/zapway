@@ -86,6 +86,10 @@ var roleMatrix = map[string]string{
 	"getAdvisories": "av", "putAdvisories": "a",
 	"getModelWatch": "av", "putModelFeed": "a",
 
+	"listSkills": "amv", "createSkill": "am", "importSkill": "am", "getSkill": "amv", "deleteSkill": "am",
+	"createSkillVersion": "am", "submitSkillVersion": "am", "approveSkillVersion": "a", "rejectSkillVersion": "a",
+	"testSkillVersion": "am", "exportSkillVersion": "amv",
+
 	"listMCPServers": "av", "createMCPServer": "a", "updateMCPServer": "a", "deleteMCPServer": "a",
 	"getKeyMCPServers": "amv", "putKeyMCPServers": "a",
 	"listPlaygroundTools": "am", "callPlaygroundTool": "am", "runPlaygroundToolChat": "am",

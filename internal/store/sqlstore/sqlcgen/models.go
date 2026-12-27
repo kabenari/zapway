@@ -285,6 +285,28 @@ type SharedBudget struct {
 	UpdatedAt  int64
 }
 
+type Skill struct {
+	ID        string
+	OrgID     string
+	Name      string
+	OwnerID   string
+	CreatedAt int64
+}
+
+type SkillVersion struct {
+	SkillID      string
+	Number       int64
+	AuthorID     string
+	Description  string
+	AllowedTools string
+	Files        string
+	Status       string
+	Note         string
+	DecidedBy    string
+	CreatedAt    int64
+	DecidedAt    int64
+}
+
 type SsoConnection struct {
 	ID        string
 	OrgID     string

@@ -105,6 +105,14 @@ var auditedOps = map[string]auditOp{
 	"putModelFeed":          {action: "model_watch.feed_set", resource: "org"},
 	"updateSecurityFinding": {action: "security_finding.update", resource: "security_finding", idParam: "id"},
 
+	"createSkill":         {action: "skill.create", resource: "skill"},
+	"importSkill":         {action: "skill.import", resource: "skill"},
+	"createSkillVersion":  {action: "skill.edit", resource: "skill", idParam: "id"},
+	"submitSkillVersion":  {action: "skill.submit", resource: "skill", idParam: "id"},
+	"approveSkillVersion": {action: "skill.approve", resource: "skill", idParam: "id"},
+	"rejectSkillVersion":  {action: "skill.reject", resource: "skill", idParam: "id"},
+	"deleteSkill":         {action: "skill.delete", resource: "skill", idParam: "id"},
+
 	"createMCPServer":  {action: "mcp_server.create", resource: "mcp_server"},
 	"updateMCPServer":  {action: "mcp_server.update", resource: "mcp_server", idParam: "id"},
 	"deleteMCPServer":  {action: "mcp_server.delete", resource: "mcp_server", idParam: "id"},
@@ -135,6 +143,7 @@ var auditExempt = map[string]bool{
 	"apply":                  true, // records one event per change, through the routes it calls
 	// The playground's tool calls and tool chat, like runPlayground.
 	"callPlaygroundTool":    true,
+	"testSkillVersion":      true, // spends; its cost is in usage
 	"runPlaygroundToolChat": true,
 }
 
