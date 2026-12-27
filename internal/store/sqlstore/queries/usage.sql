@@ -38,3 +38,16 @@ WHERE (sqlc.arg(granularity) = '' OR granularity = sqlc.arg(granularity))
   AND bucket_start >= sqlc.arg(from_ts)
   AND bucket_start < sqlc.arg(to_ts)
 ORDER BY bucket_start, granularity, key_id, user_id, team_id, provider, model, status, tag;
+
+-- name: ListHourlyUsage :many
+SELECT
+    CAST(bucket_start - bucket_start % 3600 AS BIGINT) AS hour,
+    key_id, provider, model, status,
+    CAST(SUM(requests) AS BIGINT) AS requests,
+    CAST(SUM(cost_nanousd) AS BIGINT) AS cost_nanousd
+FROM usage_rollups
+WHERE granularity = 'minute' AND tag = '' AND key_id <> ''
+  AND bucket_start >= sqlc.arg(from_ts)
+  AND bucket_start < sqlc.arg(to_ts)
+GROUP BY 1, key_id, provider, model, status
+ORDER BY 1, key_id, provider, model, status;

@@ -62,7 +62,7 @@ func postChat(t *testing.T, addr, key, body string) (int, string) {
 // seedGatewayStore opens a temp SQLite store seeded with one org, an
 // "ollama" provider pointing at upstream, one model and one virtual key. It
 // returns the store, the generated key and the stored key's id.
-func seedGatewayStore(t *testing.T, upstream string) (*sqlite.Store, secrets.GeneratedKey, string) {
+func seedGatewayStore(t testing.TB, upstream string) (*sqlite.Store, secrets.GeneratedKey, string) {
 	t.Helper()
 	ctx := t.Context()
 	st, err := sqlite.Open(ctx, sqlite.Options{Path: filepath.Join(t.TempDir(), "gw.db")})
@@ -97,7 +97,7 @@ func seedGatewayStore(t *testing.T, upstream string) (*sqlite.Store, secrets.Gen
 // stated limits is refused.
 const unlimitedKey = `{"allow":["*"],"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":true}`
 
-func allowUnlimited(t *testing.T, st store.Store, keyID string) {
+func allowUnlimited(t testing.TB, st store.Store, keyID string) {
 	t.Helper()
 	if _, err := st.UpsertPolicy(t.Context(), store.ScopeKey, keyID, json.RawMessage(unlimitedKey)); err != nil {
 		t.Fatal(err)

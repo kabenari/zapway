@@ -101,6 +101,9 @@ var auditedOps = map[string]auditOp{
 	"updateConfig": {action: "config.update", resource: "config", idParam: "id"},
 	"deleteConfig": {action: "config.delete", resource: "config", idParam: "id"},
 
+	"putAdvisories":         {action: "security.advisories_set", resource: "org"},
+	"updateSecurityFinding": {action: "security_finding.update", resource: "security_finding", idParam: "id"},
+
 	"createAlias": {action: "alias.create", resource: "alias"},
 	"updateAlias": {action: "alias.update", resource: "alias", idParam: "id"},
 	"deleteAlias": {action: "alias.delete", resource: "alias", idParam: "id"},
@@ -136,7 +139,7 @@ var auditSafeFields = func() map[string]bool {
 		period limit_usd budgets unlimited_budget budget_ids allowed_models rate_limits rpm tpm
 		policy_id budget_mode denied_models provider_budget_ids request_logging
 		allow deny required_metadata budget_enforcement default_output_reservation tracing zero_retention
-		models deployments model capabilities`) {
+		models deployments model capabilities status`) {
 		m[f] = true
 	}
 	return m

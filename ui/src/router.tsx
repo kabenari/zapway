@@ -25,6 +25,7 @@ import { LogsPage } from "@/pages/LogsPage";
 import { ModelsPage } from "@/pages/ModelsPage";
 import { ProviderDetailPage } from "@/pages/ProviderDetailPage";
 import { ProvidersPage } from "@/pages/ProvidersPage";
+import { SecurityPage } from "@/pages/SecurityPage";
 import { ServiceAccountPage } from "@/pages/ServiceAccountPage";
 import { TeamDetailPage } from "@/pages/TeamDetailPage";
 import { TeamsPage } from "@/pages/TeamsPage";
@@ -74,6 +75,7 @@ const overviewRoute = createRoute({ getParentRoute: () => appRoute, path: "/over
 const analyticsRoute = createRoute({ getParentRoute: () => appRoute, path: "/analytics", component: AnalyticsPage });
 const logsRoute = createRoute({ getParentRoute: () => appRoute, path: "/logs", component: LogsPage });
 const auditRoute = createRoute({ getParentRoute: () => appRoute, path: "/audit", component: AuditPage });
+const securityRoute = createRoute({ getParentRoute: () => appRoute, path: "/security", component: SecurityPage });
 const providersRoute = createRoute({ getParentRoute: () => appRoute, path: "/providers", component: ProvidersPage });
 const providerRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -113,7 +115,7 @@ const playgroundRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   loginRoute,
   indexRoute,
-  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute]),
+  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, securityRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute]),
 ]);
 
 declare module "@tanstack/react-router" {

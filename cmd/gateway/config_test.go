@@ -409,3 +409,15 @@ func TestAlertChannelSettings(t *testing.T) {
 		t.Fatalf("listed loopback webhook: %+v, %v", cfg.Alerts, err)
 	}
 }
+
+func TestParseConfigSecurityChecks(t *testing.T) {
+	for value, off := range map[string]bool{"": false, "on": false, "off": true} {
+		cfg, _, err := parseConfig(nil, envFrom(map[string]string{"GW_SECURITY_CHECKS": value}), &bytes.Buffer{})
+		if err != nil || cfg.SecurityChecksOff != off {
+			t.Errorf("GW_SECURITY_CHECKS=%q: off = %v, err = %v", value, cfg.SecurityChecksOff, err)
+		}
+	}
+	if _, _, err := parseConfig([]string{"-security-checks", "no"}, envFrom(nil), &bytes.Buffer{}); err == nil {
+		t.Error("an unknown value was accepted")
+	}
+}

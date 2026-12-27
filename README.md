@@ -490,6 +490,23 @@ levels apply together. Set it with the admin API; there is no UI form yet.
   count only. The request log keeps the redacted text, and no bodies at all
   after a block or an audit match.
 
+### Security checks
+
+Every five minutes the gateway looks at stored usage totals and settings,
+without AI and without calling out: a key spending or calling far more than it
+normally does, jumps in errors or refusals, first use of a model, unusual hours,
+dormant keys waking up, and unsafe settings. Findings are listed on the Security
+page and change nothing. Turn the checks off with `GW_SECURITY_CHECKS=off`
+(flag `-security-checks`).
+
+The same page can check the gateway's own components for reported
+vulnerabilities. This is off until an admin allows it there, because it needs
+the internet: once a day the gateway downloads the public
+[OSV](https://osv.dev) lists for Go and npm (the npm one is about 230 MB) and
+the project's GitHub advisories, and matches them locally. Nothing about the
+installation is sent. A failed download keeps the last copy and the page shows
+its age.
+
 ### First admin and the admin API
 
 The admin plane (`:8081`) serves a REST API under `/api/v1`, described by an

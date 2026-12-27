@@ -82,6 +82,8 @@ var roleMatrix = map[string]string{
 
 	"getOrgPolicy": "av", "putOrgPolicy": "a", "getTeamPolicy": "amv", "putTeamPolicy": "a",
 	"listLogs": "a", "getLog": "a", "listAuditEvents": "a",
+	"listSecurityFindings": "av", "updateSecurityFinding": "a",
+	"getAdvisories": "av", "putAdvisories": "a",
 }
 
 // concretePath fills every {name} of a route pattern with an id that matches
