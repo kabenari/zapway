@@ -508,6 +508,17 @@ the project's GitHub advisories, and matches them locally. Nothing about the
 installation is sent. A failed download keeps the last copy and the page shows
 its age.
 
+### Model watch
+
+The Models page also lists set-up models that their provider removed, is
+retiring or does not offer in their region, and models set up twice, and sends
+each once through the budget alert channels. To do that the gateway reads each
+provider's model list once a day with its stored credentials (Bedrock needs
+`bedrock:ListFoundationModels`). Nothing is changed or disabled. A public
+retirement feed, deprecations.info, adds shutdown dates only after an admin
+allows it on that page. Turn the model watch off with `GW_MODEL_WATCH=off`
+(flag `-model-watch`).
+
 ### Audio and decisions
 
 - `POST /v1/audio/speech` and `POST /v1/audio/transcriptions` take OpenAI's

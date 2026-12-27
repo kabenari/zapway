@@ -5,6 +5,7 @@ import { useModelSlugs } from "@/api/wi24Queries";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { ModelTest } from "@/components/ModelTest";
+import { ModelWatch } from "@/components/ModelWatch";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
@@ -153,6 +154,7 @@ export function ModelsPage() {
           </TBody>
         </Table>
       )}
+      <ModelWatch />
       <ConfirmDialog
         open={deleting !== undefined}
         title={`Delete model ${deleting?.name ?? ""}?`}

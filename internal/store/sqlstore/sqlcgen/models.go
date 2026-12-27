@@ -98,6 +98,22 @@ type Model struct {
 	UpdatedAt       int64
 }
 
+type ModelAlert struct {
+	Problem string
+	Stage   string
+	FiredAt int64
+}
+
+type ModelListing struct {
+	Source      string
+	Fingerprint string
+	FetchedAt   int64
+	AttemptedAt int64
+	Unsupported int64
+	Error       string
+	Models      string
+}
+
 type Org struct {
 	ID        string
 	Slug      string

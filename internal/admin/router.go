@@ -176,6 +176,8 @@ func (a *api) routes() []route {
 		{http.MethodPatch, "/security/findings/{id}", "updateSecurityFinding", accAdmin, a.updateSecurityFinding},
 		{http.MethodGet, "/security/advisories", "getAdvisories", accRead, a.getAdvisories},
 		{http.MethodPut, "/security/advisories", "putAdvisories", accAdmin, a.putAdvisories},
+		{http.MethodGet, "/model-watch", "getModelWatch", accRead, a.getModelWatch},
+		{http.MethodPut, "/model-watch/feed", "putModelFeed", accAdmin, a.putModelFeed},
 		{http.MethodGet, "/playground/info", "getPlaygroundInfo", accAll, a.getPlaygroundInfo},
 		{http.MethodPost, "/playground/run", "runPlayground", accUse, a.runPlayground},
 		{http.MethodPost, "/playground/embed", "runPlaygroundEmbedding", accUse, a.runPlaygroundEmbedding},

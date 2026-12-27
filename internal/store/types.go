@@ -505,3 +505,19 @@ type AdvisoryFeed struct {
 	Error      string
 	Advisories json.RawMessage
 }
+
+// ModelListing is the cached model list of one provider, or of the public
+// retirement feed.
+type ModelListing struct {
+	// Source is a provider id, or the feed's name.
+	Source string
+	// Fingerprint names the destination the list was read from.
+	Fingerprint string
+	// FetchedAt is when Models was read; zero if never.
+	FetchedAt   time.Time
+	AttemptedAt time.Time
+	// Unsupported marks a provider type without model discovery.
+	Unsupported bool
+	Error       string
+	Models      json.RawMessage
+}

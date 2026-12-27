@@ -572,10 +572,26 @@ func TestPoolReportAndCredentialRotation(t *testing.T) {
 	}
 }
 
-func TestListModelsNotSupported(t *testing.T) {
-	a := initAdapter(t, modeIAMRole, testSettings, "http://127.0.0.1:1", nil)
+// A custom base URL has no known control plane, so nothing is sent to it.
+func TestListModelsNotSupportedOnCustomHost(t *testing.T) {
+	a := initAdapter(t, modeIAMRole, testSettings, "https://runtime.example.com", nil)
 	if _, err := a.ListModels(context.Background()); !errors.Is(err, provider.ErrNotSupported) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestListModelsReadsLifecycle(t *testing.T) {
+	rt := newFakeRuntime(t, 200, nil, []byte(`{"modelSummaries":[
+		{"modelId":"b.old-v1:0","modelName":"Old","modelLifecycle":{"status":"LEGACY","endOfLifeTime":"2027-03-01T00:00:00Z"}},
+		{"modelId":"a.new-v1:0","modelLifecycle":{"status":"ACTIVE","endOfLifeTime":1798761600}}]}`))
+	a := initAdapter(t, modeAccessKey, testSettings, rt.URL, keyPool(accessKeyBlob(false)))
+	got, err := a.ListModels(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID != "a.new-v1:0" || got[0].Deprecated || got[0].ShutdownAt.Year() != 2027 ||
+		!got[1].Deprecated || got[1].DisplayName != "Old" || got[1].ShutdownAt.Month() != 3 {
+		t.Errorf("models = %+v", got)
 	}
 }
 

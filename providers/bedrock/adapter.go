@@ -203,12 +203,6 @@ func (a *Adapter) MapError(resp *http.Response, body []byte) *gwerr.Error {
 	return mapError(resp, body)
 }
 
-// ListModels is not supported: discovery needs the control-plane endpoint and
-// is part of the admin work (WI-24).
-func (a *Adapter) ListModels(context.Context) ([]provider.ModelInfo, error) {
-	return nil, provider.ErrNotSupported
-}
-
 // pick returns the pool credential for one attempt. Modes without a secret
 // field never touch the pool.
 func (a *Adapter) pick(ctx context.Context) (provider.Credential, error) {
