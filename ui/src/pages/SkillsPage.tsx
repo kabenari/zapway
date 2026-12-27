@@ -8,6 +8,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { SidePanel, Step } from "@/components/SidePanel";
+import { useFilter } from "@/components/FilterBar";
 
 const template = "---\nname: my-skill\ndescription: What it does and when to use it.\n---\n\nWrite the instructions here.\n";
 
@@ -27,6 +28,8 @@ export function SkillsPage() {
   const [text, setText] = useState(template);
   const [writing, setWriting] = useState(false);
   const [open, setOpen] = useState("");
+
+  const filter = useFilter(skills.data ?? [], "skills", (s) => `${s.name} ${s.description} ${s.latest_status}`);
 
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
@@ -88,6 +91,7 @@ export function SkillsPage() {
           }
         />
       )}
+      {filter.bar}
       {skills.data && skills.data.length > 0 && (
         <Table aria-label="Skills">
           <THead>
@@ -99,7 +103,7 @@ export function SkillsPage() {
             </TR>
           </THead>
           <TBody>
-            {skills.data.map((s) => (
+            {filter.shown.map((s) => (
               <TR key={s.id}>
                 <TD>
                   <button type="button" className="link font-mono" onClick={() => setOpen(s.id)}>

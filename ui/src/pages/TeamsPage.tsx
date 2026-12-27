@@ -11,6 +11,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { SidePanel, Step } from "@/components/SidePanel";
+import { useFilter } from "@/components/FilterBar";
 
 function CreateTeam({ label = "Create team", variant = "default" }: { label?: string; variant?: "default" | "outline" }) {
   const save = useSaveTeam();
@@ -60,6 +61,7 @@ function CreateTeam({ label = "Create team", variant = "default" }: { label?: st
 /** TeamsPage lists and creates teams, and holds the organisation's budgets and policy. */
 export function TeamsPage() {
   const q = useTeams();
+  const filter = useFilter(q.data ?? [], "teams", (t) => `${t.name} ${t.slug}`);
   return (
     <section className="space-y-4">
       <PageHeader title="Teams" purpose="Groups of people and programs that share a budget and a policy." action={<CreateTeam />} />
@@ -69,6 +71,7 @@ export function TeamsPage() {
           A team groups people and service accounts, with a budget and policy of its own.
         </EmptyState>
       )}
+      {filter.bar}
       {q.data && q.data.length > 0 && (
         <Table aria-label="Teams">
           <THead>
@@ -78,7 +81,7 @@ export function TeamsPage() {
             </TR>
           </THead>
           <TBody>
-            {q.data.map((t) => (
+            {filter.shown.map((t) => (
               <TR key={t.id}>
                 <TD>
                   <Link to="/teams/$teamId" params={{ teamId: t.id }} className="link font-medium">

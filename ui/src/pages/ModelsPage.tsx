@@ -16,6 +16,7 @@ import { Link } from "@tanstack/react-router";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { SidePanel, Step } from "@/components/SidePanel";
+import { useFilter } from "@/components/FilterBar";
 
 interface Row {
   model: string;
@@ -112,6 +113,7 @@ export function ModelsPage() {
   const [editing, setEditing] = useState<ModelDeployment | null>();
   const [deleting, setDeleting] = useState<ModelDeployment>();
   const rows = models.data ?? [];
+  const filter = useFilter(rows, "models", (m) => `${m.name} ${m.deployments.map((d) => d.model).join(" ")}`);
   return (
     <section className="space-y-4">
       <PageHeader
@@ -138,6 +140,7 @@ export function ModelsPage() {
           Optional: clients can already call a provider&apos;s models as provider/model. A name here spreads requests over several.
         </EmptyState>
       )}
+      {filter.bar}
       {rows.length > 0 && (
         <Table aria-label="Models">
           <THead>
@@ -148,7 +151,7 @@ export function ModelsPage() {
             </TR>
           </THead>
           <TBody>
-            {rows.map((m) => (
+            {filter.shown.map((m) => (
               <TR key={m.id}>
                 <TD className="font-mono">{m.name}</TD>
                 <TD className="space-y-2">

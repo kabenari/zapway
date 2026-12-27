@@ -168,6 +168,7 @@ export function PlaygroundPage() {
   const [columns, setColumns] = useState<Column[]>([emptyColumn(1)]);
   const nextId = useRef(2);
   const controllers = useRef(new Map<number, AbortController>());
+  const replies = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const live = controllers.current;
@@ -287,6 +288,8 @@ export function PlaygroundPage() {
     }
     if (shown.some((c) => !modelOf(c))) return setProblem("Add a model first.");
     shown.forEach((c) => void runColumn(c, text));
+    // On a narrow screen the replies are below the form.
+    replies.current?.scrollIntoView?.({ block: "nearest" });
   };
 
   const submit = (ev: FormEvent) => {
@@ -329,9 +332,10 @@ export function PlaygroundPage() {
         />
       )}
       <ErrorNotice error={keys.error ?? configs.error ?? aliases.error ?? slugs.error} />
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(20rem,2fr)_3fr]">
       <form noValidate onSubmit={submit} aria-label="Playground run" className="space-y-3 card">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="w-32 space-y-1">
+          <div className="w-32 space-y-1 max-w-full">
             <Label htmlFor="pg-mode">Run as</Label>
             <Select id="pg-mode" value={mode} disabled={running} onChange={(e) => setMode(e.target.value as "key" | "config")}>
               <option value="key">Key</option>
@@ -339,7 +343,7 @@ export function PlaygroundPage() {
             </Select>
           </div>
           {mode === "key" ? (
-            <div className="w-64 space-y-1">
+            <div className="w-64 space-y-1 max-w-full">
               <Label htmlFor="pg-key">Key</Label>
               <Select id="pg-key" value={key?.id ?? ""} disabled={running} onChange={(e) => setKeyId(e.target.value)}>
                 {keyRows.map((k) => (
@@ -350,7 +354,7 @@ export function PlaygroundPage() {
               </Select>
             </div>
           ) : (
-            <div className="w-64 space-y-1">
+            <div className="w-64 space-y-1 max-w-full">
               <Label htmlFor="pg-config">Config</Label>
               <Select id="pg-config" value={config?.id ?? ""} disabled={running} onChange={(e) => setConfigId(e.target.value)}>
                 {configRows.map((c) => (
@@ -361,11 +365,11 @@ export function PlaygroundPage() {
               </Select>
             </div>
           )}
-          <div className="w-32 space-y-1">
+          <div className="w-32 space-y-1 max-w-full">
             <Label htmlFor="pg-temperature">Temperature</Label>
             <Input id="pg-temperature" inputMode="decimal" value={temperature} onChange={(e) => setTemperature(e.target.value)} />
           </div>
-          <div className="w-32 space-y-1">
+          <div className="w-32 space-y-1 max-w-full">
             <Label htmlFor="pg-max">Max tokens</Label>
             <Input id="pg-max" inputMode="numeric" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} />
           </div>
@@ -413,7 +417,7 @@ export function PlaygroundPage() {
           </p>
         )}
       </form>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div ref={replies} className="grid min-w-0 gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr))]">
         {shown.map((c, i) => {
           const snippet = snippetFor(c);
           return (
@@ -460,11 +464,13 @@ export function PlaygroundPage() {
               </div>
               <div aria-label={`Output of column ${i + 1}`} aria-busy={c.running} className="min-h-24 text-sm whitespace-pre-wrap break-words">
                 {c.text}
+                {c.running && <span aria-hidden="true" className="ml-0.5 inline-block h-4 w-2 animate-pulse bg-accent align-text-bottom" />}
                 {c.embedding &&
                   `A vector of ${c.embedding.dimensions} dimensions: [${c.embedding.preview.join(", ")}${
                     c.embedding.dimensions > c.embedding.preview.length ? ", ..." : ""
                   }]`}
               </div>
+              {c.running && <p className="text-xs text-accent-ink">{c.text === "" ? "Waiting for the model…" : "Writing…"}</p>}
               {c.stopped && <p className="text-sm text-muted">Stopped.</p>}
               {c.error && <Alert>{c.error}</Alert>}
               {c.trace && <Footer t={c.trace} kind={kindOf(modelOf(c))} />}
@@ -482,6 +488,7 @@ export function PlaygroundPage() {
             </section>
           );
         })}
+      </div>
       </div>
     </div>
   );

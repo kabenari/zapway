@@ -19,6 +19,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { SidePanel, Step } from "@/components/SidePanel";
+import { useFilter } from "@/components/FilterBar";
 
 const empty = { slug: "", url: "", auth_header: "", secret: "" };
 
@@ -77,9 +78,11 @@ function Servers({ servers }: { servers: MCPServer[] }) {
   const enable = useSetMCPServerEnabled();
   const remove = useDeleteMCPServer();
   const [removing, setRemoving] = useState<MCPServer | null>(null);
+  const filter = useFilter(servers, "servers", (s) => `${s.slug} ${s.url}`);
   return (
     <>
       <ErrorNotice error={enable.error ?? remove.error} />
+      {filter.bar}
       <Table aria-label="MCP servers">
         <THead>
           <TR>
@@ -91,7 +94,7 @@ function Servers({ servers }: { servers: MCPServer[] }) {
           </TR>
         </THead>
         <TBody>
-          {servers.map((s) => (
+          {filter.shown.map((s) => (
             <TR key={s.id}>
               <TD className="font-mono">{s.slug}</TD>
               <TD className="break-all font-mono">{s.url}</TD>

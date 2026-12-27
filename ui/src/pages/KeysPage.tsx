@@ -19,6 +19,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { SidePanel, Step } from "@/components/SidePanel";
 import { SetupNext } from "@/components/SetupGuide";
+import { useFilter } from "@/components/FilterBar";
 
 type Status = "Active" | "Disabled" | "Expired";
 
@@ -249,6 +250,7 @@ export function KeysPage() {
   const me = useMe();
   const admin = me.data?.role === "admin";
   const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
+  const filter = useFilter(rows, "keys", (k) => `${k.name} ${k.prefix} ${keyStatus(k, q.dataUpdatedAt)}`, q.hasNextPage);
   return (
     <section className="space-y-4">
       <PageHeader
@@ -276,8 +278,9 @@ export function KeysPage() {
             An administrator creates keys: ask one for a key of your own.
           </EmptyState>
         ))}
+      {filter.bar}
       {rows.length > 0 && (
-        <KeyTable label="Keys" rows={rows} me={me.data?.id} now={q.dataUpdatedAt} readOnly={!admin} />
+        <KeyTable label="Keys" rows={filter.shown} me={me.data?.id} now={q.dataUpdatedAt} readOnly={!admin} />
       )}
       {q.hasNextPage && (
         <Button variant="outline" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>

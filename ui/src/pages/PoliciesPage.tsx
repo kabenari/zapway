@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { SetupNext } from "@/components/SetupGuide";
 import { SidePanel } from "@/components/SidePanel";
+import { useFilter } from "@/components/FilterBar";
 
 interface Draft {
   name: string;
@@ -272,6 +273,7 @@ export function PoliciesPage() {
   const [creating, setCreating] = useState(false);
   const names = providers.data?.pages.flatMap((p) => p.data) ?? [];
   const provider = (shared.data ?? []).filter((b) => b.provider_id !== null);
+  const filter = useFilter(q.data ?? [], "policies", (p) => p.name);
   return (
     <section className="space-y-4">
       <PageHeader
@@ -294,7 +296,10 @@ export function PoliciesPage() {
           A key cannot be created without one.
         </EmptyState>
       )}
-      {q.data?.map((p) => <PolicyCard key={p.id} p={p} provider={provider} />)}
+      {filter.bar}
+      {filter.shown.map((p) => (
+        <PolicyCard key={p.id} p={p} provider={provider} />
+      ))}
       <SidePanel open={creating} onOpenChange={setCreating} title="Create policy" description="The limits a key gets. Every key needs one.">
         <PolicyForm
           key={made}

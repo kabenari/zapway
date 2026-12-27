@@ -33,10 +33,10 @@ export function AuditPage() {
   };
 
   return (
-    <>
+    <section className="space-y-4">
       <PageHeader title="Audit log" purpose="Admin changes and logins from the last 90 days. Secrets and passwords are never recorded." />
       <ErrorNotice error={q.error} />
-      <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
+      <form onSubmit={submit} className="flex flex-wrap items-end gap-3 rounded-xl border border-line px-3 py-2">
         <div className="space-y-1">
           <Label htmlFor="audit-action">Action</Label>
           <Input id="audit-action" placeholder="key.create" value={draft.action} onChange={(e) => setDraft({ ...draft, action: e.target.value })} />
@@ -107,6 +107,6 @@ export function AuditPage() {
           Load more
         </Button>
       )}
-    </>
+    </section>
   );
 }

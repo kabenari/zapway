@@ -24,6 +24,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { SidePanel, Step } from "@/components/SidePanel";
 import { SetupNext } from "@/components/SetupGuide";
+import { useFilter } from "@/components/FilterBar";
 
 function CreateProviderDialog({ label = "Add provider", variant = "default" }: { label?: string; variant?: "default" | "outline" }) {
   const types = useProviderTypes();
@@ -242,6 +243,7 @@ function ProviderRow({ p }: { p: Provider }) {
 export function ProvidersPage() {
   const q = useProviders();
   const rows = q.data?.pages.flatMap((p) => p.data) ?? [];
+  const filter = useFilter(rows, "providers", (p) => `${p.slug} ${p.type} ${p.name} ${p.base_url ?? ""}`, q.hasNextPage);
   return (
     <section className="space-y-4">
       <PageHeader title="Providers" purpose="Where your models run: each provider holds its credentials and models." action={<CreateProviderDialog />} />
@@ -252,6 +254,7 @@ export function ProvidersPage() {
           Add one to get started: a provider is a model service you have a key for, or a server you run.
         </EmptyState>
       )}
+      {filter.bar}
       {rows.length > 0 && (
         <Table aria-label="Providers">
           <THead>
@@ -265,7 +268,7 @@ export function ProvidersPage() {
             </TR>
           </THead>
           <TBody>
-            {rows.map((p) => (
+            {filter.shown.map((p) => (
               <ProviderRow key={p.id} p={p} />
             ))}
           </TBody>

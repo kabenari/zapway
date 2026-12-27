@@ -99,7 +99,7 @@ export function LogsPage() {
   };
 
   return (
-    <>
+    <section className="space-y-4">
       <PageHeader title="Logs" purpose="Requests whose bodies were kept, for debugging what was sent and returned." />
       <ErrorNotice error={q.error} />
       {off ? (
@@ -114,7 +114,7 @@ export function LogsPage() {
         </>
       ) : (
         <>
-          <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
+          <form onSubmit={submit} className="flex flex-wrap items-end gap-3 rounded-xl border border-line px-3 py-2">
             <div className="space-y-1">
               <Label htmlFor="log-trace">Trace id</Label>
               <Input id="log-trace" value={draft.trace_id} onChange={(e) => setDraft({ ...draft, trace_id: e.target.value })} />
@@ -210,6 +210,6 @@ export function LogsPage() {
           {open !== undefined && <Detail traceId={open} />}
         </DialogContent>
       </Dialog>
-    </>
+    </section>
   );
 }

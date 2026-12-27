@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { PageHeader } from "@/components/PageHeader";
 import { SidePanel, Step } from "@/components/SidePanel";
+import { useFilter } from "@/components/FilterBar";
 
 type Role = Account["role"];
 const roles: Role[] = ["admin", "member", "viewer"];
@@ -191,6 +192,7 @@ export function UsersPage() {
   const q = useUsers();
   const me = useMe();
   const [creating, setCreating] = useState(false);
+  const filter = useFilter(q.data ?? [], "users", (u) => `${u.email} ${u.name} ${u.role}`);
   return (
     <section className="space-y-4">
       <PageHeader
@@ -200,6 +202,7 @@ export function UsersPage() {
       />
       {creating && <CreateDialog onClose={() => setCreating(false)} />}
       <ErrorNotice error={q.error} />
+      {filter.bar}
       {q.data && (
         <Table aria-label="Users">
           <THead>
@@ -212,7 +215,7 @@ export function UsersPage() {
             </TR>
           </THead>
           <TBody>
-            {q.data.map((u) => (
+            {filter.shown.map((u) => (
               <UserRow key={u.id} user={u} self={u.id === me.data?.id} />
             ))}
           </TBody>
