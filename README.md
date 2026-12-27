@@ -454,6 +454,30 @@ Only admins can read the log (UI: Logs). Under load, bodies are dropped before
 anything else, so the log is not an audit trail. OTLP spans and metrics carry no
 content and are not affected by these settings.
 
+### Async jobs
+
+`POST /v1/jobs` with a virtual key takes
+`{"endpoint": "/v1/chat/completions", "request": {...}, "webhook_url": "https://..."}`
+and answers 202 with a job id. The endpoint may also be `/v1/messages`,
+`/v1/responses` or `/v1/embeddings`; streaming is refused. Poll
+`GET /v1/jobs/{id}` (the reply is in `response`), or cancel with
+`POST /v1/jobs/{id}/cancel`. A job is visible to the key that made it only.
+
+The budget is reserved when the job is submitted and charged when it runs.
+Failed attempts that used nothing are retried twice. A job whose gateway died
+while running it ends as `interrupted` and is not sent again. A key may have
+100 unfinished jobs; a request may be 1 MiB.
+
+Jobs need `GW_MASTER_KEY`. The request (after guardrails) is stored encrypted
+until the job ends, the reply and webhook address encrypted until the job is
+deleted: `GW_JOB_RETENTION_HOURS`, default 24, at most 168. `zero_retention`
+keys cannot use jobs.
+
+A webhook carries the job's id and status, never the reply. The submission's
+reply holds `webhook_secret` once; check
+`X-Gw-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, t + "." + body)>`.
+Webhooks never go to private addresses, whatever `GW_ALLOWED_PRIVATE_HOSTS` says.
+
 ### Guardrails
 
 A `guardrails` list in an organisation, team, service account or key policy

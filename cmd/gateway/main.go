@@ -20,6 +20,7 @@ import (
 	"github.com/zapway/zapway/internal/alerts"
 	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/dataplane"
+	"github.com/zapway/zapway/internal/jobs"
 	"github.com/zapway/zapway/internal/modelwatch"
 	"github.com/zapway/zapway/internal/policy"
 	"github.com/zapway/zapway/internal/requestlog"
@@ -354,10 +355,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 
 		ModelWatch: !cfg.ModelWatchOff,
 	})
+	// Async jobs keep what they hold encrypted: without the master key their
+	// routes answer 503.
+	queue := jobs.New(g.dp, jobs.Config{Store: st, Cipher: cipher, Retention: cfg.JobRetention, Logger: log})
 	if err := g.start(); err != nil {
 		log.Error("gateway failed to start", "error", err)
 		return 1
 	}
+	queue.Start(context.WithoutCancel(ctx))
 	log.Info("gateway started",
 		"data_addr", g.dataAddr(),
 		"admin_addr", g.adminAddr(),
@@ -380,6 +385,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		log.Error("gateway shutdown failed", "error", err)
 		code = 1
 	}
+	// After the listeners, and before the deferred drains of usage and spend.
+	jctx, jcancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+	defer jcancel()
+	queue.Stop(jctx)
 	log.Info("gateway stopped")
 	return code
 }

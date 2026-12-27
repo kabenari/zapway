@@ -15,6 +15,7 @@ import (
 
 	"github.com/zapway/zapway/internal/alerts"
 	"github.com/zapway/zapway/internal/auth"
+	"github.com/zapway/zapway/internal/jobs"
 	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/requestlog"
 	"github.com/zapway/zapway/internal/secrets"
@@ -38,6 +39,7 @@ const (
 	defaultUsageQueueSize = 8192
 	minUsageQueueSize     = 16
 	maxLogRetentionDays   = 365
+	maxJobRetentionHours  = 7 * 24
 )
 
 // config is the process configuration. Precedence is flag over environment
@@ -63,6 +65,9 @@ type config struct {
 	LogDatabaseURL secrets.Secret
 	// LogRetention is GW_LOG_RETENTION_DAYS, default 7 days.
 	LogRetention time.Duration
+	// JobRetention is GW_JOB_RETENTION_HOURS: how long an async job and its
+	// reply are kept, default 24 hours.
+	JobRetention time.Duration
 	// PricingOverride is the operator price override file (-pricing-override,
 	// GW_PRICING_OVERRIDE). Empty means pricing.override.yaml beside DBPath;
 	// see pricingOverridePath.
@@ -278,6 +283,14 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 	cfg.LogDatabaseURL = cfg.DatabaseURL
 	if v := strings.TrimSpace(getenv("GW_LOG_DATABASE_URL")); v != "" {
 		cfg.LogDatabaseURL = secrets.NewSecret(v)
+	}
+	cfg.JobRetention = jobs.DefaultRetention
+	if v := getenv("GW_JOB_RETENTION_HOURS"); v != "" {
+		hours, err := strconv.Atoi(v)
+		if err != nil || hours < 1 || hours > maxJobRetentionHours {
+			return config{}, false, fmt.Errorf("GW_JOB_RETENTION_HOURS: want a whole number from 1 to %d", maxJobRetentionHours)
+		}
+		cfg.JobRetention = time.Duration(hours) * time.Hour
 	}
 	cfg.LogRetention = requestlog.DefaultRetention
 	if v := getenv("GW_LOG_RETENTION_DAYS"); v != "" {

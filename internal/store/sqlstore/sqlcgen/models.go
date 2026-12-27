@@ -70,6 +70,29 @@ type Config struct {
 	UpdatedAt int64
 }
 
+type Job struct {
+	ID              string
+	OrgID           string
+	KeyID           string
+	Endpoint        string
+	Status          string
+	Attempts        int64
+	HttpStatus      int64
+	ErrorCode       string
+	Request         string
+	Result          string
+	WebhookUrl      string
+	WebhookSecret   string
+	WebhookState    string
+	WebhookAttempts int64
+	WebhookNextAt   int64
+	RunAfter        int64
+	LeaseUntil      int64
+	CreatedAt       int64
+	FinishedAt      int64
+	ExpiresAt       int64
+}
+
 type KeySharedBudget struct {
 	KeyID    string
 	BudgetID string

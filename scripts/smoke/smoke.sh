@@ -22,7 +22,7 @@
 #   SMOKE_PRICED      set to 1 when the smoke models are priced: the chat group then expects x-gw-cost
 #                     and, with SMOKE_DB, the usage group expects cost_nanousd > 0 (WI-13)
 #   GW_METRICS_TOKEN  the gateway's scrape token, when it was started with one (WI-30)
-#   SMOKE_ONLY        comma list of groups: ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,audio,decisions,usage
+#   SMOKE_ONLY        comma list of groups: ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,audio,decisions,jobs,usage
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 load_env
@@ -30,7 +30,7 @@ need curl && need jq || { echo "curl and jq required"; exit 2; }
 
 GW_URL="${GW_URL:-http://localhost:8080}"
 GW_ADMIN_URL="${GW_ADMIN_URL:-http://localhost:8081}"
-ONLY="${SMOKE_ONLY:-ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,audio,decisions,usage}"
+ONLY="${SMOKE_ONLY:-ops,auth,admin,ui,models,chat,stream,messages,responses,embeddings,audio,decisions,jobs,usage}"
 on() { [[ ",$ONLY," == *",$1,"* ]]; }
 # Every key states its limits (WI-41). These say "unlimited" for each.
 ANY_LIMITS='"allow":["*"],"rate_limits":{"rpm":0,"tpm":0},"unlimited_budget":true'
@@ -784,6 +784,27 @@ if on embeddings; then
         && pass "embeddings $m array input" "2 vectors" || fail "embeddings $m array input" "want 2 vectors"
     else fail "embeddings $m array input" "HTTP $HTTP_CODE: $(short_err)"; fi
   done
+fi
+
+if on jobs; then
+  # WI-61. A job against the first chat model, when the gateway has jobs on.
+  m="$(split "${SMOKE_MODELS:-}" | head -n 1)"
+  if [[ -n "$m" ]]; then
+    section "Async jobs: $m"
+    http POST "$GW_URL/v1/jobs" "$(jq -nc --arg m "$m" '{endpoint:"/v1/chat/completions",request:{model:$m,messages:[{role:"user",content:"Say ok."}]}}')" "${AUTH[@]}"
+    if [[ "$HTTP_CODE" == 503 ]]; then skip "jobs" "GW_MASTER_KEY is not set on the gateway"
+    elif [[ "$HTTP_CODE" != 202 ]]; then fail "job submit" "HTTP $HTTP_CODE: $(short_err)"
+    else
+      id="$(jq -r .id <<<"$HTTP_BODY")"; status=queued
+      for _ in $(seq 60); do
+        http GET "$GW_URL/v1/jobs/$id" "" "${AUTH[@]}"
+        status="$(jq -r .status <<<"$HTTP_BODY")"
+        [[ "$status" == queued || "$status" == running ]] || break
+        sleep 1
+      done
+      [[ "$status" == succeeded ]] && pass "job finishes" "$id" || fail "job finishes" "status $status"
+    fi
+  fi
 fi
 
 # Opt-in (WI-9): the usage pipeline flushes rollups every 1s, so after the chat

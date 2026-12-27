@@ -111,6 +111,7 @@ type run struct {
 	client   context.Context // the caller's context
 	ctx      context.Context // client plus the total timeout
 	fn       AttemptFunc
+	timeout  time.Duration // per attempt where the config sets none
 	res      *Result
 	tried    map[*Leaf]struct{}
 	deadline time.Time // zero: no total timeout
@@ -123,7 +124,10 @@ type run struct {
 // attempt's, or a *NoTargetError when nothing could be tried.
 func (r *Router) Run(ctx context.Context, p *Plan, fn AttemptFunc) (*Result, error) {
 	res := &Result{Cancel: func() {}}
-	rn := &run{r: r, client: ctx, ctx: ctx, fn: fn, res: res, tried: map[*Leaf]struct{}{}}
+	rn := &run{r: r, client: ctx, ctx: ctx, fn: fn, res: res, tried: map[*Leaf]struct{}{}, timeout: r.timeout}
+	if p.attemptTimeout > 0 {
+		rn.timeout = p.attemptTimeout
+	}
 	if p.total > 0 {
 		tctx, cancel := context.WithCancel(ctx)
 		rn.ctx = tctx
@@ -238,7 +242,7 @@ func (rn *run) leaf(n *rnode) (bool, error) {
 	rp := n.n.retry
 	timeout := n.n.timeout
 	if timeout <= 0 {
-		timeout = rn.r.timeout
+		timeout = rn.timeout
 	}
 	var err error
 	for try := 0; try <= rp.attempts; try++ {

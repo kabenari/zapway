@@ -51,6 +51,9 @@ func (c *call) guardInput(eff *policy.Effective, raw []byte) (body []byte, ok bo
 		return nil, false
 	}
 	c.keepRequest(body)
+	if c.job != nil && c.job.reserveOnly {
+		c.job.body = body
+	}
 	return body, true
 }
 
