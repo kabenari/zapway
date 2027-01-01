@@ -8,6 +8,9 @@ export type GuardrailTarget = components["schemas"]["GuardrailTargetInput"];
 export type GuardrailCreate = components["schemas"]["GuardrailCreate"];
 export type GuardrailPatch = components["schemas"]["GuardrailPatch"];
 export type GuardrailTry = components["schemas"]["GuardrailTry"];
+export type GuardrailCheck = components["schemas"]["GuardrailCheck"];
+export type GuardrailKind = components["schemas"]["GuardrailKind"];
+export type GuardrailKindField = GuardrailKind["fields"][number];
 
 const ALL = 1000;
 
@@ -25,6 +28,15 @@ export function useGuardrailTemplates() {
     queryKey: ["guardrail-templates"],
     staleTime: Infinity,
     queryFn: async () => unwrap(await api.GET("/guardrail-templates")).data,
+  });
+}
+
+export function useGuardrailKinds() {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["guardrail-kinds"],
+    staleTime: Infinity,
+    queryFn: async () => unwrap(await api.GET("/guardrails/kinds")).data,
   });
 }
 

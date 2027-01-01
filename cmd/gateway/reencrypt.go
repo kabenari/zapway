@@ -10,6 +10,7 @@ import (
 
 	"github.com/zapway/zapway/internal/benchmark"
 	"github.com/zapway/zapway/internal/datasets"
+	"github.com/zapway/zapway/internal/guardcheck"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/skillrun"
 	"github.com/zapway/zapway/internal/skilltrigger"
@@ -135,6 +136,35 @@ func reencryptCredentials(ctx context.Context, st store.Store, cipher *secrets.C
 			}
 			if err := tx.SetToolSecret(ctx, t.ID, sealed); err != nil {
 				return fmt.Errorf("tool %s: %w", t.ID, err)
+			}
+			changed++
+		}
+		guards, err := tx.ListGuardrails(ctx)
+		if err != nil {
+			return err
+		}
+		for _, g := range guards {
+			if g.Secret == "" {
+				continue
+			}
+			total++
+			check, err := guardcheck.ParseCheck(g.Check)
+			if err != nil {
+				return fmt.Errorf("guardrail %s: %w", g.ID, err)
+			}
+			label := snapshot.GuardrailSecretLabel(g.ID, check)
+			plain, err := cipher.Open(g.Secret, label)
+			if err != nil {
+				return fmt.Errorf("guardrail %s: %w", g.ID, err)
+			}
+			if v, err := secrets.CiphertextKeyVersion(g.Secret); err == nil && v == cipher.KeyVersion() {
+				continue
+			}
+			if g.Secret, err = cipher.Seal(plain, label); err != nil {
+				return fmt.Errorf("guardrail %s: %w", g.ID, err)
+			}
+			if _, err := tx.UpdateGuardrail(ctx, g); err != nil {
+				return fmt.Errorf("guardrail %s: %w", g.ID, err)
 			}
 			changed++
 		}

@@ -19,6 +19,7 @@ import (
 	"github.com/zapway/zapway/internal/affinity"
 	"github.com/zapway/zapway/internal/cache"
 	"github.com/zapway/zapway/internal/canonical"
+	"github.com/zapway/zapway/internal/guardcheck"
 	"github.com/zapway/zapway/internal/guardrails"
 	"github.com/zapway/zapway/internal/policy"
 	"github.com/zapway/zapway/internal/pricing"
@@ -52,6 +53,8 @@ type chatHandler struct {
 	log      *slog.Logger
 	// guardHits counts the named guardrails that matched; nil counts nothing.
 	guardHits GuardrailCounter
+	// checker runs the outside checks of guardrails.
+	checker *guardcheck.Runner
 	// unpriced dedupes the "model has no price" warning, one per
 	// (provider type, upstream id). Its keys are bounded by the models in the
 	// config.
@@ -98,6 +101,7 @@ type call struct {
 	// guard is the key's content rules, nil for none; verdict is the strongest
 	// thing they did, for the usage event.
 	guard   *guardrails.Set
+	checks  *guardcheck.Checks // the key's outside checks, nil for none
 	verdict string
 	hits    hitSet // the named guardrails that matched
 	// stored is where this request's response will live, when the provider
@@ -603,7 +607,17 @@ func (c *call) stream(res *router.Result, plan *router.Plan, st canonical.Stream
 	frame := func(payload []byte) []byte {
 		return append(append([]byte("data: "), payload...), '\n', '\n')
 	}
-	guard := c.guard.NewStream(c.ev.Surface, "chatcmpl-"+c.ev.TraceID, req.Model)
+	var stopIdle func()
+	if len(c.outputChecks()) > 0 { // a request without checks builds nothing
+		stopIdle = func() {
+			if idle != nil {
+				idle.Stop()
+			}
+		}
+	}
+	watch, endWatch := c.watchStream(stopIdle)
+	defer endWatch()
+	guard := c.guard.NewStream(c.ev.Surface, "chatcmpl-"+c.ev.TraceID, req.Model, watch)
 	defer c.noteStream(guard) // bound now: guard is cleared once it has closed
 	// send writes one SSE frame, through the guardrails when there are any.
 	send := func(payload []byte) bool {

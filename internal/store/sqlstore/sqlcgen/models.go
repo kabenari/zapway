@@ -125,14 +125,16 @@ type DatasetVersion struct {
 }
 
 type Guardrail struct {
-	ID        string
-	OrgID     string
-	Name      string
-	Template  string
-	Rules     string
-	Enabled   bool
-	CreatedAt int64
-	UpdatedAt int64
+	ID          string
+	OrgID       string
+	Name        string
+	Template    string
+	Rules       string
+	Enabled     bool
+	CreatedAt   int64
+	UpdatedAt   int64
+	CheckConfig string
+	Secret      string
 }
 
 type GuardrailHit struct {

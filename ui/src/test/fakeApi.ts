@@ -507,9 +507,23 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     if (path === "/guardrails") {
       if (req.method === "GET") return json(200, { data: state.guardrails, next_after: null });
       const b = body as components["schemas"]["GuardrailCreate"];
-      const made = { id: id("grl"), name: b.name, template: b.template, rules: b.rules, enabled: false, targets: [], hits_7d: 0, created_at: NOW, updated_at: NOW };
+      const check = b.check && { check: b.check, receiver: "hooks.example.com", secrets_set: Object.keys(b.secrets ?? {}) };
+      const made = { id: id("grl"), name: b.name, template: b.template, rules: b.rules ?? [], ...check, enabled: false, targets: [], hits_7d: 0, created_at: NOW, updated_at: NOW };
       state.guardrails.push(made);
       return json(201, made);
+    }
+    if (path === "/guardrails/kinds") {
+      const field = (name: string, type: "url" | "secret" | "textarea" | "model" | "key", label: string, destination = false) => ({
+        name, type, label, help: `${label}.`, required: type !== "secret", destination,
+      });
+      return json(200, {
+        data: [
+          {
+            id: "webhook", name: "Your own web service", does: "Asks your service.", misses: "What it misses.", docs: "", can_hide: true,
+            fields: [field("url", "url", "Address", true), field("secret", "secret", "Credential")],
+          },
+        ],
+      });
     }
     if (path === "/guardrails/try") return json(200, { verdict: "hidden", text: "a [REDACTED_SECRET] b", matches: [] });
     if (/^\/guardrails\/[^/]+\/hits$/.test(path)) return json(200, { data: [{ date: "2026-06-01", blocked: 1, redacted: 2, recorded: 3 }] });

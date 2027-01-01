@@ -41,11 +41,12 @@ const entities: [string, string][] = [
 export const actionNames: Record<string, string> = { audit: "Record only", redact: "Hide", block: "Block" };
 const repliesOnly = (type: string) => type === "code" || type === "json";
 const canHide = (type: string) => type !== "json" && type !== "max_tokens";
-const verdicts: Record<string, string> = {
+export const verdicts: Record<string, string> = {
   allowed: "Allowed: nothing matched.",
   recorded: "Recorded only: it would go through unchanged.",
   hidden: "Hidden: it would go through like this.",
   blocked: "Blocked.",
+  failed: "The check could not be completed:",
 };
 
 interface Draft {
@@ -75,7 +76,7 @@ function draftOf(name: string, rule: Rule | undefined, targets: GuardrailTarget[
     entities: list(rule?.entities),
     limit: typeof rule?.limit === "number" ? String(rule.limit) : "8000",
     hold: rule?.buffer === "full",
-    targets: targets.map((t) => `${t.scope}:${t.scope_id ?? ""}`),
+    targets: targetKeys(targets),
   };
 }
 
@@ -93,13 +94,16 @@ function ruleOf(d: Draft, before: Rule | undefined): Rule {
   return rule;
 }
 
-const targetsOf = (keys: string[]): GuardrailTarget[] =>
+export const targetKeys = (targets: GuardrailTarget[]) => targets.map((t) => `${t.scope}:${t.scope_id ?? ""}`);
+
+export const targetsOf = (keys: string[]): GuardrailTarget[] =>
   keys.map((k) => {
     const at = k.indexOf(":");
     return { scope: k.slice(0, at) as GuardrailTarget["scope"], scope_id: k.slice(at + 1) };
   });
 
-function Where({ chosen, onChange }: { chosen: string[]; onChange: (v: string[]) => void }) {
+/** Where picks what a guardrail covers. */
+export function Where({ chosen, onChange }: { chosen: string[]; onChange: (v: string[]) => void }) {
   const policies = useLimitPolicies();
   const teams = useTeams();
   const keys = usePlaygroundKeys();

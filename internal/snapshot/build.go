@@ -370,7 +370,7 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 	}
 
 	s.attachMCP(mcpServers, grants, dec)
-	s.attachGuardrails(guardrails, targets)
+	s.attachGuardrails(guardrails, targets, dec)
 	s.buildListing()
 
 	s.stats.Orgs = len(s.orgs)

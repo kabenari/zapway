@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/zapway/zapway/internal/guardcheck"
 	"github.com/zapway/zapway/internal/guardrails"
 	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/store"
@@ -117,11 +118,12 @@ func resolve(c *cache, snap *snapshot.Snapshot, key *snapshot.Key) (*Effective, 
 			complete = completeKey(snap, key, b)
 		}
 	}
-	named, err := c.guardrails(snap, key)
+	named, checks, err := c.guardrails(snap, key)
 	if err != nil {
 		return nil, err
 	}
 	eff := merge(named, bodies)
+	eff.addChecks(checks)
 	eff.complete = complete
 	return eff, nil
 }
@@ -132,11 +134,19 @@ type guardEntry struct {
 }
 
 // guardrails are the rules of the named guardrails that reach key, each marked
-// with its guardrail. A stored list that cannot be parsed is an error, as a bad
-// policy is.
-func (c *cache) guardrails(snap *snapshot.Snapshot, key *snapshot.Key) ([]guardrails.Rule, error) {
+// with its guardrail, and their outside checks. A stored list that cannot be
+// parsed is an error, as a bad policy is.
+func (c *cache) guardrails(snap *snapshot.Snapshot, key *snapshot.Key) ([]guardrails.Rule, []guardcheck.Spec, error) {
 	var out []guardrails.Rule
+	var checks []guardcheck.Spec
 	for _, g := range snap.KeyGuardrails(key) {
+		if g.Invalid {
+			return nil, nil, fmt.Errorf("resolve guardrail %s: %w: unreadable check", g.ID, ErrInvalidPolicy)
+		}
+		if g.Check != nil {
+			checks = append(checks, *g.Check)
+			continue
+		}
 		v, ok := c.guards.Load(g.ID)
 		if !ok {
 			rules, err := guardrails.Parse(g.Rules)
@@ -148,11 +158,11 @@ func (c *cache) guardrails(snap *snapshot.Snapshot, key *snapshot.Key) ([]guardr
 		}
 		e := v.(guardEntry)
 		if e.err != nil {
-			return nil, fmt.Errorf("resolve guardrail %s: %w: %w", g.ID, ErrInvalidPolicy, e.err)
+			return nil, nil, fmt.Errorf("resolve guardrail %s: %w: %w", g.ID, ErrInvalidPolicy, e.err)
 		}
 		out = append(out, e.rules...)
 	}
-	return out, nil
+	return out, checks, nil
 }
 
 // completeKey reports whether the key's own policy states every limit.

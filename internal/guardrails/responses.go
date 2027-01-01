@@ -46,14 +46,10 @@ func dropLogprobs(v any) bool {
 
 // response checks one response object in place.
 func (w *walker) response(top map[string]any) {
-	if rewrites(w.rules) && dropLogprobs(top["output"]) {
+	if (w.sorted || rewrites(w.rules)) && dropLogprobs(top["output"]) {
 		w.changed = true
 	}
-	for k, x := range top {
-		if !slices.Contains(responsesMeta, k) {
-			top[k] = w.value(x, k, false)
-		}
-	}
+	w.members(top, responsesMeta)
 }
 
 // blockedResponse is top with no output.
@@ -105,7 +101,7 @@ func (s *Stream) responsesEvent(name string, obj map[string]any, raw []byte) {
 			s.tools[0] = true
 		}
 	}
-	if rewrites(s.rules) {
+	if s.responseExtra() {
 		delete(obj, "obfuscation")
 		if _, ok := obj["logprobs"]; ok {
 			obj["logprobs"] = []any{}
@@ -161,10 +157,15 @@ func (s *Stream) responsesEvent(name string, obj map[string]any, raw []byte) {
 				return
 			}
 		}
-		w := &walker{rules: s.rules}
+		w := &walker{rules: s.rules, note: s.noter()}
 		w.response(resp)
 		if !s.took(w) {
 			return
+		}
+		if typ == "response.completed" || typ == "response.incomplete" {
+			if s.settle(); s.terminated {
+				return
+			}
 		}
 		s.numbered(obj)
 		return

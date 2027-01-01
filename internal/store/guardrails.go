@@ -12,10 +12,14 @@ const PrefixGuardrail = "grl"
 // Guardrail is a named set of content rules that an admin switches on and aims
 // at an org, limit policy, team or key. Rules is a list as in a policy body.
 type Guardrail struct {
-	ID, OrgID, Name      string
-	Template             string
-	Rules                json.RawMessage
-	Enabled              bool
+	ID, OrgID, Name string
+	Template        string
+	Rules           json.RawMessage
+	Enabled         bool
+	// Check is the configuration of an outside check (WI-79), nil for a
+	// guardrail with rules. Secret is its sealed secrets, "" for none.
+	Check                json.RawMessage
+	Secret               string
 	CreatedAt, UpdatedAt time.Time
 }
 
@@ -54,7 +58,7 @@ type Guardrails interface {
 	GetGuardrail(ctx context.Context, id string) (Guardrail, error)
 	// ListGuardrails lists every org's guardrails, oldest first.
 	ListGuardrails(ctx context.Context) ([]Guardrail, error)
-	// UpdateGuardrail rewrites the name, rules and enabled flag.
+	// UpdateGuardrail rewrites the name, rules, check, secret and enabled flag.
 	UpdateGuardrail(ctx context.Context, g Guardrail) (Guardrail, error)
 	// DeleteGuardrail also deletes its targets and counts.
 	DeleteGuardrail(ctx context.Context, id string) error

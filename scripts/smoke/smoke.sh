@@ -540,6 +540,15 @@ admin_wi41() {
     && pass "named guardrail blocks the request" || fail "named guardrail blocks the request" "HTTP $HTTP_CODE: $(short_err)"
   http DELETE "$A/guardrails/$grl" "" "$AH"
   [[ "$HTTP_CODE" == 204 ]] && pass "named guardrail deleted" || fail "named guardrail deleted" "HTTP $HTTP_CODE"
+  # WI-79: a check by a web service, saved off; a private address is refused.
+  local check='{"kind":"webhook","on":"both","mode":"record","on_error":"allow","timeout_ms":2000,"settings":{"url":"https://hooks.example.com/check"}}'
+  http POST "$A/guardrails" "{\"name\":\"smoke-hook-$$\",\"template\":\"custom\",\"check\":$check}" "$AH"
+  grl="$(jq -r '.id // empty' <<<"$HTTP_BODY" 2>/dev/null)"
+  [[ "$HTTP_CODE" == 201 && "$(jq -r .receiver <<<"$HTTP_BODY")" == hooks.example.com ]] && pass "web service check is created" \
+    || fail "web service check is created" "HTTP $HTTP_CODE: $(short_err)"
+  http DELETE "$A/guardrails/$grl" "" "$AH"
+  http POST "$A/guardrails" "{\"name\":\"smoke-private-$$\",\"template\":\"custom\",\"check\":${check/hooks.example.com/10.0.0.1}}" "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "check with a private address is refused" || fail "check with a private address is refused" "HTTP $HTTP_CODE"
   http PUT "$A/keys/$id4/limits" '{"allowed_models":["*"],"rate_limits":{"rpm":1,"tpm":0},"unlimited_budget":true}' "$AH"
   # Earlier failures may have opened the circuit (30s), and a request with no
   # target is refused before it counts against the rate limit.

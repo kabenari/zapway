@@ -1,6 +1,6 @@
 -- name: CreateGuardrail :one
-INSERT INTO guardrails (id, org_id, name, template, rules, enabled, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO guardrails (id, org_id, name, template, rules, enabled, created_at, updated_at, check_config, secret)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 RETURNING *;
 
 -- name: GetGuardrail :one
@@ -10,7 +10,7 @@ SELECT * FROM guardrails WHERE id = ?;
 SELECT * FROM guardrails ORDER BY created_at, id;
 
 -- name: UpdateGuardrail :one
-UPDATE guardrails SET name = ?, rules = ?, enabled = ?, updated_at = ?
+UPDATE guardrails SET name = ?, rules = ?, enabled = ?, updated_at = ?, check_config = ?, secret = ?
 WHERE id = ?
 RETURNING *;
 
@@ -41,7 +41,7 @@ SELECT * FROM guardrail_hits WHERE guardrail_id = ? AND hour >= ? ORDER BY hour,
 -- name: SumGuardrailHits :many
 SELECT h.guardrail_id, CAST(SUM(h.requests) AS BIGINT) AS requests
 FROM guardrail_hits AS h JOIN guardrails AS g ON g.id = h.guardrail_id
-WHERE g.org_id = ? AND h.hour >= ?
+WHERE g.org_id = ? AND h.hour >= ? AND h.verdict <> 'failed'
 GROUP BY h.guardrail_id;
 
 -- name: DeleteGuardrailHits :exec

@@ -49,8 +49,9 @@ type channel struct {
 	key       channelKey
 	ctx, pend string
 	audit     strings.Builder
-	masked    bool           // the last thing released was the mask of a span still open
-	event     map[string]any // Responses: the last delta event, without its delta
+	sent      strings.Builder // released text, for a Watch
+	masked    bool            // the last thing released was the mask of a span still open
+	event     map[string]any  // Responses: the last delta event, without its delta
 }
 
 // Stream filters one streamed reply. It is not safe for concurrent use.
@@ -58,6 +59,7 @@ type Stream struct {
 	surface canonical.Surface
 	rules   []Rule
 	full    bool // release nothing until the stream has ended
+	watched
 
 	in       []byte // an unfinished event, or everything under full
 	channels []*channel
@@ -76,18 +78,6 @@ type Stream struct {
 	started   bool         // messages: message_start went out
 	seq       int          // responses: the next sequence_number
 	out       bytes.Buffer
-}
-
-// NewStream returns the filter of one reply, or nil when replies are not
-// checked. id and model name the reply if it is stopped before the provider
-// named it.
-func (s *Set) NewStream(surface canonical.Surface, id, model string) *Stream {
-	if !s.HasOutput() {
-		return nil
-	}
-	return &Stream{surface: surface, rules: s.out, id: id, model: model,
-		choices: map[int]bool{}, tools: map[int]bool{}, judged: map[int]bool{},
-		full: slices.ContainsFunc(s.out, func(r Rule) bool { return r.full })}
 }
 
 // Terminated reports whether the filter ended the reply. Nothing written
@@ -122,21 +112,24 @@ func (s *Stream) Write(p []byte) []byte {
 	if !s.terminated && len(s.in) > maxEvent {
 		s.cannotRead(nil)
 	}
+	s.poll()
 	return s.take()
 }
 
 // Close checks and returns whatever is still held. An unfinished event is
 // dropped: no client could have used it.
 func (s *Stream) Close() []byte {
-	if s.terminated || s.passthrough {
+	if s.terminated || s.passthrough || s.closed {
 		return nil
 	}
+	s.closed = true
 	if s.full {
 		s.closeFull()
 	} else {
 		s.in = nil
 		s.flush(func(channelKey) bool { return true })
 		s.audit()
+		s.settle()
 	}
 	return s.take()
 }
@@ -145,6 +138,7 @@ func (s *Stream) Close() []byte {
 // if nothing blocked.
 func (s *Stream) closeFull() {
 	run := *s
+	run.quiet = true
 	run.full, run.choices, run.tools, run.judged = false, map[int]bool{}, map[int]bool{}, map[int]bool{}
 	run.consume()
 	if !run.terminated && !run.passthrough {
@@ -160,9 +154,14 @@ func (s *Stream) closeFull() {
 		run.audit()
 	}
 	s.rep, s.in = run.rep, nil
+	s.channels, s.extra, s.bytes = run.channels, run.extra, run.bytes
 	if !run.terminated {
-		s.out.Write(run.out.Bytes())
-		return
+		// The final check of a held reply comes before any of it goes out.
+		if s.watch == nil || run.passthrough || !s.watch.Check(s.texts(), true) {
+			s.out.Write(run.out.Bytes())
+			return
+		}
+		s.channels = nil
 	}
 	s.terminated = true
 	s.id, s.model, s.created, s.text = run.id, run.model, run.created, run.text
@@ -203,7 +202,7 @@ func eventEnd(b []byte) int {
 // cannotRead handles content no rule can check: it goes out unchecked if every
 // rule allows that, and ends the stream otherwise.
 func (s *Stream) cannotRead(ev []byte) {
-	if failOpen(s.rules) {
+	if s.mayPass() {
 		s.rep.Skipped = true
 		s.flush(func(channelKey) bool { return true })
 		s.passthrough = true
@@ -315,6 +314,7 @@ func (s *Stream) emit(k channelKey, text string) {
 	if text == "" {
 		return
 	}
+	s.collect(k, text)
 	switch {
 	case s.surface == canonical.SurfaceResponses:
 		ev := maps.Clone(s.channel(k).event)
@@ -405,7 +405,8 @@ func (s *Stream) blocks(c *channel, final bool) bool {
 func (s *Stream) release(c *channel, final bool) {
 	all, from := c.ctx+c.pend, len(c.ctx)
 	cut := len(all)
-	if !final {
+	// With no rules there is no match to wait for.
+	if !final && len(s.rules) > 0 {
 		for n := 0; n < window && cut > from; n++ {
 			_, size := utf8.DecodeLastRuneInString(all[:cut])
 			cut -= size
@@ -512,7 +513,7 @@ func (s *Stream) flush(match func(channelKey) bool) {
 // walk checks a part of an event that is not a text delta. It reports false
 // when the stream was ended by it.
 func (s *Stream) walk(v any, key string) (any, bool) {
-	w := &walker{rules: s.rules}
+	w := &walker{rules: s.rules, note: s.noter()}
 	v = w.value(v, key, false)
 	if !s.took(w) {
 		return nil, false
@@ -556,6 +557,7 @@ func (s *Stream) event(raw []byte) {
 		for _, i := range slices.Sorted(maps.Keys(s.choices)) {
 			s.judge(i)
 		}
+		s.settle()
 		if !s.terminated {
 			s.out.Write(raw)
 		}
@@ -681,6 +683,11 @@ func (s *Stream) chatEvent(obj map[string]any, raw []byte) {
 		if s.judge(i); s.terminated {
 			return
 		}
+	}
+	if s.settle(); s.terminated {
+		return
+	}
+	for _, i := range finished {
 		s.choices[i] = true
 	}
 	s.frame("", obj)
@@ -761,12 +768,21 @@ func (s *Stream) messagesEvent(name string, obj map[string]any) {
 		if s.judge(0); s.terminated {
 			return
 		}
-		if !check(obj, "delta") {
+		// The stop reason is a setting, not text for a check.
+		w := &walker{rules: s.rules}
+		if obj["delta"] != nil {
+			obj["delta"] = w.value(obj["delta"], "delta", false)
+		}
+		if !s.took(w) {
+			return
+		}
+		if s.settle(); s.terminated {
 			return
 		}
 	case "message_stop":
 		s.flush(all)
 		s.judge(0)
+		s.settle()
 	case "error":
 		s.flush(all)
 		if !check(obj, "error") {

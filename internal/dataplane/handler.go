@@ -12,6 +12,7 @@ import (
 	"github.com/zapway/zapway/internal/cache"
 	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/credpool"
+	"github.com/zapway/zapway/internal/guardcheck"
 	"github.com/zapway/zapway/internal/health"
 	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/policy"
@@ -211,5 +212,7 @@ func New(d Deps) *Gateway {
 		return chain(singleAuthorization(h), d.Logger, d.Now, opts.MaxBodyBytes, opts.BodyReadTimeout)
 	}
 	mux.Handle("/v1/", wrap(v1))
-	return &Gateway{chat: chat, handler: mux, v1: v1, mux: mux, wrap: wrap}
+	g := &Gateway{chat: chat, handler: mux, v1: v1, mux: mux, wrap: wrap}
+	chat.checker = guardcheck.NewRunner(guardcheck.Options{Guard: opts.Guard, Judge: g.Judge})
+	return g
 }

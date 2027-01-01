@@ -67,6 +67,9 @@ func newGateway(cfg config, log *slog.Logger, deps dataplane.Deps, adm admin.Dep
 	if adm.Playground == nil {
 		adm.Playground = dp
 	}
+	if adm.Checks == nil {
+		adm.Checks = dp.Checks()
+	}
 	if adm.Benchmarks == nil {
 		adm.Benchmarks = dp
 	}

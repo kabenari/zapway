@@ -228,6 +228,7 @@ func (a *api) routes() []route {
 		{http.MethodGet, "/keys/{id}/mcp-servers", "getKeyMCPServers", accAll, a.getKeyMCPServers},
 		{http.MethodPut, "/keys/{id}/mcp-servers", "putKeyMCPServers", accAdmin, a.putKeyMCPServers},
 		{http.MethodGet, "/guardrail-templates", "listGuardrailTemplates", accRead, a.listGuardrailTemplates},
+		{http.MethodGet, "/guardrails/kinds", "listGuardrailKinds", accRead, a.listGuardrailKinds},
 		{http.MethodGet, "/guardrails", "listGuardrails", accRead, a.listGuardrails},
 		{http.MethodPost, "/guardrails", "createGuardrail", accAdmin, a.createGuardrail},
 		{http.MethodPost, "/guardrails/try", "tryGuardrail", accAdmin, a.tryGuardrail},

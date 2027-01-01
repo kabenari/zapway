@@ -36,20 +36,22 @@ func (q *Queries) AddGuardrailHit(ctx context.Context, arg AddGuardrailHitParams
 }
 
 const createGuardrail = `-- name: CreateGuardrail :one
-INSERT INTO guardrails (id, org_id, name, template, rules, enabled, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING id, org_id, name, template, rules, enabled, created_at, updated_at
+INSERT INTO guardrails (id, org_id, name, template, rules, enabled, created_at, updated_at, check_config, secret)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+RETURNING id, org_id, name, template, rules, enabled, created_at, updated_at, check_config, secret
 `
 
 type CreateGuardrailParams struct {
-	ID        string
-	OrgID     string
-	Name      string
-	Template  string
-	Rules     string
-	Enabled   bool
-	CreatedAt int64
-	UpdatedAt int64
+	ID          string
+	OrgID       string
+	Name        string
+	Template    string
+	Rules       string
+	Enabled     bool
+	CreatedAt   int64
+	UpdatedAt   int64
+	CheckConfig string
+	Secret      string
 }
 
 func (q *Queries) CreateGuardrail(ctx context.Context, arg CreateGuardrailParams) (Guardrail, error) {
@@ -62,6 +64,8 @@ func (q *Queries) CreateGuardrail(ctx context.Context, arg CreateGuardrailParams
 		arg.Enabled,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.CheckConfig,
+		arg.Secret,
 	)
 	var i Guardrail
 	err := row.Scan(
@@ -73,6 +77,8 @@ func (q *Queries) CreateGuardrail(ctx context.Context, arg CreateGuardrailParams
 		&i.Enabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CheckConfig,
+		&i.Secret,
 	)
 	return i, err
 }
@@ -146,7 +152,7 @@ func (q *Queries) DeleteGuardrailTargetsForScope(ctx context.Context, arg Delete
 }
 
 const getGuardrail = `-- name: GetGuardrail :one
-SELECT id, org_id, name, template, rules, enabled, created_at, updated_at FROM guardrails WHERE id = ?
+SELECT id, org_id, name, template, rules, enabled, created_at, updated_at, check_config, secret FROM guardrails WHERE id = ?
 `
 
 func (q *Queries) GetGuardrail(ctx context.Context, id string) (Guardrail, error) {
@@ -161,6 +167,8 @@ func (q *Queries) GetGuardrail(ctx context.Context, id string) (Guardrail, error
 		&i.Enabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CheckConfig,
+		&i.Secret,
 	)
 	return i, err
 }
@@ -231,7 +239,7 @@ func (q *Queries) ListGuardrailTargets(ctx context.Context) ([]GuardrailTarget, 
 }
 
 const listGuardrails = `-- name: ListGuardrails :many
-SELECT id, org_id, name, template, rules, enabled, created_at, updated_at FROM guardrails ORDER BY created_at, id
+SELECT id, org_id, name, template, rules, enabled, created_at, updated_at, check_config, secret FROM guardrails ORDER BY created_at, id
 `
 
 func (q *Queries) ListGuardrails(ctx context.Context) ([]Guardrail, error) {
@@ -252,6 +260,8 @@ func (q *Queries) ListGuardrails(ctx context.Context) ([]Guardrail, error) {
 			&i.Enabled,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CheckConfig,
+			&i.Secret,
 		); err != nil {
 			return nil, err
 		}
@@ -269,7 +279,7 @@ func (q *Queries) ListGuardrails(ctx context.Context) ([]Guardrail, error) {
 const sumGuardrailHits = `-- name: SumGuardrailHits :many
 SELECT h.guardrail_id, CAST(SUM(h.requests) AS BIGINT) AS requests
 FROM guardrail_hits AS h JOIN guardrails AS g ON g.id = h.guardrail_id
-WHERE g.org_id = ? AND h.hour >= ?
+WHERE g.org_id = ? AND h.hour >= ? AND h.verdict <> 'failed'
 GROUP BY h.guardrail_id
 `
 
@@ -307,17 +317,19 @@ func (q *Queries) SumGuardrailHits(ctx context.Context, arg SumGuardrailHitsPara
 }
 
 const updateGuardrail = `-- name: UpdateGuardrail :one
-UPDATE guardrails SET name = ?, rules = ?, enabled = ?, updated_at = ?
+UPDATE guardrails SET name = ?, rules = ?, enabled = ?, updated_at = ?, check_config = ?, secret = ?
 WHERE id = ?
-RETURNING id, org_id, name, template, rules, enabled, created_at, updated_at
+RETURNING id, org_id, name, template, rules, enabled, created_at, updated_at, check_config, secret
 `
 
 type UpdateGuardrailParams struct {
-	Name      string
-	Rules     string
-	Enabled   bool
-	UpdatedAt int64
-	ID        string
+	Name        string
+	Rules       string
+	Enabled     bool
+	UpdatedAt   int64
+	CheckConfig string
+	Secret      string
+	ID          string
 }
 
 func (q *Queries) UpdateGuardrail(ctx context.Context, arg UpdateGuardrailParams) (Guardrail, error) {
@@ -326,6 +338,8 @@ func (q *Queries) UpdateGuardrail(ctx context.Context, arg UpdateGuardrailParams
 		arg.Rules,
 		arg.Enabled,
 		arg.UpdatedAt,
+		arg.CheckConfig,
+		arg.Secret,
 		arg.ID,
 	)
 	var i Guardrail
@@ -338,6 +352,8 @@ func (q *Queries) UpdateGuardrail(ctx context.Context, arg UpdateGuardrailParams
 		&i.Enabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CheckConfig,
+		&i.Secret,
 	)
 	return i, err
 }

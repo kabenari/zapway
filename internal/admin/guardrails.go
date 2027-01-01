@@ -1,13 +1,15 @@
 package admin
 
-// Named guardrails (WI-78): content rules an admin switches on and aims at the
-// org, a limit policy, a team or a key. The data plane reads them from the
-// snapshot. Neither rules nor tried text is ever logged or audited.
+// Named guardrails (WI-78): content rules, or an outside check (WI-79, in
+// guardchecks.go), that an admin switches on and aims at the org, a limit
+// policy, a team or a key. The data plane reads them from the snapshot. Neither
+// rules nor tried text is ever logged or audited.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -15,7 +17,9 @@ import (
 	"time"
 
 	"github.com/zapway/zapway/internal/canonical"
+	"github.com/zapway/zapway/internal/guardcheck"
 	"github.com/zapway/zapway/internal/guardrails"
+	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/store"
 )
 
@@ -40,12 +44,17 @@ type guardrailTargetDTO struct {
 }
 
 type guardrailDTO struct {
-	ID       string               `json:"id"`
-	Name     string               `json:"name"`
-	Template string               `json:"template"`
-	Rules    json.RawMessage      `json:"rules"`
-	Enabled  bool                 `json:"enabled"`
-	Targets  []guardrailTargetDTO `json:"targets"`
+	ID       string          `json:"id"`
+	Name     string          `json:"name"`
+	Template string          `json:"template"`
+	Rules    json.RawMessage `json:"rules"`
+	// Check, Receiver (who gets the text) and SecretsSet (the names of the
+	// stored secrets) are set for an outside check, whose rules are empty.
+	Check      *guardcheck.Check    `json:"check,omitempty"`
+	Receiver   string               `json:"receiver,omitempty"`
+	SecretsSet []string             `json:"secrets_set,omitempty"`
+	Enabled    bool                 `json:"enabled"`
+	Targets    []guardrailTargetDTO `json:"targets"`
 	// Hits7d counts the requests it matched in the last seven days.
 	Hits7d    int64     `json:"hits_7d"`
 	CreatedAt time.Time `json:"created_at"`
@@ -134,6 +143,10 @@ func (a *api) guardrailDTOs(ctx context.Context, st store.Store, list []store.Gu
 	for i, g := range list {
 		out[i] = guardrailDTO{ID: g.ID, Name: g.Name, Template: g.Template, Rules: g.Rules, Enabled: g.Enabled,
 			Targets: []guardrailTargetDTO{}, Hits7d: hits[g.ID], CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}
+		if g.Check != nil {
+			c, sec, _ := a.storedSecrets(g)
+			out[i].Check, out[i].Receiver, out[i].SecretsSet = &c, c.Receiver(), slices.Sorted(maps.Keys(sec))
+		}
 		for _, t := range targets {
 			if name, ok := names[targetKey{t.Scope, t.ScopeID}]; ok && t.GuardrailID == g.ID {
 				out[i].Targets = append(out[i].Targets, guardrailTargetDTO{Scope: string(t.Scope), ScopeID: t.ScopeID, Name: name})
@@ -235,10 +248,12 @@ func guardrailTargets(ctx context.Context, st store.Store, id string, in []guard
 // createGuardrail stores a guardrail switched off.
 func (a *api) createGuardrail(w http.ResponseWriter, r *http.Request) error {
 	var req struct {
-		Name     string                 `json:"name"`
-		Template string                 `json:"template"`
-		Rules    json.RawMessage        `json:"rules"`
-		Targets  []guardrailTargetInput `json:"targets"`
+		Name     string                    `json:"name"`
+		Template string                    `json:"template"`
+		Rules    json.RawMessage           `json:"rules"`
+		Check    json.RawMessage           `json:"check"`
+		Secrets  map[string]secrets.Secret `json:"secrets"`
+		Targets  []guardrailTargetInput    `json:"targets"`
 	}
 	if err := decodeJSON(w, r, a.maxBody, &req); err != nil {
 		return err
@@ -249,8 +264,17 @@ func (a *api) createGuardrail(w http.ResponseWriter, r *http.Request) error {
 	if !guardrails.KnownTemplate(req.Template) {
 		return badRequest("template must be custom or the id of a ready-made guardrail")
 	}
-	if _, err := parseGuardrailRules(req.Rules); err != nil {
-		return err
+	switch {
+	case req.Check == nil && req.Secrets != nil:
+		return badRequest("secrets belong to a check")
+	case req.Check == nil:
+		if _, err := parseGuardrailRules(req.Rules); err != nil {
+			return err
+		}
+	case req.Rules != nil:
+		return badRequest("a guardrail has rules or a check, not both")
+	case req.Template != guardrails.TemplateCustom:
+		return badRequest("template must be custom for a check")
 	}
 	ctx := r.Context()
 	var out store.Guardrail
@@ -267,6 +291,11 @@ func (a *api) createGuardrail(w http.ResponseWriter, r *http.Request) error {
 		targets, err := guardrailTargets(ctx, tx, g.ID, req.Targets)
 		if err != nil {
 			return err
+		}
+		if req.Check != nil {
+			if err := a.setCheck(ctx, tx, &g, req.Check, req.Secrets); err != nil {
+				return err
+			}
 		}
 		if out, err = tx.CreateGuardrail(ctx, g); err != nil {
 			return mapStoreError(opWrite, err)
@@ -285,10 +314,13 @@ func (a *api) createGuardrail(w http.ResponseWriter, r *http.Request) error {
 // updateGuardrail changes the fields sent; targets replaces the whole list.
 func (a *api) updateGuardrail(w http.ResponseWriter, r *http.Request) error {
 	var req struct {
-		Name    *string                 `json:"name"`
-		Rules   json.RawMessage         `json:"rules"`
-		Enabled *bool                   `json:"enabled"`
-		Targets *[]guardrailTargetInput `json:"targets"`
+		Name  *string         `json:"name"`
+		Rules json.RawMessage `json:"rules"`
+		Check json.RawMessage `json:"check"`
+		// Secrets are write-only; a name with "" removes that secret.
+		Secrets map[string]secrets.Secret `json:"secrets"`
+		Enabled *bool                     `json:"enabled"`
+		Targets *[]guardrailTargetInput   `json:"targets"`
 	}
 	if err := decodeJSON(w, r, a.maxBody, &req); err != nil {
 		return err
@@ -313,7 +345,17 @@ func (a *api) updateGuardrail(w http.ResponseWriter, r *http.Request) error {
 		if req.Name != nil {
 			g.Name = *req.Name
 		}
-		if req.Rules != nil {
+		// A guardrail keeps its sort: rules or a check.
+		switch {
+		case g.Check == nil && (req.Check != nil || req.Secrets != nil):
+			return badRequest("this guardrail has rules, not a check")
+		case g.Check != nil && req.Rules != nil:
+			return badRequest("this guardrail has a check, not rules")
+		case req.Check != nil || req.Secrets != nil:
+			if err := a.setCheck(ctx, tx, &g, req.Check, req.Secrets); err != nil {
+				return err
+			}
+		case req.Rules != nil:
 			g.Rules = req.Rules
 		}
 		if req.Enabled != nil {
@@ -359,20 +401,26 @@ type guardrailMatchDTO struct {
 }
 
 type guardrailTryDTO struct {
-	// Verdict is allowed, recorded, hidden or blocked.
+	// Verdict is allowed, recorded, hidden, blocked or, for a check, failed.
 	Verdict string `json:"verdict"`
+	// Reason says why a check failed, as a fixed phrase.
+	Reason string `json:"reason,omitempty"`
 	// Text is the text with the masks in place, for hidden only.
 	Text    string              `json:"text"`
 	Matches []guardrailMatchDTO `json:"matches"`
 }
 
-// tryGuardrail runs rules over sample text with the same checks as live
-// traffic. Nothing is stored or logged.
+// tryGuardrail runs rules or a check over sample text as live traffic would.
+// Nothing is stored or logged.
 func (a *api) tryGuardrail(w http.ResponseWriter, r *http.Request) error {
 	var req struct {
-		Rules     json.RawMessage `json:"rules"`
-		Direction string          `json:"direction"`
-		Text      string          `json:"text"`
+		Rules   json.RawMessage           `json:"rules"`
+		Check   json.RawMessage           `json:"check"`
+		Secrets map[string]secrets.Secret `json:"secrets"`
+		// GuardrailID reuses that guardrail's stored secrets.
+		GuardrailID string `json:"guardrail_id"`
+		Direction   string `json:"direction"`
+		Text        string `json:"text"`
 	}
 	if err := decodeJSON(w, r, a.maxBody, &req); err != nil {
 		return err
@@ -382,6 +430,12 @@ func (a *api) tryGuardrail(w http.ResponseWriter, r *http.Request) error {
 	}
 	if len(req.Text) > maxGuardrailTryText {
 		return badRequest("text may be at most 64 KiB")
+	}
+	if req.Check != nil {
+		if req.Rules != nil {
+			return badRequest("try rules or a check, not both")
+		}
+		return a.tryCheck(w, r, req.Check, req.Secrets, req.GuardrailID, req.Direction, req.Text)
 	}
 	rules, err := parseGuardrailRules(req.Rules)
 	if err != nil {
@@ -457,6 +511,8 @@ type guardrailDayDTO struct {
 	Blocked  int64  `json:"blocked"`
 	Redacted int64  `json:"redacted"`
 	Recorded int64  `json:"recorded"`
+	// Failed counts requests in which the check could not be completed.
+	Failed int64 `json:"failed"`
 }
 
 // getGuardrailHits counts the requests a guardrail matched on each of the last
@@ -494,6 +550,8 @@ func (a *api) getGuardrailHits(w http.ResponseWriter, r *http.Request) error {
 			out[i].Blocked += h.Requests
 		case "redacted":
 			out[i].Redacted += h.Requests
+		case "failed":
+			out[i].Failed += h.Requests
 		default:
 			out[i].Recorded += h.Requests
 		}

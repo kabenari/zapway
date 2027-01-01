@@ -98,7 +98,7 @@ var roleMatrix = map[string]string{
 	"listSkillTriggers": "am", "createSkillTrigger": "am", "deleteSkillTrigger": "am", "putKeySkillsAllowed": "a",
 	"listDefaultSkills": "am", "addDefaultSkill": "a",
 	"listDatasets": "am", "createDataset": "am", "getDataset": "am", "deleteDataset": "am",
-	"listGuardrailTemplates": "av", "listGuardrails": "av", "createGuardrail": "a", "tryGuardrail": "a",
+	"listGuardrailTemplates": "av", "listGuardrailKinds": "av", "listGuardrails": "av", "createGuardrail": "a", "tryGuardrail": "a",
 	"getGuardrail": "av", "updateGuardrail": "a", "deleteGuardrail": "a", "getGuardrailHits": "av",
 	"getKeyGuardrails":     "amv",
 	"createDatasetVersion": "am", "getDatasetRows": "am",

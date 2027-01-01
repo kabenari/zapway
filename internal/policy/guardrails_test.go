@@ -107,7 +107,7 @@ func TestNoGuardrailsAddNoWork(t *testing.T) {
 	body := []byte(`{"messages":[{"role":"user","content":"zebra"}]}`)
 	allocs := testing.AllocsPerRun(100, func() {
 		eff, err := e.Resolve(snap, k)
-		if err != nil || eff.Guardrails() != nil {
+		if err != nil || eff.Guardrails() != nil || eff.RunChecks() != nil {
 			t.Fatal("unexpected rules", err)
 		}
 		if _, _, err := eff.Guardrails().Input(canonical.SurfaceChatCompletions, body); err != nil {

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -287,6 +288,7 @@ func TestNamedGuardrails(t *testing.T) {
 		m := r.(obj)
 		seen = append(seen, fmt.Sprintf("%v/%v/%v/%v", m["name"], m["scope"], m["enabled"], m["rules"]))
 	}
+	slices.Sort(seen) // two made in the same millisecond list in either order
 	if want := "Secrets/org/true/<nil> canary/org/true/<nil> softer/key/false/<nil>"; strings.Join(seen, " ") != want {
 		t.Errorf("key guardrails = %v, want %s", seen, want)
 	}

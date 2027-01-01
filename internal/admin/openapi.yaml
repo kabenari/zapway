@@ -2130,6 +2130,21 @@ paths:
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /guardrails/kinds:
+    get:
+      operationId: listGuardrailKinds
+      x-roles: [admin, viewer]
+      tags: [guardrails]
+      summary: List the sorts of outside check
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GuardrailKindList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /guardrails:
     get:
       operationId: listGuardrails
@@ -2176,7 +2191,7 @@ paths:
       operationId: tryGuardrail
       x-roles: [admin]
       tags: [guardrails]
-      summary: Check sample text with rules, storing nothing
+      summary: Check sample text with rules or a check, storing nothing; a check calls its service or model
       requestBody:
         required: true
         content:
@@ -3804,6 +3819,62 @@ components:
       required: [data]
       properties:
         data: {type: array, items: {$ref: "#/components/schemas/GuardrailTemplate"}}
+    GuardrailKindField:
+      type: object
+      additionalProperties: false
+      required: [name, label, help, type, required, destination]
+      properties:
+        name: {type: string}
+        label: {type: string}
+        help: {type: string}
+        type: {type: string, enum: [text, textarea, url, select, secret, model, key]}
+        required: {type: boolean}
+        destination: {type: boolean, description: "Changing it needs the secrets again."}
+        options:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [value, label]
+            properties:
+              value: {type: string}
+              label: {type: string}
+        default: {type: string}
+    GuardrailKind:
+      type: object
+      additionalProperties: false
+      required: [id, name, does, misses, docs, can_hide, fields]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        does: {type: string}
+        misses: {type: string}
+        docs: {type: string}
+        can_hide: {type: boolean}
+        fields: {type: array, items: {$ref: "#/components/schemas/GuardrailKindField"}}
+    GuardrailKindList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/GuardrailKind"}}
+    GuardrailCheck:
+      type: object
+      additionalProperties: false
+      required: [kind, "on", mode, on_error, timeout_ms]
+      properties:
+        kind: {type: string}
+        "on": {type: string, enum: [both, input, output]}
+        mode: {type: string, enum: [record, act]}
+        on_error: {type: string, enum: [block, allow]}
+        timeout_ms: {type: integer, minimum: 100, maximum: 30000}
+        hold: {type: boolean, description: "Hold streamed replies until checked; needs mode act."}
+        allow_zero_retention: {type: boolean}
+        settings: {type: object, additionalProperties: {type: string}}
+    GuardrailSecrets:
+      type: object
+      description: "Write-only, by field name; an empty string removes one."
+      additionalProperties: {type: string, writeOnly: true}
     GuardrailTargetInput:
       type: object
       additionalProperties: false
@@ -3828,6 +3899,9 @@ components:
         name: {type: string}
         template: {type: string}
         rules: {type: array, maxItems: 32, items: {type: object, additionalProperties: true}}
+        check: {$ref: "#/components/schemas/GuardrailCheck"}
+        receiver: {type: string, description: "Who the check sends text to."}
+        secrets_set: {type: array, items: {type: string}, description: "Names of the stored secrets."}
         enabled: {type: boolean}
         targets: {type: array, items: {$ref: "#/components/schemas/GuardrailTarget"}}
         hits_7d: {type: integer, format: int64}
@@ -3843,11 +3917,14 @@ components:
     GuardrailCreate:
       type: object
       additionalProperties: false
-      required: [name, template, rules]
+      required: [name, template]
+      description: "Either rules or a check."
       properties:
         name: {type: string, minLength: 1, maxLength: 120}
         template: {type: string}
         rules: {type: array, maxItems: 32, items: {type: object, additionalProperties: true}}
+        check: {$ref: "#/components/schemas/GuardrailCheck"}
+        secrets: {$ref: "#/components/schemas/GuardrailSecrets"}
         targets: {type: array, maxItems: 500, items: {$ref: "#/components/schemas/GuardrailTargetInput"}}
     GuardrailPatch:
       type: object
@@ -3855,14 +3932,20 @@ components:
       properties:
         name: {type: string, minLength: 1, maxLength: 120}
         rules: {type: array, maxItems: 32, items: {type: object, additionalProperties: true}}
+        check: {$ref: "#/components/schemas/GuardrailCheck"}
+        secrets: {$ref: "#/components/schemas/GuardrailSecrets"}
         enabled: {type: boolean}
         targets: {type: array, maxItems: 500, items: {$ref: "#/components/schemas/GuardrailTargetInput"}}
     GuardrailTry:
       type: object
       additionalProperties: false
-      required: [rules, direction, text]
+      required: [direction, text]
+      description: "Either rules or a check."
       properties:
         rules: {type: array, maxItems: 32, items: {type: object, additionalProperties: true}}
+        check: {$ref: "#/components/schemas/GuardrailCheck"}
+        secrets: {$ref: "#/components/schemas/GuardrailSecrets"}
+        guardrail_id: {type: string, description: "Reuse that guardrail's stored secrets."}
         direction: {type: string, enum: [input, output]}
         text: {type: string, maxLength: 65536}
     GuardrailMatch:
@@ -3878,18 +3961,20 @@ components:
       additionalProperties: false
       required: [verdict, text, matches]
       properties:
-        verdict: {type: string, enum: [allowed, recorded, hidden, blocked]}
+        verdict: {type: string, enum: [allowed, recorded, hidden, blocked, failed]}
+        reason: {type: string, description: "Why a check failed."}
         text: {type: string}
         matches: {type: array, items: {$ref: "#/components/schemas/GuardrailMatch"}}
     GuardrailDay:
       type: object
       additionalProperties: false
-      required: [date, blocked, redacted, recorded]
+      required: [date, blocked, redacted, recorded, failed]
       properties:
         date: {type: string, format: date}
         blocked: {type: integer, format: int64}
         redacted: {type: integer, format: int64}
         recorded: {type: integer, format: int64}
+        failed: {type: integer, format: int64}
     GuardrailHitList:
       type: object
       additionalProperties: false

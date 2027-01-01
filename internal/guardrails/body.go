@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 
@@ -25,12 +26,30 @@ type walker struct {
 	rep     Report
 	bytes   int // text seen, for max_tokens
 	changed bool
+
+	// Set only by Texts, Replace and a watched stream. sorted gives a fixed
+	// order, note is told every string and swap returns its replacement.
+	sorted bool
+	note   func(string)
+	swap   map[string]string
+	fixed  bool // swap: a string that may not change was to be changed
 }
 
 // check runs the rules on one piece of text and returns it, redacted. When
 // fixed is true the text cannot be changed, so a match to redact blocks.
 func (w *walker) check(s string, fixed bool) string {
 	w.bytes += len(s)
+	if w.note != nil {
+		w.note(s)
+	}
+	if to, ok := w.swap[s]; ok && to != s {
+		if fixed {
+			w.fixed = true
+			return s
+		}
+		w.changed = true
+		return to
+	}
 	for i := range w.rules {
 		r := &w.rules[i]
 		if r.Action == Redact {
@@ -127,24 +146,35 @@ func (w *walker) value(v any, key string, free bool) any {
 
 func (w *walker) object(t map[string]any, parent string, free bool) {
 	typ, _ := t["type"].(string)
-	for k, v := range t {
-		if free {
-			w.check(k, true)
-			t[k] = w.value(v, k, true)
-			continue
+	if w.sorted {
+		for _, k := range slices.Sorted(maps.Keys(t)) {
+			w.member(t, k, t[k], typ, parent, free)
 		}
-		if s, ok := v.(string); ok {
-			if skipped(parent, t, k, s) {
-				continue
-			}
-			// Changing signed thinking would break its signature.
-			if k == "thinking" && typ == "thinking" && t["signature"] != nil && t["signature"] != "" {
-				w.check(s, true)
-				continue
-			}
-		}
-		t[k] = w.value(v, k, k == "input" && strings.HasSuffix(typ, "tool_use"))
+		return
 	}
+	for k, v := range t {
+		w.member(t, k, v, typ, parent, free)
+	}
+}
+
+// member checks one member of the object t, whose type is typ.
+func (w *walker) member(t map[string]any, k string, v any, typ, parent string, free bool) {
+	if free {
+		w.check(k, true)
+		t[k] = w.value(v, k, true)
+		return
+	}
+	if s, ok := v.(string); ok {
+		if skipped(parent, t, k, s) {
+			return
+		}
+		// Changing signed thinking would break its signature.
+		if k == "thinking" && typ == "thinking" && t["signature"] != nil && t["signature"] != "" {
+			w.check(s, true)
+			return
+		}
+	}
+	t[k] = w.value(v, k, k == "input" && strings.HasSuffix(typ, "tool_use"))
 }
 
 // arguments checks a tool call's arguments as the JSON they hold, so escapes
@@ -221,13 +251,7 @@ func (s *Set) Input(surface canonical.Surface, body []byte) ([]byte, Report, err
 		return body, Report{Skipped: true}, nil
 	}
 	w := &walker{rules: s.in}
-	for k, x := range top {
-		if k != "model" {
-			if str, ok := x.(string); !ok || !skipped("", top, k, str) {
-				top[k] = w.value(x, k, false)
-			}
-		}
-	}
+	w.request(top)
 	w.sizes()
 	out, err := encode(top)
 	if err != nil {
@@ -268,44 +292,8 @@ func (s *Set) Output(surface canonical.Surface, body []byte) ([]byte, Report, er
 	for _, reply := range replies(surface, top) {
 		w.whole(reply)
 	}
-	var meta []string
-	switch surface {
-	case canonical.SurfaceChatCompletions:
-		meta = []string{"id", "object", "created", "model", "usage", "system_fingerprint", "service_tier", "choices"}
-		choices, ok := top["choices"].([]any)
-		if !ok && top["choices"] != nil {
-			return unreadable()
-		}
-		for _, c := range choices {
-			choice, ok := c.(map[string]any)
-			if !ok {
-				return unreadable()
-			}
-			// Log probabilities repeat the text token by token.
-			if choice["logprobs"] != nil && slices.ContainsFunc(s.out, func(r Rule) bool { return r.Action != Audit }) {
-				delete(choice, "logprobs")
-				w.changed = true
-			}
-			for k, x := range choice {
-				if k != "index" && k != "finish_reason" && k != "logprobs" {
-					choice[k] = w.value(x, k, false)
-				}
-			}
-		}
-	case canonical.SurfaceMessages:
-		meta = []string{"id", "type", "role", "model", "usage", "stop_reason"}
-	case canonical.SurfaceResponses:
-		w.response(top)
-	default:
+	if !w.reply(surface, top) {
 		return unreadable()
-	}
-	for k, x := range top {
-		if surface == canonical.SurfaceResponses {
-			break
-		}
-		if !slices.Contains(meta, k) {
-			top[k] = w.value(x, k, false)
-		}
 	}
 	w.sizes()
 	if w.rep.Has(Block) {
@@ -323,6 +311,91 @@ func (s *Set) Output(surface canonical.Surface, body []byte) ([]byte, Report, er
 		return unreadable()
 	}
 	return out, w.rep, nil
+}
+
+// request checks the members of a request body.
+func (w *walker) request(top map[string]any) {
+	check := func(k string, x any) {
+		if k == "model" {
+			return
+		}
+		if str, ok := x.(string); !ok || !skipped("", top, k, str) {
+			top[k] = w.value(x, k, false)
+		}
+	}
+	if w.sorted {
+		for _, k := range slices.Sorted(maps.Keys(top)) {
+			check(k, top[k])
+		}
+		return
+	}
+	for k, x := range top {
+		check(k, x)
+	}
+}
+
+// reply checks the content of a response body. It reports false when the body
+// does not have a shape that can be read.
+func (w *walker) reply(surface canonical.Surface, top map[string]any) bool {
+	// Log probabilities repeat the text token by token.
+	rewrite := w.sorted || rewrites(w.rules)
+	var meta []string
+	switch surface {
+	case canonical.SurfaceChatCompletions:
+		meta = []string{"id", "object", "created", "model", "usage", "system_fingerprint", "service_tier", "choices"}
+		choices, ok := top["choices"].([]any)
+		if !ok && top["choices"] != nil {
+			return false
+		}
+		for _, c := range choices {
+			choice, ok := c.(map[string]any)
+			if !ok {
+				return false
+			}
+			if choice["logprobs"] != nil && rewrite {
+				delete(choice, "logprobs")
+				w.changed = true
+			}
+			w.members(choice, []string{"index", "finish_reason", "logprobs"})
+		}
+	case canonical.SurfaceMessages:
+		meta = []string{"id", "type", "role", "model", "usage", "stop_reason"}
+	case canonical.SurfaceResponses:
+		w.response(top)
+		return true
+	default:
+		return false
+	}
+	w.members(top, meta)
+	return true
+}
+
+// members checks every member of m but those skip names.
+func (w *walker) members(m map[string]any, skip []string) {
+	if w.sorted {
+		for _, k := range slices.Sorted(maps.Keys(m)) {
+			if !slices.Contains(skip, k) {
+				m[k] = w.value(m[k], k, false)
+			}
+		}
+		return
+	}
+	for k, x := range m {
+		if !slices.Contains(skip, k) {
+			m[k] = w.value(x, k, false)
+		}
+	}
+}
+
+// Blocked is a response body of surface s with its content taken out and a
+// finish reason that says the filter stopped it.
+func Blocked(surface canonical.Surface, body []byte) ([]byte, error) {
+	v, err := decode(body)
+	top, ok := v.(map[string]any)
+	if err != nil || !ok {
+		return nil, ErrNotJSON
+	}
+	return encode(blocked(surface, top))
 }
 
 // blocked is top with every content field replaced.

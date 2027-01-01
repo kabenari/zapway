@@ -68,6 +68,7 @@ type jobCall struct {
 	keyID       string
 	reserveOnly bool // stop after admission
 	replay      bool
+	judge       bool // an AI judge's question: no guardrail applies
 	timeout     time.Duration
 	source      string // "" = SourceJob
 

@@ -169,7 +169,7 @@ func TestStreamHidesLongMatchesOnce(t *testing.T) {
 
 // What a stream keeps of released text stays bounded.
 func TestStreamContextIsBounded(t *testing.T) {
-	f := set(t, `[{"type":"code","action":"redact"}]`).NewStream(canonical.SurfaceChatCompletions, "id", "m")
+	f := set(t, `[{"type":"code","action":"redact"}]`).NewStream(canonical.SurfaceChatCompletions, "id", "m", nil)
 	f.Write([]byte(chatChunk("```\n")))
 	for range 200 {
 		f.Write([]byte(chatChunk(strings.Repeat("`~ \n", 100))))
@@ -262,7 +262,7 @@ func TestReplyMustBeJSONOnStreams(t *testing.T) {
 	}
 	for _, tt := range tests {
 		for _, s := range []*Set{block, audit} {
-			f := s.NewStream(tt.surface, "id", "m")
+			f := s.NewStream(tt.surface, "id", "m", nil)
 			out := string(f.Write([]byte(tt.stream))) + string(f.Close())
 			action := Audit
 			if s == block {
@@ -287,7 +287,7 @@ func TestReplyMustBeJSONOnStreams(t *testing.T) {
 		canonical.SurfaceMessages:        strings.Split(messages(textBlock("plain words")), "event: message_delta")[0],
 		canonical.SurfaceResponses:       delta("plain words"),
 	} {
-		f := full.NewStream(surface, "id", "m")
+		f := full.NewStream(surface, "id", "m", nil)
 		if out := string(f.Write([]byte(stream))) + string(f.Close()); !f.Terminated() || strings.Contains(out, "plain words") {
 			t.Errorf("%s unfinished: %s", surface, out)
 		}
@@ -381,7 +381,7 @@ func TestNewRuleTypesOnOtherSurfaces(t *testing.T) {
 			if err != nil || !rep.Has(Redact) || strings.Contains(string(out), r.secret) {
 				t.Errorf("%s %s reply: %s %+v %v", sf.name, r.rule, out, rep, err)
 			}
-			f := redact.NewStream(sf.name, "id", "m")
+			f := redact.NewStream(sf.name, "id", "m", nil)
 			got := string(f.Write([]byte(sf.stream(r.in)))) + string(f.Close())
 			if !f.Report().Has(Redact) || !strings.Contains(got, "[REDACTED") || strings.Contains(got, r.secret) {
 				t.Errorf("%s %s stream: %s", sf.name, r.rule, got)
@@ -389,7 +389,7 @@ func TestNewRuleTypesOnOtherSurfaces(t *testing.T) {
 			if _, rep, err = block.Output(sf.name, []byte(sf.reply(r.in))); err != nil || !rep.Has(Block) {
 				t.Errorf("%s %s reply not blocked: %+v %v", sf.name, r.rule, rep, err)
 			}
-			f = block.NewStream(sf.name, "id", "m")
+			f = block.NewStream(sf.name, "id", "m", nil)
 			f.Write([]byte(sf.stream(r.in)))
 			f.Close()
 			if !f.Terminated() {

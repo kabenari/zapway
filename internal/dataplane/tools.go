@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/zapway/zapway/internal/canonical"
+	"github.com/zapway/zapway/internal/guardcheck"
 	"github.com/zapway/zapway/internal/guardrails"
 	"github.com/zapway/zapway/internal/policy"
 	"github.com/zapway/zapway/internal/snapshot"
@@ -39,6 +40,7 @@ func (g *Gateway) MCPServers(keyID string) []*snapshot.MCPServer {
 type ToolUse struct {
 	g       *Gateway
 	guard   *guardrails.Set
+	checks  *guardcheck.Checks
 	release func()
 	hits    hitSet
 }
@@ -70,7 +72,7 @@ func (g *Gateway) BeginTool(keyID, metadata string) (*ToolUse, error) {
 		release()
 		return nil, ErrToolRateLimited
 	}
-	return &ToolUse{g: g, guard: eff.Guardrails(), release: func() { ticket.Settle(0, 0); release() }}, nil
+	return &ToolUse{g: g, guard: eff.Guardrails(), checks: eff.RunChecks(), release: func() { ticket.Settle(0, 0); release() }}, nil
 }
 
 // Done ends the call.
@@ -95,7 +97,14 @@ func (u *ToolUse) Result(ctx context.Context, raw json.RawMessage) (json.RawMess
 // they read it string by string and a redaction cannot break the document.
 func (u *ToolUse) check(ctx context.Context, raw json.RawMessage, output bool) (json.RawMessage, error) {
 	guard := u.guard.Fragments()
-	if (!output && !guard.HasInput()) || (output && !guard.HasOutput()) {
+	rules := !output && guard.HasInput() || output && guard.HasOutput()
+	var specs []guardcheck.Spec
+	if u.checks != nil {
+		if specs = u.checks.Input; output {
+			specs = u.checks.Output
+		}
+	}
+	if !rules && len(specs) == 0 {
 		return raw, nil
 	}
 	message := map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{
@@ -109,20 +118,27 @@ func (u *ToolUse) check(ctx context.Context, raw json.RawMessage, output bool) (
 	if err != nil {
 		return nil, err
 	}
-	var rep guardrails.Report
-	if output {
-		body, rep, err = guard.Output(canonical.SurfaceChatCompletions, body)
-		u.hits.add("output", rep)
-	} else {
-		body, rep, err = guard.Input(canonical.SurfaceChatCompletions, body)
-		u.hits.add("input", rep)
+	if rules {
+		var rep guardrails.Report
+		if output {
+			body, rep, err = guard.Output(canonical.SurfaceChatCompletions, body)
+			u.hits.add("output", rep)
+		} else {
+			body, rep, err = guard.Input(canonical.SurfaceChatCompletions, body)
+			u.hits.add("input", rep)
+		}
+		for _, hit := range rep.Hits {
+			u.g.chat.log.InfoContext(ctx, "guardrail", "trace_id", traceIDFrom(ctx), "direction", "mcp",
+				"rule", hit.Rule, "action", string(hit.Action), "matches", hit.Count)
+		}
+		if err != nil || rep.Has(guardrails.Block) || rep.Failed {
+			return nil, ErrToolBlocked
+		}
 	}
-	for _, hit := range rep.Hits {
-		u.g.chat.log.InfoContext(ctx, "guardrail", "trace_id", traceIDFrom(ctx), "direction", "mcp",
-			"rule", hit.Rule, "action", string(hit.Action), "matches", hit.Count)
-	}
-	if err != nil || rep.Has(guardrails.Block) || rep.Failed {
-		return nil, ErrToolBlocked
+	if len(specs) > 0 {
+		if body, err = u.outside(ctx, specs, output, body); err != nil {
+			return nil, err
+		}
 	}
 	var out struct {
 		Messages []toolMessage `json:"messages"`
@@ -144,6 +160,31 @@ func (u *ToolUse) check(ctx context.Context, raw json.RawMessage, output bool) (
 		return nil, ErrToolBlocked
 	}
 	return json.RawMessage(m.ToolCalls[0].Function.Arguments), nil
+}
+
+// outside runs the outside checks over the document of a tool call.
+func (u *ToolUse) outside(ctx context.Context, specs []guardcheck.Spec, output bool, body []byte) ([]byte, error) {
+	direction, dir := "input", guardcheck.DirRequest
+	if output {
+		direction, dir = "output", guardcheck.DirReply
+	}
+	texts, err := guardrails.Texts(canonical.SurfaceChatCompletions, output, body)
+	res := u.g.chat.checker.Run(ctx, specs, dir, texts, err != nil)
+	for _, o := range res.Outcomes {
+		u.hits.addCheck(direction, o.Guardrail, o.Verdict)
+		u.g.chat.log.InfoContext(ctx, "guardrail check", "trace_id", traceIDFrom(ctx), "direction", "mcp",
+			"guardrail_id", o.Guardrail, "verdict", o.Verdict, "reason", string(o.Reason))
+	}
+	if res.Stop() {
+		return nil, ErrToolBlocked
+	}
+	if res.Texts == nil {
+		return body, nil
+	}
+	if body, err = guardrails.Replace(canonical.SurfaceChatCompletions, output, body, texts, res.Texts); err != nil {
+		return nil, ErrToolBlocked
+	}
+	return body, nil
 }
 
 type toolMessage struct {

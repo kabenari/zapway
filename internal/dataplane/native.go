@@ -595,7 +595,9 @@ func (c *call) relayNative(res *router.Result, plan *router.Plan, st provider.Na
 	reset, stop, fired := idleWatch(plan.IdleTimeout(), res.Cancel)
 	defer stop()
 	send := c.startSSE(res.Leaf)
-	guard := c.guard.NewStream(c.ev.Surface, c.fallbackID(c.ev.Surface), c.ri.model)
+	watch, endWatch := c.watchStream(stop)
+	defer endWatch()
+	guard := c.guard.NewStream(c.ev.Surface, c.fallbackID(c.ev.Surface), c.ri.model, watch)
 	defer c.noteStream(guard)
 
 	tap := sseTap{surface: c.ev.Surface}
@@ -701,7 +703,9 @@ func (c *call) relayTranslated(res *router.Result, plan *router.Plan, st canonic
 	reset, stop, fired := idleWatch(plan.IdleTimeout(), res.Cancel)
 	defer stop()
 	write := c.startSSE(res.Leaf)
-	guard := c.guard.NewStream(c.ev.Surface, c.fallbackID(c.ev.Surface), c.ri.model)
+	watch, endWatch := c.watchStream(stop)
+	defer endWatch()
+	guard := c.guard.NewStream(c.ev.Surface, c.fallbackID(c.ev.Surface), c.ri.model, watch)
 	defer c.noteStream(guard)
 	send := func(b []byte) bool {
 		if guard != nil {

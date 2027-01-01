@@ -32,6 +32,18 @@ func guardrailStore(t *testing.T, e *env) {
 	g = must(e.s.UpdateGuardrail(e.ctx, g))
 	eq(t, "name", must(e.s.GetGuardrail(e.ctx, g.ID)).Name, "Keys")
 	eq(t, "on", must(e.s.ListGuardrails(e.ctx))[0].Enabled, true)
+	eq(t, "no check", len(g.Check), 0)
+
+	checked := must(e.s.CreateGuardrail(e.ctx, store.Guardrail{OrgID: b.org.ID, Name: "web", Template: "custom",
+		Rules: json.RawMessage(`[]`), Check: json.RawMessage(`{"kind":"webhook"}`), Secret: "sealed"}))
+	eq(t, "check", string(checked.Check), `{"kind":"webhook"}`)
+	eq(t, "secret", checked.Secret, "sealed")
+	checked.Check, checked.Secret = json.RawMessage(`{"kind":"judge"}`), "other"
+	checked = must(e.s.UpdateGuardrail(e.ctx, checked))
+	eq(t, "updated check", string(must(e.s.GetGuardrail(e.ctx, checked.ID)).Check), `{"kind":"judge"}`)
+	eq(t, "updated secret", checked.Secret, "other")
+	ok(e.s.DeleteGuardrail(e.ctx, checked.ID))
+	signalled()
 
 	targets := []store.GuardrailTarget{
 		{GuardrailID: g.ID, Scope: store.GuardrailKey, ScopeID: key.ID},

@@ -36,7 +36,8 @@ func (c *call) authPolicy() (snap *snapshot.Snapshot, key *snapshot.Key, eff *po
 		c.reject(errKeyLimitsMissing)
 		return nil, nil, nil, false
 	}
-	if c.job != nil && eff.ZeroRetention() {
+	// A judge keeps nothing, so a key that keeps no data may pay for one.
+	if c.job != nil && !c.job.judge && eff.ZeroRetention() {
 		c.reject(errJobZeroRetention)
 		return nil, nil, nil, false
 	}

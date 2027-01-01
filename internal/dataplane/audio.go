@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/zapway/zapway/internal/canonical"
+	"github.com/zapway/zapway/internal/guardcheck"
 	"github.com/zapway/zapway/internal/guardrails"
 	"github.com/zapway/zapway/internal/policy"
 	"github.com/zapway/zapway/internal/pricing"
@@ -71,6 +72,9 @@ func (c *call) guardText(text string) (string, bool) {
 	// Not a model's whole reply: rules that judge one do not apply.
 	guard := c.guard.Fragments()
 	if !guard.HasOutput() {
+		if len(c.outputChecks()) > 0 {
+			return c.checkText(text)
+		}
 		return text, true
 	}
 	type message struct {
@@ -105,6 +109,9 @@ func (c *call) guardText(text string) (string, bool) {
 	if json.Unmarshal(out, &got) != nil || len(got.Choices) != 1 {
 		c.reject(errGuardOutput)
 		return "", false
+	}
+	if len(c.outputChecks()) > 0 {
+		return c.checkText(got.Choices[0].Message.Content)
 	}
 	return got.Choices[0].Message.Content, true
 }
@@ -500,7 +507,7 @@ func (r errReader) Read([]byte) (int, error) { return 0, r.err }
 // guardAudio applies the input rules to a transcription: the audio cannot be
 // read, so any rule that does not allow that refuses the request.
 func (c *call) guardAudio(eff *policy.Effective, req *canonical.TranscriptionRequest) bool {
-	c.guard = eff.Guardrails()
+	c.setGuards(eff)
 	rep, err := c.guard.OpaqueInput()
 	if err != nil {
 		c.note("input", "blocked")
@@ -508,7 +515,14 @@ func (c *call) guardAudio(eff *policy.Effective, req *canonical.TranscriptionReq
 		return false
 	}
 	c.noteReport("input", rep, "blocked")
-	if !c.guard.HasInput() {
+	// No check can read audio either: each follows its failure setting.
+	if specs := c.inputChecks(); len(specs) > 0 {
+		res := c.h.checker.Run(c.r.Context(), specs, guardcheck.DirRequest, nil, true)
+		if !c.applyChecks("input", res, "blocked") {
+			c.reject(errCheckInput)
+			return false
+		}
+	} else if !c.guard.HasInput() {
 		return true
 	}
 	// The text fields sent along can be checked.
@@ -618,7 +632,7 @@ func (c *call) transcriptionReply(l *router.Leaf, req *canonical.TranscriptionRe
 	// The provider's own body repeats the text in places the rules do not read,
 	// so it is used only when there are no output rules.
 	body := resp.Body
-	if c.guard.Fragments().HasOutput() {
+	if c.guard.Fragments().HasOutput() || acts(c.outputChecks()) {
 		body = nil
 	}
 	contentType := "application/json"

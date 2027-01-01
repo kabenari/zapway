@@ -130,6 +130,16 @@ func (g *Guard) CheckHost(host string) error {
 	return nil
 }
 
+// Listed reports whether the operator named host, or its IP address, in the
+// allow list.
+func (g *Guard) Listed(host string) bool {
+	h := normalise(host)
+	if ip, err := netip.ParseAddr(h); err == nil {
+		return contains(g.nets, ip.Unmap())
+	}
+	return g.names[h]
+}
+
 // checkIP checks an address that host resolved to.
 func (g *Guard) checkIP(host string, ip netip.Addr) error {
 	ip = ip.WithZone("").Unmap()

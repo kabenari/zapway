@@ -33,6 +33,14 @@ func (s *hitSet) add(direction string, rep guardrails.Report) {
 	}
 }
 
+// addCheck notes what an outside check did.
+func (s *hitSet) addCheck(direction, id, verdict string) {
+	if *s == nil {
+		*s = hitSet{}
+	}
+	(*s)[telemetry.GuardrailHit{GuardrailID: id, Direction: direction, Verdict: verdict}] = struct{}{}
+}
+
 // count hands the set to to, leaving out the verdicts skip names.
 func (s hitSet) count(to GuardrailCounter, skip string) {
 	if len(s) == 0 || to == nil {

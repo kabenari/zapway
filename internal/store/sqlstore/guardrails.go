@@ -2,6 +2,7 @@ package sqlstore
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -11,7 +12,15 @@ import (
 
 func guardrailFrom(r sqlcgen.Guardrail) store.Guardrail {
 	return store.Guardrail{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Template: r.Template, Rules: jsonRaw(r.Rules),
-		Enabled: r.Enabled, CreatedAt: fromMS(r.CreatedAt), UpdatedAt: fromMS(r.UpdatedAt)}
+		Enabled: r.Enabled, Check: checkRaw(r.CheckConfig), Secret: r.Secret, CreatedAt: fromMS(r.CreatedAt), UpdatedAt: fromMS(r.UpdatedAt)}
+}
+
+// checkRaw is the stored check, nil for none.
+func checkRaw(s string) json.RawMessage {
+	if s == "" {
+		return nil
+	}
+	return json.RawMessage(s)
 }
 
 // CreateGuardrail implements store.Guardrails.
@@ -30,7 +39,8 @@ func (s *Store) CreateGuardrail(ctx context.Context, g store.Guardrail) (store.G
 	err = s.write(ctx, "create guardrail", true, func(q *sqlcgen.Queries) (err error) {
 		row, err = q.CreateGuardrail(ctx, sqlcgen.CreateGuardrailParams{ID: idOr(g.ID, store.PrefixGuardrail), OrgID: g.OrgID,
 			Name: g.Name, Template: g.Template, Rules: rules, Enabled: g.Enabled,
-			CreatedAt: tsOr(g.CreatedAt, now), UpdatedAt: tsOr(g.UpdatedAt, now)})
+			CreatedAt: tsOr(g.CreatedAt, now), UpdatedAt: tsOr(g.UpdatedAt, now),
+			CheckConfig: string(g.Check), Secret: g.Secret})
 		return err
 	})
 	if err != nil {
@@ -63,7 +73,7 @@ func (s *Store) UpdateGuardrail(ctx context.Context, g store.Guardrail) (store.G
 	var row sqlcgen.Guardrail
 	err = s.write(ctx, "update guardrail", true, func(q *sqlcgen.Queries) (err error) {
 		row, err = q.UpdateGuardrail(ctx, sqlcgen.UpdateGuardrailParams{Name: g.Name, Rules: rules, Enabled: g.Enabled,
-			UpdatedAt: s.now().UnixMilli(), ID: g.ID})
+			UpdatedAt: s.now().UnixMilli(), CheckConfig: string(g.Check), Secret: g.Secret, ID: g.ID})
 		return err
 	})
 	if err != nil {
