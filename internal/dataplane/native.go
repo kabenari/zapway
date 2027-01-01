@@ -424,7 +424,7 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 		return err
 	}
 	c.jobTimeout(plan)
-	res, err := c.h.router.Run(c.r.Context(), plan, attempt)
+	res, err := c.h.router.Run(c.r.Context(), plan, c.limited(snap, &cred, attempt))
 	c.ev.Attempts, c.ev.Fallbacks = res.Attempts, res.Fallbacks
 	c.ri.attempts, c.ri.fallbacks = res.Attempts, res.Fallbacks
 	if err != nil {

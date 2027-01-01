@@ -117,6 +117,13 @@ func read[T any](f *fakeSource, pick func(*fakeData) []T) []T {
 	return slices.Clone(pick(&f.data))
 }
 
+func (f *fakeSource) ListProviderLimits(ctx context.Context) ([]store.ProviderLimit, error) {
+	if err := f.enter(ctx, "ListProviderLimits"); err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
+
 func (f *fakeSource) Changes(ctx context.Context) <-chan struct{} {
 	f.mu.Lock()
 	f.calls["Changes"]++

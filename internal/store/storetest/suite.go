@@ -144,6 +144,7 @@ type testCase struct {
 var suite = []testCase{
 	// CRUD round trips.
 	{"crud orgs", crudOrgs},
+	{"provider limits", providerLimits},
 	{"crud users", crudUsers},
 	{"crud teams", crudTeams},
 	{"crud team_members", crudTeamMembers},
@@ -1442,4 +1443,34 @@ func responseAffinities(t *testing.T, e *env) {
 	if got := list(10); len(got) != 1 || got[0].KeyID != "key_b" {
 		t.Fatalf("after prune and delete = %+v", got)
 	}
+}
+
+// providerLimits covers setting, keeping spend across an edit, saving spend by
+// epoch and removal by cascade.
+func providerLimits(t *testing.T, e *env) {
+	b := e.base()
+	cred := must(e.s.CreateCredential(e.ctx, store.ProviderCredential{ID: store.NewID(store.PrefixCredential), ProviderID: b.provider.ID, Label: "one", Ciphertext: "x", KeyVersion: 1, Weight: 1, Enabled: true}))
+	whole := must(e.s.SetProviderLimit(e.ctx, store.ProviderLimit{ProviderID: b.provider.ID, RPM: 5, BudgetNanoUSD: 100, Period: store.PeriodDaily}))
+	eq(t, "scope id", whole.ScopeID, b.provider.ID)
+	must(e.s.SetProviderLimit(e.ctx, store.ProviderLimit{ProviderID: b.provider.ID, CredentialID: cred.ID, TPM: 7}))
+	reset := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	ok(e.s.SaveProviderSpend(e.ctx, []store.ProviderSpend{{ScopeID: b.provider.ID, Epoch: whole.BudgetEpoch, SpentNanoUSD: 40, ResetAt: reset}}))
+	// A new amount keeps the spend; an old epoch writes nothing.
+	again := must(e.s.SetProviderLimit(e.ctx, store.ProviderLimit{ProviderID: b.provider.ID, BudgetNanoUSD: 200, Period: store.PeriodDaily}))
+	eq(t, "spend kept", again.SpentNanoUSD, int64(40))
+	changed := must(e.s.SetProviderLimit(e.ctx, store.ProviderLimit{ProviderID: b.provider.ID, BudgetNanoUSD: 200, Period: store.PeriodMonthly}))
+	eq(t, "spend after a period change", changed.SpentNanoUSD, int64(0))
+	ok(e.s.SaveProviderSpend(e.ctx, []store.ProviderSpend{{ScopeID: b.provider.ID, Epoch: whole.BudgetEpoch, SpentNanoUSD: 99, ResetAt: reset}}))
+	rows := must(e.s.ListProviderLimits(e.ctx))
+	eq(t, "rows", len(rows), 2)
+	for _, r := range rows {
+		if r.ScopeID == b.provider.ID {
+			eq(t, "stale epoch ignored", r.SpentNanoUSD, int64(0))
+		}
+	}
+	// All zero removes a row, and a deleted credential takes its row with it.
+	must(e.s.SetProviderLimit(e.ctx, store.ProviderLimit{ProviderID: b.provider.ID}))
+	eq(t, "after removal", len(must(e.s.ListProviderLimits(e.ctx))), 1)
+	ok(e.s.DeleteCredential(e.ctx, cred.ID))
+	eq(t, "after credential delete", len(must(e.s.ListProviderLimits(e.ctx))), 0)
 }

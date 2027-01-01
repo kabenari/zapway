@@ -229,6 +229,18 @@ admin_wi65() {
   [[ "$HTTP_CODE" == 204 ]] && pass "delete policy" || fail "delete policy" "HTTP $HTTP_CODE: $(short_err)"
 }
 
+# WI-84: limits on the provider admin_create_chain made, set, read and removed.
+# Reads AH, A and id_p from admin_smoke.
+admin_wi84() {
+  http PUT "$A/providers/$id_p/limits" '{"rpm":1000,"budget_usd":5,"budget_period":"monthly"}' "$AH"
+  [[ "$HTTP_CODE" == 200 ]] && pass "set provider limits" || fail "set provider limits" "HTTP $HTTP_CODE: $(short_err)"
+  http GET "$A/providers/$id_p/limits" "" "$AH"
+  jq -e '.provider.rpm == 1000 and .provider.budget_usd == 5 and (.credentials | type == "array")' <<<"$HTTP_BODY" >/dev/null 2>&1 \
+    && pass "read provider limits and usage" || fail "read provider limits and usage" "HTTP $HTTP_CODE: $(short_err)"
+  http PUT "$A/providers/$id_p/limits" '{}' "$AH"
+  [[ "$HTTP_CODE" == 200 ]] && pass "remove provider limits" || fail "remove provider limits" "HTTP $HTTP_CODE: $(short_err)"
+}
+
 # WI-48: the security findings endpoint. Read-only. Reads AH and A from
 # admin_smoke.
 admin_wi48() {
@@ -281,6 +293,7 @@ admin_smoke() {
   admin_wi48
   admin_wi76
   [[ -n "$id_p" ]] && admin_wi77
+  [[ -n "$id_p" ]] && admin_wi84
 
   # WI-23: group sums must add up to the totals, whatever traffic the gateway has.
   http GET "$A/analytics/usage?group_by=team,model&limit=1000" "" "$AH"

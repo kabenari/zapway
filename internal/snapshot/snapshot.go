@@ -50,6 +50,22 @@ type Provider struct {
 	// Credentials are the enabled, decryptable credentials ordered by
 	// created_at, then id.
 	Credentials []Credential
+	// Limit caps every call to the provider; nil for none.
+	Limit *Limit
+	// Limited is true when the provider or any of its credentials has a
+	// limit, so a request to any other provider does no limit work.
+	Limited bool
+}
+
+// Limit is the configured limits of a provider or of one credential. A value
+// of 0 is no limit. BudgetEpoch, SpentNanoUSD and ResetAt seed the live spend.
+type Limit struct {
+	RPM, TPM      int64
+	BudgetNanoUSD int64
+	Period        store.Period
+	BudgetEpoch   int64
+	SpentNanoUSD  int64
+	ResetAt       time.Time
 }
 
 // Credential is one decrypted upstream credential.
@@ -59,6 +75,8 @@ type Credential struct {
 	// call, and nowhere else.
 	Secret secrets.Secret
 	Weight int
+	// Limit caps the calls made with this credential; nil for none.
+	Limit *Limit
 }
 
 // Model is an enabled model of an enabled provider.

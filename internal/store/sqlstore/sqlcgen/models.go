@@ -292,6 +292,21 @@ type ProviderCredential struct {
 	UpdatedAt  int64
 }
 
+type ProviderLimit struct {
+	ScopeID       string
+	ProviderID    string
+	CredentialID  sql.NullString
+	Rpm           int64
+	Tpm           int64
+	BudgetNanousd int64
+	BudgetPeriod  string
+	BudgetEpoch   int64
+	SpentNanousd  int64
+	ResetAt       int64
+	CreatedAt     int64
+	UpdatedAt     int64
+}
+
 type RecentRequest struct {
 	ID           string
 	TraceID      string

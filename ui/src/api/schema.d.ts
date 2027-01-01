@@ -195,6 +195,46 @@ export interface paths {
         patch: operations["updateCredential"];
         trace?: never;
     };
+    "/providers/{id}/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** The limits of a provider and of its credentials, with their usage */
+        get: operations["getProviderLimits"];
+        /** Set the limits of a whole provider; all zero removes them */
+        put: operations["putProviderLimits"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/providers/{id}/credentials/{cred_id}/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                cred_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the limits of one credential; all zero removes them */
+        put: operations["putCredentialLimits"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/models": {
         parameters: {
             query?: never;
@@ -2258,6 +2298,50 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ProviderLimitValues: {
+            /**
+             * Format: int64
+             * @description Requests per minute; 0 is no limit.
+             */
+            rpm?: number;
+            /**
+             * Format: int64
+             * @description Tokens per minute; 0 is no limit.
+             */
+            tpm?: number;
+            /** @description 0 is no budget. */
+            budget_usd?: number;
+            /** @enum {string} */
+            budget_period?: "" | "daily" | "weekly" | "monthly" | "total";
+        };
+        ProviderLimit: {
+            /** Format: int64 */
+            rpm: number;
+            /** Format: int64 */
+            tpm: number;
+            budget_usd: number;
+            /** @enum {string} */
+            budget_period: "" | "daily" | "weekly" | "monthly" | "total";
+            /** Format: int64 */
+            used_requests: number;
+            /** Format: int64 */
+            used_tokens: number;
+            spent_usd: number;
+            /** Format: date-time */
+            resets_at: string | null;
+            /** @enum {string} */
+            full: "" | "rpm" | "tpm" | "budget";
+        };
+        CredentialLimit: {
+            id: string;
+            label: string;
+            enabled: boolean;
+            limit: components["schemas"]["ProviderLimit"];
+        };
+        ProviderLimits: {
+            provider: components["schemas"]["ProviderLimit"];
+            credentials: components["schemas"]["CredentialLimit"][];
+        };
         GuardrailTemplate: {
             id: string;
             name: string;
@@ -4370,6 +4454,95 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getProviderLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Limits and usage. A value of 0 is no limit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderLimits"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putProviderLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderLimitValues"];
+            };
+        };
+        responses: {
+            /** @description The limits now set and what is used of them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderLimit"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putCredentialLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                cred_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderLimitValues"];
+            };
+        };
+        responses: {
+            /** @description The limits now set and what is used of them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderLimit"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

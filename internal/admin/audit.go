@@ -81,12 +81,14 @@ var auditedOps = map[string]auditOp{
 	"updateServiceAccount": {action: "service_account.update", resource: "service_account", idParam: "id"},
 	"deleteServiceAccount": {action: "service_account.delete", resource: "service_account", idParam: "id"},
 
-	"createProvider":   {action: "provider.create", resource: "provider"},
-	"updateProvider":   {action: "provider.update", resource: "provider", idParam: "id"},
-	"deleteProvider":   {action: "provider.delete", resource: "provider", idParam: "id"},
-	"createCredential": {action: "credential.create", resource: "credential"},
-	"updateCredential": {action: "credential.update", resource: "credential", idParam: "cred_id"},
-	"deleteCredential": {action: "credential.delete", resource: "credential", idParam: "cred_id"},
+	"createProvider":      {action: "provider.create", resource: "provider"},
+	"updateProvider":      {action: "provider.update", resource: "provider", idParam: "id"},
+	"deleteProvider":      {action: "provider.delete", resource: "provider", idParam: "id"},
+	"createCredential":    {action: "credential.create", resource: "credential"},
+	"updateCredential":    {action: "credential.update", resource: "credential", idParam: "cred_id"},
+	"putProviderLimits":   {action: "provider.limits", resource: "provider", idParam: "id"},
+	"putCredentialLimits": {action: "credential.limits", resource: "credential", idParam: "cred_id"},
+	"deleteCredential":    {action: "credential.delete", resource: "credential", idParam: "cred_id"},
 
 	"createModel":  {action: "model.create", resource: "model"},
 	"updateModel":  {action: "model.update", resource: "model", idParam: "id"},
@@ -190,7 +192,7 @@ var auditSafeFields = func() map[string]bool {
 		period limit_usd budgets unlimited_budget budget_ids allowed_models rate_limits rpm tpm
 		policy_id budget_mode denied_models provider_budget_ids request_logging
 		allow deny required_metadata budget_enforcement default_output_reservation tracing zero_retention
-		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool template targets scope scope_id`) {
+		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool template targets scope scope_id budget_usd budget_period`) {
 		m[f] = true
 	}
 	return m

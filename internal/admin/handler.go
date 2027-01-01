@@ -42,6 +42,9 @@ type Deps struct {
 	// embedded from internal/admin/dist. Tests inject an fstest.MapFS.
 	UI  fs.FS
 	Now func() time.Time // tests only; default time.Now
+	// ProviderUsage reads how much of each provider limit is used; nil shows
+	// the stored spend and no traffic.
+	ProviderUsage ProviderUsageReader
 	// Playground runs playground requests; nil answers 503.
 	Playground PlaygroundRunner
 	// Benchmarks prices benchmarks and checks their keys; nil answers 503.
@@ -111,16 +114,17 @@ type api struct {
 
 	sleep func(context.Context, time.Duration) error
 
-	playground PlaygroundRunner
-	benchmarks benchmark.Gateway
-	mcp        MCPRunner
-	skillRuns  *skillrun.Runner
-	triggers   *skilltrigger.Engine
-	publicURL  string
-	logs       LogReader
-	security   SecurityChecks
-	modelWatch bool
-	checks     *guardcheck.Runner
+	providerUsage ProviderUsageReader
+	playground    PlaygroundRunner
+	benchmarks    benchmark.Gateway
+	mcp           MCPRunner
+	skillRuns     *skillrun.Runner
+	triggers      *skilltrigger.Engine
+	publicURL     string
+	logs          LogReader
+	security      SecurityChecks
+	modelWatch    bool
+	checks        *guardcheck.Runner
 }
 
 // NewHandler returns the admin-plane handler.
@@ -156,6 +160,7 @@ func newAPI(d Deps) *api {
 		hasher: d.Hasher, throttle: d.Throttle, log: d.Logger, maxBody: d.Options.MaxBodyBytes, now: d.Now}
 	a.mcp = d.MCP
 	a.skillRuns, a.triggers = d.SkillRuns, d.SkillTriggers
+	a.providerUsage = d.ProviderUsage
 	a.playground, a.publicURL, a.logs, a.security = d.Playground, d.PublicURL, d.Logs, d.Security
 	a.benchmarks = d.Benchmarks
 	a.pricing = d.Pricing

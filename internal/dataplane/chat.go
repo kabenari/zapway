@@ -86,6 +86,8 @@ type call struct {
 	ticket *policy.Ticket
 	// release frees the key's parallel-request slot; nil until one is taken.
 	release func()
+	// providerHold is the winning attempt's reservation against provider limits.
+	providerHold *policy.ProviderHold
 	// clamp is the strict-mode output cap applied to every attempt; 0 for none.
 	clamp int
 	// contacted is true once an attempt has started, so a request that ends
@@ -141,6 +143,7 @@ func (c *call) finish() {
 	if c.job != nil && c.job.silent() {
 		return
 	}
+	c.providerHold.Abandon()
 	// Both are no-ops after Settle. They cover every exit that had no usage: an
 	// upstream error before the first byte, a non-stream disconnect, a
 	// stream-open timeout, and a panic (finish is deferred). Once a provider was
@@ -302,7 +305,7 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 		return err
 	}
 	c.jobTimeout(plan)
-	res, err := c.h.router.Run(c.r.Context(), plan, attempt)
+	res, err := c.h.router.Run(c.r.Context(), plan, c.limited(snap, nil, attempt))
 	c.ev.Attempts, c.ev.Fallbacks = res.Attempts, res.Fallbacks
 	c.ri.attempts, c.ri.fallbacks = res.Attempts, res.Fallbacks
 	if err != nil {
@@ -480,6 +483,10 @@ func (c *call) fail(err error) {
 	if timedOut {
 		c.ev.ErrorKind = ae.Code
 	}
+	var pe *policy.ProviderLimitError
+	if errors.As(err, &pe) {
+		c.ev.ErrorKind = ae.Code
+	}
 	writeErrorFor(c.w, c.ev.Surface, ae)
 }
 
@@ -543,6 +550,7 @@ func (c *call) setUsage(u canonical.Usage, src telemetry.UsageSource) {
 		tokens = u.PromptTokens + u.CompletionTokens
 	}
 	c.ticket.Settle(tokens, c.ev.CostNanoUSD)
+	c.providerHold.Settle(tokens, c.ev.CostNanoUSD)
 }
 
 // noteUnpriced logs one warning per (provider type, upstream id) for the life

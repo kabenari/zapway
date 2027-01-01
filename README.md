@@ -153,6 +153,17 @@ as unlimited. There is no automatic migration.
 Also new: `n` is at most 128 and the output token limit at most 1,000,000, and a
 failed call that reached the provider still counts against the rate limits.
 
+#### Provider limits
+
+On a provider's page (or `PUT $A/providers/{id}/limits` and
+`.../credentials/{cred_id}/limits`) set requests per minute, tokens per minute
+and a budget for the whole provider and for each of its keys. They count every
+caller. A full key is skipped for the next one; when none has room the request
+follows its fallback config or gets 429 `provider_limit_exceeded`. A budget
+needs a price for every model called. Each attempt reserves its estimated tokens
+and cost first, so a budget can be passed only by how far those estimates were
+low.
+
 #### Pricing a model
 
 The shipped price list is empty, so a finite budget refuses every model that has
@@ -338,6 +349,8 @@ second one:
 - Budgets are not safe: each replica counts only its own spend and overwrites
   the stored total with it. N replicas can spend N times a budget, and a restart
   starts from whichever replica wrote last.
+- Provider limits (set on a provider's page) are counted the same way: each
+  replica allows the full limit. Divide a limit by the number of replicas.
 - Circuit breaker and credential cooldown state, and `/metrics`, are per replica.
 - All replicas need the same `GW_MASTER_KEY` and pricing override file.
 - Upgrade them together: an old binary refuses to start on a newer schema.

@@ -2,6 +2,7 @@ package policy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -53,6 +54,11 @@ func (a *Admitter) Flush(ctx context.Context) error {
 	}
 	a.flushMu.Lock()
 	defer a.flushMu.Unlock()
+	return errors.Join(a.flushBudgets(ctx), a.flushProviders(ctx))
+}
+
+// flushBudgets writes the dirty budgets. The caller holds flushMu.
+func (a *Admitter) flushBudgets(ctx context.Context) error {
 
 	a.led.mu.Lock()
 	var rows []store.BudgetSpend

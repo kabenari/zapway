@@ -23,6 +23,7 @@ type Reader interface {
 	ListServiceAccounts(ctx context.Context, orgID string) ([]store.ServiceAccount, error)
 	ListProviders(ctx context.Context, orgID string) ([]store.Provider, error)
 	ListAllCredentials(ctx context.Context) ([]store.ProviderCredential, error)
+	ListProviderLimits(ctx context.Context) ([]store.ProviderLimit, error)
 	ListAllModels(ctx context.Context) ([]store.Model, error)
 	ListAliases(ctx context.Context, orgID string) ([]store.Alias, error)
 	ListConfigs(ctx context.Context, orgID string) ([]store.Config, error)
@@ -247,6 +248,11 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 	if err := s.attachCredentials(creds, dec); err != nil {
 		return nil, err
 	}
+	limits, err := list(ctx, "provider limits", r.ListProviderLimits)
+	if err != nil {
+		return nil, err
+	}
+	s.attachProviderLimits(limits)
 
 	for _, m := range models {
 		if !m.Enabled {
@@ -447,6 +453,28 @@ func lateSharedLimits(ctx context.Context, r Reader, attached []store.SharedBudg
 	return slices.DeleteFunc(bs, func(b store.Budget) bool {
 		return b.ScopeType != store.ScopeShared || !missing[b.ScopeID]
 	}), nil
+}
+
+// attachProviderLimits puts each limit on its provider or credential. A row
+// whose owner is disabled or gone limits nothing.
+func (s *Snapshot) attachProviderLimits(rows []store.ProviderLimit) {
+	for _, l := range rows {
+		p, ok := s.provByID[l.ProviderID]
+		if !ok {
+			continue
+		}
+		lim := &Limit{RPM: l.RPM, TPM: l.TPM, BudgetNanoUSD: l.BudgetNanoUSD, Period: l.Period,
+			BudgetEpoch: l.BudgetEpoch, SpentNanoUSD: l.SpentNanoUSD, ResetAt: l.ResetAt}
+		if l.CredentialID == "" {
+			p.Limit, p.Limited = lim, true
+			continue
+		}
+		for i := range p.Credentials {
+			if p.Credentials[i].ID == l.CredentialID {
+				p.Credentials[i].Limit, p.Limited = lim, true
+			}
+		}
+	}
 }
 
 // attachCredentials decrypts the enabled credentials of enabled providers and
