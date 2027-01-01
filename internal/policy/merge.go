@@ -33,6 +33,7 @@ type Effective struct {
 	reservation int // 0 = unset, use DefaultOutputReservation
 
 	tracing, zeroRetention bool
+	skills                 *bool
 
 	parallel    int64    // tightest positive value; 0 = none set
 	anyParallel bool     // some scope said 0
@@ -90,6 +91,9 @@ func Merge(bodies ...ScopedBody) *Effective {
 		}
 		if sb.Body.ZeroRetention != nil && *sb.Body.ZeroRetention {
 			e.zeroRetention = true
+		}
+		if on := sb.Body.Skills; on != nil && (e.skills == nil || !*on) {
+			e.skills = on
 		}
 		if sb.Scope == store.ScopeKey {
 			e.extraFields = append(e.extraFields, sb.Body.ExtraFields...)
@@ -196,3 +200,7 @@ func (e *Effective) Tracing() bool { return e.tracing && !e.zeroRetention }
 
 // ZeroRetention reports whether any scope forbids keeping content.
 func (e *Effective) ZeroRetention() bool { return e.zeroRetention }
+
+// Skills reports whether skill runs are allowed: false if any scope refuses,
+// true if some scope allows and none refuses, nil when no scope says.
+func (e *Effective) Skills() *bool { return e.skills }

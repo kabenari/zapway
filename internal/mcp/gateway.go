@@ -16,6 +16,7 @@ import (
 
 	"github.com/zapway/zapway/internal/dataplane"
 	"github.com/zapway/zapway/internal/netguard"
+	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/snapshot"
 )
 
@@ -179,6 +180,20 @@ func (g *Gateway) ServerTools(ctx context.Context, keyID, serverID string) ([]To
 		return nil, err
 	}
 	return g.serverTools(ctx, s)
+}
+
+// Describe reads one tool of a registered server, scrubbed, for the skill
+// tools library (WI-68). It runs no tool.
+func (g *Gateway) Describe(ctx context.Context, address, header string, secret secrets.Secret, tool string) (Tool, error) {
+	tools, err := g.serverTools(ctx, &snapshot.MCPServer{URL: address, AuthHeader: header, Secret: secret})
+	if err != nil {
+		return Tool{}, err
+	}
+	i := slices.IndexFunc(tools, func(t Tool) bool { return t.Name == tool })
+	if i < 0 {
+		return Tool{}, ErrUnknownTool
+	}
+	return tools[i], nil
 }
 
 // Call runs a tool of one server as a key: the key must have been given the

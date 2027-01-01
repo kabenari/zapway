@@ -307,8 +307,29 @@ admin_smoke() {
     local id_s; id_s="$(jq -r '.id' <<<"$HTTP_BODY")"
     http GET "$A/skills/$id_s/versions/1/export" "" "$AH"
     [[ "$HTTP_CODE" == 200 ]] && pass "skill write and export" || fail "skill export" "HTTP $HTTP_CODE"
+    # WI-69. No key, no run.
+    http POST "$A/skill-runs" "{\"skill_id\":\"$id_s\",\"version\":1,\"model\":\"a/b\",\"input\":\"x\"}" "$AH"
+    [[ "$HTTP_CODE" == 400 ]] && pass "a skill run needs a key" || fail "skill run without a key" "HTTP $HTTP_CODE"
+    # WI-71. The shipped skills are listed.
+    http GET "$A/default-skills" "" "$AH"
+    [[ "$HTTP_CODE" == 200 ]] && pass "default skills" || fail "default skills" "HTTP $HTTP_CODE"
+    # WI-70. A key lists what runs by itself on it.
+    if [[ -n "$id_k" ]]; then
+      http GET "$A/keys/$id_k/skill-triggers" "" "$AH"
+      [[ "$HTTP_CODE" == 200 || "$HTTP_CODE" == 503 ]] && pass "skills on a key" || fail "skills on a key" "HTTP $HTTP_CODE"
+    fi
     http DELETE "$A/skills/$id_s" "" "$AH"
   else fail "skill create" "HTTP $HTTP_CODE"; fi
+  # WI-68. A tool is proposed, approved and removed; a private address is refused.
+  http POST "$A/tools" '{"name":"smoke_tool","kind":"web","description":"Smoke test.","method":"GET","url":"http://169.254.169.254/x"}' "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "a tool cannot reach a private address" || fail "private tool address" "HTTP $HTTP_CODE"
+  http POST "$A/tools" '{"name":"smoke_tool","kind":"web","description":"Smoke test.","method":"GET","url":"https://example.com/x"}' "$AH"
+  if [[ "$HTTP_CODE" == 201 ]]; then
+    local id_tl; id_tl="$(jq -r '.id' <<<"$HTTP_BODY")"
+    http POST "$A/tools/$id_tl/approve" '{"revision":1}' "$AH"
+    [[ "$HTTP_CODE" == 200 && "$(jq -r '.status' <<<"$HTTP_BODY")" == approved ]] && pass "tool propose and approve" || fail "tool approve" "HTTP $HTTP_CODE: $(short_err)"
+    http DELETE "$A/tools/$id_tl" "" "$AH"
+  else fail "tool propose" "HTTP $HTTP_CODE: $(short_err)"; fi
   [[ -n "$id_k" ]] && http DELETE "$A/keys/$id_k" "" "$AH"
   [[ -n "$id_p" ]] && http DELETE "$A/providers/$id_p" "" "$AH"
   http POST "$A/auth/logout" "" "$AH"

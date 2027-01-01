@@ -23,6 +23,8 @@ type MCPRunner interface {
 	ServerTools(ctx context.Context, keyID, serverID string) ([]mcp.Tool, error)
 	Call(ctx context.Context, keyID, serverID, tool, metadata string, args json.RawMessage) (json.RawMessage, error)
 	Chat(ctx context.Context, r mcp.ChatRequest) (mcp.ChatReply, error)
+	// Describe reads one tool of a registered server, for the tools library.
+	Describe(ctx context.Context, address, header string, secret secrets.Secret, tool string) (mcp.Tool, error)
 }
 
 const (

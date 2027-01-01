@@ -41,6 +41,7 @@ const groups = [
       { to: "/playground", label: "Playground", icon: "playground" },
       { to: "/mcp-servers", label: "MCP servers", icon: "mcp" },
       { to: "/skills", label: "Skills", icon: "skills" },
+      { to: "/skill-tools", label: "Skill tools", icon: "configs" },
       { to: "/datasets", label: "Datasets", icon: "datasets" },
       { to: "/benchmarks", label: "Benchmarks", icon: "benchmarks" },
     ],
@@ -64,6 +65,7 @@ const memberGroups = [
     name: "Tools",
     links: [
       { to: "/skills", label: "Skills", icon: "skills" },
+      { to: "/skill-tools", label: "Skill tools", icon: "configs" },
       { to: "/datasets", label: "Datasets", icon: "datasets" },
       { to: "/benchmarks", label: "Benchmarks", icon: "benchmarks" },
     ],

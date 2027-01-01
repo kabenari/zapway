@@ -347,6 +347,77 @@ type Skill struct {
 	CreatedAt int64
 }
 
+type SkillRun struct {
+	ID               string
+	OrgID            string
+	SkillID          string
+	SkillVersion     int64
+	KeyID            string
+	Model            string
+	CreatedBy        string
+	OrgWide          bool
+	Source           string
+	TriggerID        string
+	Status           string
+	StopReason       string
+	Input            string
+	Output           string
+	CacheKey         string
+	CachedFrom       string
+	Fresh            bool
+	MaxSteps         int64
+	MaxTokens        int64
+	MaxSeconds       int64
+	CostCapNano      int64
+	CostNano         int64
+	ReservedNano     int64
+	PromptTokens     int64
+	CompletionTokens int64
+	LeaseUntil       int64
+	CreatedAt        int64
+	StartedAt        int64
+	FinishedAt       int64
+}
+
+type SkillRunStep struct {
+	RunID            string
+	Seq              int64
+	Kind             string
+	Name             string
+	Status           string
+	Detail           string
+	CostNano         int64
+	PromptTokens     int64
+	CompletionTokens int64
+	CreatedAt        int64
+}
+
+type SkillTrigger struct {
+	ID            string
+	OrgID         string
+	SkillID       string
+	KeyID         string
+	Model         string
+	Kind          string
+	EveryCalls    int64
+	EveryMinutes  int64
+	Finding       string
+	Input         string
+	MaxCostNano   int64
+	MinGapMinutes int64
+	Notify        bool
+	OrgWide       bool
+	CreatedBy     string
+	Pending       int64
+	NextAt        int64
+	LastRunAt     int64
+	LastRunID     string
+	Seen          string
+	Note          string
+	Revision      int64
+	CreatedAt     int64
+}
+
 type SkillVersion struct {
 	SkillID      string
 	Number       int64
@@ -386,6 +457,29 @@ type TeamMember struct {
 	UserID    string
 	Role      string
 	CreatedAt int64
+}
+
+type Tool struct {
+	ID          string
+	OrgID       string
+	Name        string
+	Kind        string
+	Description string
+	InputSchema string
+	Method      string
+	Url         string
+	AuthHeader  string
+	Secret      string
+	McpServerID string
+	McpTool     string
+	Status      string
+	Note        string
+	ProposedBy  string
+	DecidedBy   string
+	Revision    int64
+	CreatedAt   int64
+	UpdatedAt   int64
+	DecidedAt   int64
 }
 
 type UsageRollup struct {

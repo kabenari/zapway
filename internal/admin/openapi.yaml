@@ -41,6 +41,7 @@ tags:
   - name: aliases
   - name: skills
   - name: mcp
+  - name: tools
   - name: datasets
   - name: benchmarks
   - name: analytics
@@ -2186,6 +2187,230 @@ paths:
         "429": {$ref: "#/components/responses/Error"}
         "502": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /skill-runs:
+    get:
+      tags: [skills]
+      operationId: listSkillRuns
+      x-roles: [admin, member]
+      summary: The newest skill runs the caller may see
+      parameters:
+        - {name: skill_id, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: Runs, newest first, at most 100
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SkillRunList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      tags: [skills]
+      operationId: createSkillRun
+      x-roles: [admin, member]
+      summary: Queue a run of a skill version, paid by a virtual key
+      description: >-
+        The key's limits, budget, allow list and guardrails apply. The model
+        must be priced. The run stops at the first of its caps. Refused for a
+        zero retention key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SkillRunCreate"}
+      responses:
+        "202":
+          description: The queued run
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SkillRun"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /skill-runs/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [skills]
+      operationId: getSkillRun
+      x-roles: [admin, member]
+      summary: One run with its input, answer and steps
+      responses:
+        "200":
+          description: The run
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SkillRunDetail"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [skills]
+      operationId: deleteSkillRun
+      x-roles: [admin, member]
+      summary: Remove a finished run and its stored text
+      responses:
+        "204": {description: Removed}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /skill-runs/{id}/cancel:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [skills]
+      operationId: cancelSkillRun
+      x-roles: [admin, member]
+      summary: Stop a queued or running run
+      responses:
+        "204": {description: Cancelled}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/skill-triggers:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      tags: [skills]
+      operationId: listSkillTriggers
+      x-roles: [admin, member]
+      summary: The skills attached to a key and when they run
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SkillTriggerList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      tags: [skills]
+      operationId: createSkillTrigger
+      x-roles: [admin, member]
+      summary: Attach an approved skill to a key and say when it runs
+      description: >-
+        A member may do this on their own key where a policy of the key allows
+        skills. Only an administrator may follow a check or read organisation
+        data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SkillTriggerCreate"}
+      responses:
+        "201":
+          description: Attached
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SkillTrigger"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/skill-triggers/{trigger_id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - {name: trigger_id, in: path, required: true, schema: {type: string}}
+    delete:
+      tags: [skills]
+      operationId: deleteSkillTrigger
+      x-roles: [admin, member]
+      summary: Detach a skill from a key
+      responses:
+        "204": {description: Removed}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/skills-allowed:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    put:
+      tags: [skills]
+      operationId: putKeySkillsAllowed
+      x-roles: [admin]
+      summary: Say whether the key may pay for skill runs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [allowed]
+              properties:
+                allowed: {type: [boolean, "null"]}
+      responses:
+        "204": {description: Saved}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /default-skills:
+    get:
+      tags: [skills]
+      operationId: listDefaultSkills
+      x-roles: [admin, member]
+      summary: The skills shipped with the gateway
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, description, skill_md, skill_id]
+                      properties:
+                        name: {type: string}
+                        description: {type: string}
+                        skill_md: {type: string}
+                        skill_id: {type: string}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /default-skills/{name}:
+    parameters:
+      - {name: name, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [skills]
+      operationId: addDefaultSkill
+      x-roles: [admin]
+      summary: Add a shipped skill to the library, approved
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Skill"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /skills:
     get:
       tags: [skills]
@@ -3201,6 +3426,166 @@ paths:
         "415": {$ref: "#/components/responses/Error"}
         "429": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /tools:
+    get:
+      operationId: listTools
+      x-roles: [admin, member, viewer]
+      tags: [tools]
+      summary: List the tools a skill may name
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ToolList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createTool
+      x-roles: [admin, member]
+      tags: [tools]
+      summary: Propose a tool; it waits for approval
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ToolWrite"}
+      responses:
+        "201":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Tool"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /tools/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    put:
+      operationId: updateTool
+      x-roles: [admin, member]
+      tags: [tools]
+      summary: Redefine a tool; it waits for approval again
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ToolWrite"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Tool"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteTool
+      x-roles: [admin, member]
+      tags: [tools]
+      summary: Delete a tool
+      responses:
+        "204": {description: Done.}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /tools/{id}/approve:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      operationId: approveTool
+      x-roles: [admin]
+      tags: [tools]
+      summary: Approve the revision read
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ToolDecision"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Tool"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /tools/{id}/reject:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      operationId: rejectTool
+      x-roles: [admin]
+      tags: [tools]
+      summary: Reject a tool or withdraw its approval
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ToolDecision"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Tool"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "415": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /tool-servers:
+    get:
+      operationId: listToolServers
+      x-roles: [admin, member]
+      tags: [tools]
+      summary: List MCP servers a tool may be proposed from
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ToolServerList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
 components:
   securitySchemes:
     bearerAuth:
@@ -3508,6 +3893,163 @@ components:
       properties:
         output: { type: string }
         trace: { type: object, additionalProperties: true }
+    SkillRunCreate:
+      type: object
+      required: [skill_id, version, key_id, model, input]
+      properties:
+        skill_id: {type: string}
+        version: {type: integer}
+        key_id: {type: string}
+        model: {type: string}
+        input: {type: string}
+        max_steps: {type: integer, description: "Model calls; 0 means 8, at most 20"}
+        max_tokens: {type: integer, description: "0 means 50000, at most 500000"}
+        max_seconds: {type: integer, description: "0 means 120, at most 600"}
+        max_cost_usd: {type: number, description: "0 means 0.5, at most 100"}
+        fresh: {type: boolean, description: Ask again even if an earlier answer still holds}
+    SkillRun:
+      type: object
+      required: [id, skill_id, skill_name, version, key_id, model, created_by, source, trigger_id, status, stop_reason, cached, tools_used, cost_usd, max_cost_usd, prompt_tokens, completion_tokens, created_at, finished_at]
+      properties:
+        id: {type: string}
+        skill_id: {type: string}
+        skill_name: {type: string}
+        version: {type: integer}
+        key_id: {type: string}
+        model: {type: string}
+        created_by: {type: string}
+        source: {type: string}
+        trigger_id: {type: string}
+        status: {type: string, enum: [queued, running, done, stopped, failed, cancelled]}
+        stop_reason: {type: string}
+        cached: {type: boolean}
+        tools_used: {type: array, items: {type: string}}
+        cost_usd: {type: number}
+        max_cost_usd: {type: number}
+        prompt_tokens: {type: integer}
+        completion_tokens: {type: integer}
+        created_at: {type: string, format: date-time}
+        finished_at: {type: [string, "null"], format: date-time}
+    SkillRunList:
+      type: object
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/SkillRun"}}
+    SkillRunStep:
+      type: object
+      required: [seq, kind, name, status, text, arguments, result, cost_usd, tokens]
+      properties:
+        seq: {type: integer}
+        kind: {type: string, enum: [model, tool]}
+        name: {type: string}
+        status: {type: string, enum: [running, done, error]}
+        text: {type: string}
+        arguments: {type: string}
+        result: {type: string}
+        cost_usd: {type: number}
+        tokens: {type: integer}
+    SkillRunDetail:
+      type: object
+      required: [run, input, output, steps]
+      properties:
+        run: {$ref: "#/components/schemas/SkillRun"}
+        input: {type: string}
+        output: {type: string}
+        steps: {type: array, items: {$ref: "#/components/schemas/SkillRunStep"}}
+    SkillTriggerCreate:
+      type: object
+      required: [skill_id, model, kind]
+      properties:
+        skill_id: {type: string}
+        model: {type: string}
+        kind: {type: string, enum: [calls, schedule, finding]}
+        every_calls: {type: integer}
+        every_minutes: {type: integer, description: At least 15}
+        finding: {type: string, enum: [security, model_watch, ""]}
+        input: {type: string}
+        max_cost_usd: {type: number, description: "Per run; 0 means 0.5"}
+        min_gap_minutes: {type: integer, description: "0 means 5"}
+        notify: {type: boolean}
+        org_wide: {type: boolean}
+    SkillTrigger:
+      type: object
+      required: [id, skill_id, skill_name, model, kind, every_calls, every_minutes, finding, input, max_cost_usd, min_gap_minutes, notify, org_wide, created_by, calls, next_at, last_run_at, last_run_id, note]
+      properties:
+        id: {type: string}
+        skill_id: {type: string}
+        skill_name: {type: string}
+        model: {type: string}
+        kind: {type: string, enum: [calls, schedule, finding]}
+        every_calls: {type: integer}
+        every_minutes: {type: integer}
+        finding: {type: string}
+        input: {type: string}
+        max_cost_usd: {type: number}
+        min_gap_minutes: {type: integer}
+        notify: {type: boolean}
+        org_wide: {type: boolean}
+        created_by: {type: string}
+        calls: {type: integer, description: Calls counted toward the next run}
+        next_at: {type: [string, "null"], format: date-time}
+        last_run_at: {type: [string, "null"], format: date-time}
+        last_run_id: {type: string}
+        note: {type: string, description: Why the last due time started no run}
+    SkillTriggerList:
+      type: object
+      required: [data, blocked, skills_allowed]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/SkillTrigger"}}
+        blocked: {type: string}
+        skills_allowed: {type: [boolean, "null"]}
+    Tool:
+      type: object
+      required: [id, name, kind, description, input_schema, status, method, url, auth_header, has_secret, mcp_server_id, mcp_tool, note, proposed_by, revision, updated_at]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        kind: {type: string, enum: [builtin, web, mcp]}
+        description: {type: string}
+        input_schema: {type: string}
+        status: {type: string, enum: [pending, approved, rejected]}
+        method: {type: string}
+        url: {type: string}
+        auth_header: {type: string}
+        has_secret: {type: boolean}
+        mcp_server_id: {type: string}
+        mcp_tool: {type: string}
+        note: {type: string}
+        proposed_by: {type: string}
+        revision: {type: integer}
+        updated_at: {type: [string, "null"], format: date-time}
+    ToolList:
+      type: object
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/Tool"}}
+    ToolWrite:
+      type: object
+      properties:
+        name: {type: string}
+        kind: {type: string, enum: [web, mcp]}
+        description: {type: string}
+        input_schema: {type: string}
+        method: {type: string, enum: [GET, POST]}
+        url: {type: string}
+        auth_header: {type: string}
+        secret: {type: string, writeOnly: true}
+        mcp_server_id: {type: string}
+        mcp_tool: {type: string}
+    ToolDecision:
+      type: object
+      required: [revision]
+      properties:
+        revision: {type: integer}
+        note: {type: string}
+    ToolServerList:
+      type: object
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/KeyMCPServer"}}
     MCPServer:
       type: object
       required: [id, slug, name, url, auth_header, has_secret, enabled, created_at]
@@ -4733,6 +5275,12 @@ components:
         zero_retention:
           type: [boolean, "null"]
           description: Keep no content. Any scope that says true wins and forces tracing off.
+        skills:
+          type: [boolean, "null"]
+          description: >-
+            Whether the key may pay for skill runs. Any scope that says false
+            wins. A member may set a skill to run by itself only where some
+            scope says true.
         unlimited_budget:
           type: [boolean, "null"]
           description: The key has no budget on purpose. Key scope only; rejected on org and team.

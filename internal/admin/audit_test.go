@@ -15,7 +15,9 @@ import (
 	"github.com/zapway/zapway/internal/telemetry"
 
 	"github.com/zapway/zapway/internal/admin"
+	"github.com/zapway/zapway/internal/skillrun"
 	"github.com/zapway/zapway/internal/skills"
+	"github.com/zapway/zapway/internal/skilltrigger"
 	"github.com/zapway/zapway/internal/store"
 )
 
@@ -86,8 +88,33 @@ func (stubBenchmarks) BenchmarkPrice(string, string, string) (pricing.Rates, err
 	return pricing.NewRates(1, 1), nil
 }
 
+// stubRuns accepts any run of any key in the store.
+type stubRuns struct {
+	stubBenchmarks
+	st store.Store
+}
+
+func (s stubRuns) SkillPrice(string, string) (pricing.Rates, error) {
+	return pricing.NewRates(1, 1), nil
+}
+
+func (s stubRuns) Enqueue(context.Context, skillrun.Request) (store.SkillRun, error) {
+	return store.SkillRun{}, nil
+}
+
+func (s stubRuns) KeyInfo(id string) (dataplane.KeyInfo, bool) {
+	k, err := s.st.GetVirtualKey(context.Background(), id)
+	return dataplane.KeyInfo{KeyID: id, OrgID: k.OrgID}, err == nil
+}
+
 func TestEveryAdminWriteIsAudited(t *testing.T) {
-	f := newFx(t, func(d *admin.Deps, _ *fx) { d.Benchmarks = stubBenchmarks{} })
+	f := newFx(t, func(d *admin.Deps, _ *fx) {
+		d.Benchmarks = stubBenchmarks{}
+		d.Playground = (*dataplane.Gateway)(nil) // only its presence is read here
+		d.SkillRuns = skillrun.New(skillrun.Config{Store: d.Store, Cipher: d.Cipher, Gateway: stubRuns{st: d.Store}})
+		d.SkillTriggers = skilltrigger.New(skilltrigger.Config{Store: d.Store, Cipher: d.Cipher, Gateway: stubRuns{st: d.Store},
+			Queue: stubRuns{st: d.Store}})
+	})
 	audited := admin.AuditedOperations()
 	ran := map[string]bool{}
 	known := map[string]bool{}
@@ -270,17 +297,34 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	do("putKeyMCPServers", "PUT", "/keys/"+key+"/mcp-servers", map[string]any{"server_ids": []string{server}}, 200)
 	do("deleteMCPServer", "DELETE", "/mcp-servers/"+server, nil, 204)
 
+	toolBody := map[string]any{"name": "lookup", "kind": "web", "description": "d", "method": "GET",
+		"url": "https://tools.example.com/x", "secret": mcpSecret}
+	tool, _ := do("createTool", "POST", "/tools", toolBody, 201)
+	do("updateTool", "PUT", "/tools/"+tool, toolBody, 200)
+	do("approveTool", "POST", "/tools/"+tool+"/approve", map[string]any{"revision": 2}, 200)
+	do("rejectTool", "POST", "/tools/"+tool+"/reject", map[string]any{"revision": 2, "note": "private-note"}, 200)
+	do("deleteTool", "DELETE", "/tools/"+tool, nil, 204)
+
 	const skillText = "---\nname: triage\ndescription: d\n---\nSENTINEL-SKILL-BODY"
 	skill, _ := do("createSkill", "POST", "/skills", map[string]any{"skill_md": skillText}, 201)
 	do("createSkillVersion", "POST", "/skills/"+skill+"/versions", map[string]any{"skill_md": skillText}, 201)
 	do("submitSkillVersion", "POST", "/skills/"+skill+"/versions/2/submit", nil, 200)
 	do("approveSkillVersion", "POST", "/skills/"+skill+"/versions/2/approve", nil, 200)
+	trigger, _ := do("createSkillTrigger", "POST", "/keys/"+key+"/skill-triggers", map[string]any{"skill_id": skill, "model": "p/m",
+		"kind": "calls", "every_calls": 10, "input": "SENTINEL-TRIGGER-INPUT"}, 201)
+	do("deleteSkillTrigger", "DELETE", "/keys/"+key+"/skill-triggers/"+trigger, nil, 204)
+	do("putKeySkillsAllowed", "PUT", "/keys/"+key+"/skills-allowed", map[string]any{"allowed": true}, 204)
 	do("rejectSkillVersion", "POST", "/skills/"+skill+"/versions/2/reject", map[string]any{"note": "private-note"}, 200)
+	run, _ := do("createSkillRun", "POST", "/skill-runs", map[string]any{"skill_id": skill, "version": 1, "key_id": key,
+		"model": "p/m", "input": "SENTINEL-RUN-INPUT"}, 202)
+	do("cancelSkillRun", "POST", "/skill-runs/"+run+"/cancel", nil, 204)
+	do("deleteSkillRun", "DELETE", "/skill-runs/"+run, nil, 204)
 	do("deleteSkill", "DELETE", "/skills/"+skill, nil, 204)
 	zipped, err := skills.WriteZip("imported", []skills.File{{Path: "SKILL.md", Data: []byte("---\nname: imported\ndescription: d\n---\n")}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	do("addDefaultSkill", "POST", "/default-skills/error-summary", nil, 201)
 	do("importSkill", "POST", "/skill-imports", map[string]any{"archive": zipped}, 201)
 
 	dsTeam, _ := do("createTeam", "POST", "/teams", map[string]any{"slug": "data-team"}, 201)

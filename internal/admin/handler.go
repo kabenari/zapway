@@ -17,6 +17,8 @@ import (
 	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/secrets"
+	"github.com/zapway/zapway/internal/skillrun"
+	"github.com/zapway/zapway/internal/skilltrigger"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/pkg/provider"
 )
@@ -43,6 +45,10 @@ type Deps struct {
 	Playground PlaygroundRunner
 	// Benchmarks prices benchmarks and checks their keys; nil answers 503.
 	Benchmarks benchmark.Gateway
+	// SkillRuns queues and reads skill runs; nil answers 503.
+	SkillRuns *skillrun.Runner
+	// SkillTriggers starts skills by themselves; nil answers 503.
+	SkillTriggers *skilltrigger.Engine
 	// MCP tries MCP tools for the playground; nil answers 503.
 	MCP MCPRunner
 	// PublicURL is the address clients use for the data plane, shown in the
@@ -104,6 +110,8 @@ type api struct {
 	playground PlaygroundRunner
 	benchmarks benchmark.Gateway
 	mcp        MCPRunner
+	skillRuns  *skillrun.Runner
+	triggers   *skilltrigger.Engine
 	publicURL  string
 	logs       LogReader
 	security   SecurityChecks
@@ -142,6 +150,7 @@ func newAPI(d Deps) *api {
 	a := &api{st: d.Store, cipher: d.Cipher, reg: d.Providers, sessions: d.Sessions,
 		hasher: d.Hasher, throttle: d.Throttle, log: d.Logger, maxBody: d.Options.MaxBodyBytes, now: d.Now}
 	a.mcp = d.MCP
+	a.skillRuns, a.triggers = d.SkillRuns, d.SkillTriggers
 	a.playground, a.publicURL, a.logs, a.security = d.Playground, d.PublicURL, d.Logs, d.Security
 	a.benchmarks = d.Benchmarks
 	a.pricing = d.Pricing

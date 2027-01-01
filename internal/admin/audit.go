@@ -113,6 +113,24 @@ var auditedOps = map[string]auditOp{
 	"rejectSkillVersion":  {action: "skill.reject", resource: "skill", idParam: "id"},
 	"deleteSkill":         {action: "skill.delete", resource: "skill", idParam: "id"},
 
+	"createTool":  {action: "tool.propose", resource: "tool"},
+	"updateTool":  {action: "tool.edit", resource: "tool", idParam: "id"},
+	"deleteTool":  {action: "tool.delete", resource: "tool", idParam: "id"},
+	"approveTool": {action: "tool.approve", resource: "tool", idParam: "id"},
+	"rejectTool":  {action: "tool.reject", resource: "tool", idParam: "id"},
+
+	// A run's input is prompt text: never part of an event.
+	"createSkillRun": {action: "skill_run.start", resource: "skill_run", noBody: true},
+	"cancelSkillRun": {action: "skill_run.cancel", resource: "skill_run", idParam: "id"},
+	"deleteSkillRun": {action: "skill_run.delete", resource: "skill_run", idParam: "id"},
+
+	"addDefaultSkill": {action: "skill.add_default", resource: "skill"},
+
+	// A trigger's input is prompt text too.
+	"createSkillTrigger":  {action: "skill_trigger.create", resource: "skill_trigger", noBody: true},
+	"deleteSkillTrigger":  {action: "skill_trigger.delete", resource: "skill_trigger", idParam: "trigger_id"},
+	"putKeySkillsAllowed": {action: "key.skills_allowed", resource: "virtual_key", idParam: "id"},
+
 	// Dataset bodies are prompt text: never part of an event.
 	"createDataset":        {action: "dataset.create", resource: "dataset", noBody: true},
 	"createDatasetVersion": {action: "dataset.edit", resource: "dataset", idParam: "id", noBody: true},
@@ -166,7 +184,7 @@ var auditSafeFields = func() map[string]bool {
 		period limit_usd budgets unlimited_budget budget_ids allowed_models rate_limits rpm tpm
 		policy_id budget_mode denied_models provider_budget_ids request_logging
 		allow deny required_metadata budget_enforcement default_output_reservation tracing zero_retention
-		models deployments model capabilities status server_ids auth_header`) {
+		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool`) {
 		m[f] = true
 	}
 	return m

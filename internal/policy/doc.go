@@ -38,7 +38,8 @@
 //   - budget_enforcement ("soft" or "strict", default soft): strict if any
 //     scope says strict.
 //   - default_output_reservation (tokens, default 4096): the largest set value.
-//   - tracing: the most specific scope that says wins. zero_retention: any
+//   - skills: any scope that says false wins. tracing: the most specific scope
+//     that says wins. zero_retention: any
 //     scope that says true wins.
 //
 // # Completeness

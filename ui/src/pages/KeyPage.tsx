@@ -12,6 +12,7 @@ import {
 import { useMe } from "@/api/queries";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { KeySettings } from "@/components/KeySettings";
+import { KeySkills } from "@/components/KeySkills";
 import { PolicySelect } from "@/components/PolicySelect";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -167,6 +168,7 @@ export function KeyPage() {
       {limits.data && <Limits v={limits.data} />}
       {(requests.data?.length ?? 0) > 0 && <RequestList requests={requests.data ?? []} admin={admin} me={me.data?.id} />}
       {me.data && !admin && <Ask keyId={keyId} />}
+      {key.data && me.data && <KeySkills keyId={keyId} admin={admin} />}
       {key.data && <UsageExplorer keyId={keyId} />}
     </section>
   );

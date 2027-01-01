@@ -13,9 +13,11 @@ import {
   type Skill,
   type SkillVersion,
 } from "@/api/skillQueries";
+import { useTools } from "@/api/toolQueries";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { textarea } from "@/components/fields";
+import { SkillRuns } from "@/components/SkillRuns";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { saveBlob } from "@/lib/saveBlob";
@@ -107,6 +109,8 @@ function Version({ skill, v }: { skill: Skill; v: SkillVersion }) {
     },
   });
   const ref = { id: skill.id, version: v.number };
+  const tools = useTools().data;
+  const unusable = tools ? v.allowed_tools.filter((name) => !tools.some((t) => t.name === name && t.status === "approved")) : [];
   const mayEdit = admin || skill.owner_id === me?.id;
 
   return (
@@ -116,6 +120,9 @@ function Version({ skill, v }: { skill: Skill; v: SkillVersion }) {
         {v.note !== "" && <span> ({v.note})</span>}
       </p>
       <p className="text-sm">Tools it asks for: {v.allowed_tools.length > 0 ? v.allowed_tools.join(", ") : "none"}</p>
+      {unusable.length > 0 && (
+        <p className="text-sm text-warning">Not approved, so a run will not have: {unusable.join(", ")}</p>
+      )}
       <ul aria-label="Files" className="text-sm">
         {v.files.map((f) => (
           <li key={f.path}>
@@ -155,6 +162,7 @@ function Version({ skill, v }: { skill: Skill; v: SkillVersion }) {
       </div>
       <ErrorNotice error={edit.error ?? submit.error ?? approve.error ?? reject.error ?? download.error} />
       {me?.role !== "viewer" && <TryVersion skillId={skill.id} version={v.number} />}
+      {me?.role !== "viewer" && <SkillRuns skillId={skill.id} version={v.number} comparison={v.allowed_tools.includes("model_comparison")} />}
     </div>
   );
 }

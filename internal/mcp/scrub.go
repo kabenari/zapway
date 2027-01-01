@@ -66,3 +66,10 @@ func scrubValue(v any, forms []string) any {
 	}
 	return v
 }
+
+// Scrub removes a credential from every string and key of a JSON document, for
+// the other packages that carry a server's or a tool's reply (WI-68).
+func Scrub(raw json.RawMessage, secret string) json.RawMessage { return scrubJSON(raw, secret) }
+
+// ScrubText removes a credential from text.
+func ScrubText(s, secret string) string { return scrubString(s, secretForms(secret)) }
