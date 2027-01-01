@@ -11,10 +11,14 @@ import (
 	"github.com/zapway/zapway/internal/store/sqlstore/sqlcgen"
 )
 
-// scopeCleanup deletes the policy and budget rows of a deleted scope. The
-// scope is polymorphic, so no foreign key does this.
+// scopeCleanup deletes the policy and budget rows of a deleted scope, and the
+// guardrail targets naming it. The scope is polymorphic, so no foreign key does
+// this.
 func scopeCleanup(ctx context.Context, q *sqlcgen.Queries, scope store.ScopeType, id string) error {
 	if err := q.DeletePoliciesForScope(ctx, sqlcgen.DeletePoliciesForScopeParams{ScopeType: string(scope), ScopeID: id}); err != nil {
+		return err
+	}
+	if err := q.DeleteGuardrailTargetsForScope(ctx, sqlcgen.DeleteGuardrailTargetsForScopeParams{Scope: string(scope), ScopeID: id}); err != nil {
 		return err
 	}
 	return q.DeleteBudgetsForScope(ctx, sqlcgen.DeleteBudgetsForScopeParams{ScopeType: string(scope), ScopeID: id})

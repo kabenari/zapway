@@ -1224,6 +1224,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/guardrail-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the ready-made guardrails */
+        get: operations["listGuardrailTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guardrails/kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the sorts of outside check */
+        get: operations["listGuardrailKinds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guardrails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List guardrails with their targets and hits of the last 7 days */
+        get: operations["listGuardrails"];
+        put?: never;
+        /** Create a guardrail, switched off */
+        post: operations["createGuardrail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guardrails/try": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check sample text with rules or a check, storing nothing; a check calls its service or model */
+        post: operations["tryGuardrail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guardrails/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Get a guardrail */
+        get: operations["getGuardrail"];
+        put?: never;
+        post?: never;
+        /** Delete a guardrail and its counts */
+        delete: operations["deleteGuardrail"];
+        options?: never;
+        head?: never;
+        /** Change a guardrail; targets replaces the list */
+        patch: operations["updateGuardrail"];
+        trace?: never;
+    };
+    "/guardrails/{id}/hits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Requests a guardrail matched, by day */
+        get: operations["getGuardrailHits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/keys/{id}/guardrails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** List the guardrails that reach a key */
+        get: operations["getKeyGuardrails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/playground/mcp/tools": {
         parameters: {
             query?: never;
@@ -2130,6 +2258,177 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        GuardrailTemplate: {
+            id: string;
+            name: string;
+            does: string;
+            misses: string;
+            rules: {
+                [key: string]: unknown;
+            }[];
+        };
+        GuardrailTemplateList: {
+            data: components["schemas"]["GuardrailTemplate"][];
+        };
+        GuardrailKindField: {
+            name: string;
+            label: string;
+            help: string;
+            /** @enum {string} */
+            type: "text" | "textarea" | "url" | "select" | "number" | "secret" | "model" | "key";
+            required: boolean;
+            /** @description Changing it needs the secrets again. */
+            destination: boolean;
+            options?: {
+                value: string;
+                label: string;
+            }[];
+            default?: string;
+        };
+        GuardrailKind: {
+            id: string;
+            name: string;
+            does: string;
+            misses: string;
+            docs: string;
+            can_hide: boolean;
+            /** @description Somebody else's service. */
+            outside: boolean;
+            fields: components["schemas"]["GuardrailKindField"][];
+        };
+        GuardrailKindList: {
+            data: components["schemas"]["GuardrailKind"][];
+        };
+        GuardrailCheck: {
+            kind: string;
+            /** @enum {string} */
+            on: "both" | "input" | "output";
+            /** @enum {string} */
+            mode: "record" | "act";
+            /** @enum {string} */
+            on_error: "block" | "allow";
+            timeout_ms: number;
+            /** @description Hold streamed replies until checked; needs mode act. */
+            hold?: boolean;
+            allow_zero_retention?: boolean;
+            settings?: {
+                [key: string]: string;
+            };
+        };
+        /** @description Write-only, by field name; an empty string removes one. */
+        GuardrailSecrets: {
+            [key: string]: string;
+        };
+        GuardrailTargetInput: {
+            /** @enum {string} */
+            scope: "org" | "policy" | "team" | "key";
+            scope_id?: string;
+        };
+        GuardrailTarget: {
+            /** @enum {string} */
+            scope: "org" | "policy" | "team" | "key";
+            scope_id: string;
+            name: string;
+        };
+        NamedGuardrail: {
+            id: string;
+            name: string;
+            template: string;
+            rules: {
+                [key: string]: unknown;
+            }[];
+            check?: components["schemas"]["GuardrailCheck"];
+            /** @description Who the check sends text to. */
+            receiver?: string;
+            /** @description Names of the stored secrets. */
+            secrets_set?: string[];
+            enabled: boolean;
+            targets: components["schemas"]["GuardrailTarget"][];
+            /** Format: int64 */
+            hits_7d: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        GuardrailList: {
+            data: components["schemas"]["NamedGuardrail"][];
+            next_after: string | null;
+        };
+        /** @description Either rules or a check. */
+        GuardrailCreate: {
+            name: string;
+            template: string;
+            rules?: {
+                [key: string]: unknown;
+            }[];
+            check?: components["schemas"]["GuardrailCheck"];
+            secrets?: components["schemas"]["GuardrailSecrets"];
+            targets?: components["schemas"]["GuardrailTargetInput"][];
+        };
+        GuardrailPatch: {
+            name?: string;
+            rules?: {
+                [key: string]: unknown;
+            }[];
+            check?: components["schemas"]["GuardrailCheck"];
+            secrets?: components["schemas"]["GuardrailSecrets"];
+            enabled?: boolean;
+            targets?: components["schemas"]["GuardrailTargetInput"][];
+        };
+        /** @description Either rules or a check. */
+        GuardrailTry: {
+            rules?: {
+                [key: string]: unknown;
+            }[];
+            check?: components["schemas"]["GuardrailCheck"];
+            secrets?: components["schemas"]["GuardrailSecrets"];
+            /** @description Reuse that guardrail's stored secrets. */
+            guardrail_id?: string;
+            /** @enum {string} */
+            direction: "input" | "output";
+            text: string;
+        };
+        GuardrailMatch: {
+            rule: string;
+            /** @enum {string} */
+            action: "block" | "redact" | "audit";
+            matches: number;
+        };
+        GuardrailTryResult: {
+            /** @enum {string} */
+            verdict: "allowed" | "recorded" | "hidden" | "blocked" | "failed";
+            /** @description Why a check failed. */
+            reason?: string;
+            text: string;
+            matches: components["schemas"]["GuardrailMatch"][];
+        };
+        GuardrailDay: {
+            /** Format: date */
+            date: string;
+            /** Format: int64 */
+            blocked: number;
+            /** Format: int64 */
+            redacted: number;
+            /** Format: int64 */
+            recorded: number;
+            /** Format: int64 */
+            failed: number;
+        };
+        GuardrailHitList: {
+            data: components["schemas"]["GuardrailDay"][];
+        };
+        KeyGuardrail: {
+            id: string;
+            name: string;
+            enabled: boolean;
+            /** @enum {string} */
+            scope: "org" | "policy" | "team" | "key";
+            source: string;
+        };
+        KeyGuardrails: {
+            data: components["schemas"]["KeyGuardrail"][];
+        };
         BenchmarkRule: {
             /** @enum {string} */
             type: "contains" | "not_contains" | "json" | "max_chars";
@@ -3506,14 +3805,14 @@ export interface components {
         };
         Guardrail: {
             /** @enum {string} */
-            type: "regex" | "pii" | "blocked_words" | "max_tokens";
+            type: "regex" | "pii" | "blocked_words" | "max_tokens" | "secrets" | "prompt_injection" | "code" | "links" | "json";
             /**
-             * @description max_tokens cannot redact. A block on a streamed reply ends the stream.
+             * @description max_tokens and json cannot redact. A block on a streamed reply ends the stream.
              * @enum {string}
              */
             action: "block" | "redact" | "audit";
             /**
-             * @description Default both.
+             * @description Default both. code and json check replies only and take output or nothing.
              * @enum {string}
              */
             on?: "input" | "output" | "both";
@@ -3535,6 +3834,8 @@ export interface components {
             entities?: ("email" | "credit_card" | "ssn" | "phone" | "ip_address")[];
             /** @description max_tokens: estimated tokens of text. */
             limit?: number;
+            /** @description links: hosts that are allowed, with their subdomains. None allows no link. */
+            domains?: string[];
         };
         Budget: {
             /** @enum {string} */
@@ -6553,6 +6854,277 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listGuardrailTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardrailTemplateList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listGuardrailKinds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardrailKindList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listGuardrails: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description The id of the last item of the previous page. */
+                after?: components["parameters"]["After"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardrailList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createGuardrail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardrailCreate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamedGuardrail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    tryGuardrail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardrailTry"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardrailTryResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getGuardrail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamedGuardrail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteGuardrail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateGuardrail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardrailPatch"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamedGuardrail"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getGuardrailHits: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardrailHitList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getKeyGuardrails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyGuardrails"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

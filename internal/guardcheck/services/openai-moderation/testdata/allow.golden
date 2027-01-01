@@ -1,0 +1,17 @@
+[
+  {
+    "method": "POST",
+    "url": "https://api.openai.com/v1/moderations",
+    "headers": {
+      "Accept": "application/json",
+      "Authorization": "Bearer made-up-key",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "input": [
+        "Hello there"
+      ],
+      "model": "omni-moderation-latest"
+    }
+  }
+]

@@ -12,7 +12,7 @@ SQLC ?= go run github.com/sqlc-dev/sqlc/cmd/sqlc@v$(SQLC_VERSION)
 GOVULNCHECK_VERSION := 1.11.0
 
 .DEFAULT_GOAL := help
-.PHONY: help build vet test test-pg lint fmt sqlc sqlc-check vulncheck ui-vulncheck migrate-check conformance live-ollama live-anthropic live-gemini live-azure-openai live-azure-foundry live-bedrock live-vertex check run smoke smoke-providers agent-status agent-plan agent-run \
+.PHONY: help build vet test test-pg lint fmt sqlc sqlc-check vulncheck ui-vulncheck migrate-check conformance live-judge live-guardrails live-ollama live-anthropic live-gemini live-azure-openai live-azure-foundry live-bedrock live-vertex check run smoke smoke-providers agent-status agent-plan agent-run \
 	ui-deps ui ui-api ui-api-check ui-test ui-check ui-dev build-ui \
 	docker-build compose-check compose-up compose-down compose-verify \
 	notices notices-check release-snapshot
@@ -58,6 +58,12 @@ migrate-check: ## Apply all migrations to a fresh database, then Down and Up
 
 conformance: ## Replay recorded fixtures against every provider (the fake and providers/*)
 	go test -race -count=1 -run Conformance ./pkg/provider/... ./providers/...
+
+live-judge: ## Ask a real model about the AI judge's hostile set: GW_URL=... GW_KEY=... JUDGE_MODEL=provider/model make live-judge
+	ZW_LIVE_JUDGE=1 go test -count=1 -run LiveJudge -v ./internal/guardcheck/
+
+live-guardrails: ## Call the real guardrail services; each is skipped without its ZW_LIVE_<SERVICE>_<FIELD> variables
+	ZW_LIVE_GUARDRAILS=1 go test -count=1 -run LiveGuardrails -v ./internal/guardcheck/services/all/
 
 live-ollama: ## Run the openai-compatible adapter against a real Ollama: make live-ollama OLLAMA_URL=http://localhost:11434 OLLAMA_MODEL=llama3.2
 	ZW_LIVE_OLLAMA=1 OLLAMA_URL='$(or $(OLLAMA_URL),http://localhost:11434)' OLLAMA_MODEL='$(or $(OLLAMA_MODEL),llama3.2)' \

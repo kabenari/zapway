@@ -124,6 +124,33 @@ type DatasetVersion struct {
 	CreatedAt  int64
 }
 
+type Guardrail struct {
+	ID          string
+	OrgID       string
+	Name        string
+	Template    string
+	Rules       string
+	Enabled     bool
+	CreatedAt   int64
+	UpdatedAt   int64
+	CheckConfig string
+	Secret      string
+}
+
+type GuardrailHit struct {
+	GuardrailID string
+	Hour        int64
+	Direction   string
+	Verdict     string
+	Requests    int64
+}
+
+type GuardrailTarget struct {
+	GuardrailID string
+	Scope       string
+	ScopeID     string
+}
+
 type Job struct {
 	ID              string
 	OrgID           string

@@ -99,6 +99,7 @@ export function limitPolicy(over: Partial<components["schemas"]["LimitPolicy"]> 
 
 export interface FakeState {
   limitPolicies: components["schemas"]["LimitPolicy"][];
+  guardrails: components["schemas"]["NamedGuardrail"][];
   policyRequests: components["schemas"]["PolicyRequest"][];
   session: boolean;
   user: User;
@@ -191,6 +192,7 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     budgets: [],
     sharedBudgets: [],
     limitPolicies: [],
+    guardrails: [],
     policyRequests: [],
     dataPlaneUrl: "https://gw.example.test",
     succeeded: 0,
@@ -494,6 +496,55 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
         latency_avg_ms: null, latency_p95_ms: null, limit_rejections: 0,
       };
       return json(200, { from: NOW, to: NOW, totals, groups: [], series: [], truncated: false, tag_keys: [] });
+    }
+    if (path === "/guardrail-templates") {
+      return json(200, {
+        data: [
+          { id: "secrets", name: "Keys and secrets", does: "Finds API keys.", misses: "Passwords.", rules: [{ type: "secrets", action: "audit" }] },
+        ],
+      });
+    }
+    if (path === "/guardrails") {
+      if (req.method === "GET") return json(200, { data: state.guardrails, next_after: null });
+      const b = body as components["schemas"]["GuardrailCreate"];
+      const check = b.check && { check: b.check, receiver: "hooks.example.com", secrets_set: Object.keys(b.secrets ?? {}) };
+      const made = { id: id("grl"), name: b.name, template: b.template, rules: b.rules ?? [], ...check, enabled: false, targets: [], hits_7d: 0, created_at: NOW, updated_at: NOW };
+      state.guardrails.push(made);
+      return json(201, made);
+    }
+    if (path === "/guardrails/kinds") {
+      const field = (name: string, type: "url" | "secret" | "textarea" | "model" | "key", label: string, destination = false) => ({
+        name, type, label, help: `${label}.`, required: type !== "secret", destination,
+      });
+      return json(200, {
+        data: [
+          {
+            id: "webhook", name: "Your own web service", does: "Asks your service.", misses: "What it misses.", docs: "", can_hide: true, outside: false,
+            fields: [field("url", "url", "Address", true), field("secret", "secret", "Credential")],
+          },
+          {
+            id: "lakera", name: "Lakera Guard", does: "Sends the text to Lakera.", misses: "What it misses.", docs: "https://docs.lakera.ai/docs/api/guard",
+            can_hide: true, outside: true, fields: [field("api_key", "secret", "API key")],
+          },
+        ],
+      });
+    }
+    if (path === "/guardrails/try") return json(200, { verdict: "hidden", text: "a [REDACTED_SECRET] b", matches: [] });
+    if (/^\/guardrails\/[^/]+\/hits$/.test(path)) return json(200, { data: [{ date: "2026-06-01", blocked: 1, redacted: 2, recorded: 3 }] });
+    if ((m = path.match(/^\/guardrails\/([^/]+)$/))) {
+      const g = state.guardrails.find((x) => x.id === m?.[1]);
+      if (!g) return json(404, errBody("not_found", "Guardrail not found."));
+      if (req.method === "DELETE") {
+        state.guardrails = state.guardrails.filter((x) => x !== g);
+        return new Response(null, { status: 204 });
+      }
+      const patch = body as { enabled?: boolean; name?: string };
+      if (patch?.enabled !== undefined) g.enabled = patch.enabled;
+      if (patch?.name !== undefined) g.name = patch.name;
+      return json(200, g);
+    }
+    if (/^\/keys\/[^/]+\/guardrails$/.test(path)) {
+      return json(200, { data: state.guardrails.map((g) => ({ id: g.id, name: g.name, enabled: g.enabled, scope: "org", source: "Acme" })) });
     }
     if (req.method === "GET" && ["/analytics/budgets", "/users", "/teams", "/mcp-servers", "/skills", "/service-accounts"].includes(path)) {
       return json(200, { data: [] });

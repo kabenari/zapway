@@ -1,5 +1,5 @@
-// Package guardrails checks what goes to a provider and what comes back:
-// regex, PII, blocked words and size rules that block, redact or audit (D4).
+// Package guardrails checks what goes to a provider and what comes back: rules
+// that block, redact or audit what they find (D4).
 // It is pure: no I/O and no logging, and nothing it reports holds matched text.
 package guardrails
 
@@ -39,19 +39,27 @@ const (
 	typePII       = "pii"
 	typeWords     = "blocked_words"
 	typeMaxTokens = "max_tokens"
+	typeSecrets   = "secrets"
+	typeInjection = "prompt_injection"
+	typeCode      = "code"
+	typeLinks     = "links"
+	typeJSON      = "json"
 )
 
 // Rule is one compiled guardrail. It is immutable.
 type Rule struct {
 	// ID names the rule in verdicts, for example "key/pii#0".
-	ID     string
-	Type   string
-	Action Action
+	ID string
+	// Guardrail is the id of the named guardrail the rule belongs to, or "".
+	Guardrail string
+	Type      string
+	Action    Action
 
 	input, output bool
 	full          bool // hold a whole stream before releasing any of it
 	failOpen      bool // skip the rule when the content cannot be read
 	limit         int  // max_tokens: estimated tokens
+	whole         bool // judges a whole reply (json)
 	find          []finder
 }
 
@@ -80,6 +88,7 @@ type wireRule struct {
 	Words    []string `json:"words"`
 	Entities []string `json:"entities"`
 	Limit    *int     `json:"limit"`
+	Domains  []string `json:"domains"`
 }
 
 // Parse compiles a policy's "guardrails" value. null gives no rules. Unknown
@@ -145,7 +154,8 @@ func parseRule(raw json.RawMessage) (Rule, error) {
 		return r, errors.New("on_error must be block or allow")
 	}
 	if (w.Pattern != nil && w.Type != typeRegex) || (w.Words != nil && w.Type != typeWords) ||
-		(w.Entities != nil && w.Type != typePII) || (w.Limit != nil && w.Type != typeMaxTokens) {
+		(w.Entities != nil && w.Type != typePII) || (w.Limit != nil && w.Type != typeMaxTokens) ||
+		(w.Domains != nil && w.Type != typeLinks) {
 		return r, errors.New("a field does not belong to this rule type")
 	}
 	var err error
@@ -165,6 +175,25 @@ func parseRule(raw json.RawMessage) (Rule, error) {
 		default:
 			r.limit = *w.Limit
 		}
+	case typeSecrets:
+		r.find = secretFinders(r.Action)
+	case typeInjection:
+		r.find = injectionFinders()
+	case typeLinks:
+		r.find, err = linkFinders(w.Domains, r.Action)
+	case typeCode, typeJSON:
+		if w.On != "" && w.On != "output" {
+			return r, errors.New("this rule type checks replies only")
+		}
+		r.input, r.output = false, true
+		if w.Type == typeCode {
+			r.find = codeFinders(r.Action)
+			break
+		}
+		if r.Action == Redact {
+			err = errors.New("json cannot redact")
+		}
+		r.whole = true
 	default:
 		err = errors.New("unknown rule type")
 	}
@@ -273,7 +302,10 @@ func luhn(s string) bool {
 }
 
 // Set is the rules that apply to one key. A nil Set checks nothing.
-type Set struct{ in, out []Rule }
+type Set struct {
+	in, out []Rule
+	parts   *Set // without the whole-reply rules; nil when there are none
+}
 
 // NewSet returns nil when there are no rules.
 func NewSet(rules []Rule) *Set {
@@ -289,7 +321,20 @@ func NewSet(rules []Rule) *Set {
 			s.out = append(s.out, r)
 		}
 	}
+	if whole := func(r Rule) bool { return r.whole }; slices.ContainsFunc(s.out, whole) {
+		s.parts = &Set{in: s.in, out: slices.DeleteFunc(slices.Clone(s.out), whole)}
+	}
 	return s
+}
+
+// Fragments is the Set for text that is not a model's whole reply, such as a
+// tool result or text to be spoken: the rules that judge a whole reply are left
+// out.
+func (s *Set) Fragments() *Set {
+	if s == nil || s.parts == nil {
+		return s
+	}
+	return s.parts
 }
 
 // HasInput reports whether requests are checked.
@@ -318,9 +363,10 @@ func (s *Set) OpaqueInput() (Report, error) {
 
 // Hit is one rule's matches in one request or reply.
 type Hit struct {
-	Rule   string
-	Action Action
-	Count  int
+	Rule      string
+	Guardrail string // Rule.Guardrail
+	Action    Action
+	Count     int
 }
 
 // Report is the verdict of one check. It never holds content.
@@ -339,7 +385,7 @@ func (r *Report) add(rule *Rule, a Action, n int) {
 			return
 		}
 	}
-	r.Hits = append(r.Hits, Hit{Rule: rule.ID, Action: a, Count: n})
+	r.Hits = append(r.Hits, Hit{Rule: rule.ID, Guardrail: rule.Guardrail, Action: a, Count: n})
 }
 
 // Has reports whether some rule acted with a.
@@ -382,8 +428,9 @@ func redactions(rules []Rule, s string, rep *Report) []span {
 	return out
 }
 
-// apply returns s[from:to] with the spans replaced.
-func apply(s string, from, to int, spans []span) string {
+// apply returns s[from:to] with the spans replaced. When masked is true, a
+// span that began before from has had its mask written already.
+func apply(s string, from, to int, spans []span, masked bool) string {
 	var b strings.Builder
 	at := from
 	for _, sp := range spans {
@@ -393,7 +440,9 @@ func apply(s string, from, to int, spans []span) string {
 		if sp.start > at {
 			b.WriteString(s[at:sp.start])
 		}
-		b.WriteString(sp.mask)
+		if !masked || sp.start >= from {
+			b.WriteString(sp.mask)
+		}
 		at = min(sp.end, to)
 	}
 	b.WriteString(s[at:to])

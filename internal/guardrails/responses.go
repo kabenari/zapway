@@ -6,6 +6,8 @@ package guardrails
 import (
 	"slices"
 	"strings"
+
+	"github.com/zapway/zapway/internal/canonical"
 )
 
 // responsesMeta are the fields of a response object that are settings or
@@ -44,14 +46,10 @@ func dropLogprobs(v any) bool {
 
 // response checks one response object in place.
 func (w *walker) response(top map[string]any) {
-	if rewrites(w.rules) && dropLogprobs(top["output"]) {
+	if (w.sorted || rewrites(w.rules)) && dropLogprobs(top["output"]) {
 		w.changed = true
 	}
-	for k, x := range top {
-		if !slices.Contains(responsesMeta, k) {
-			top[k] = w.value(x, k, false)
-		}
-	}
+	w.members(top, responsesMeta)
 }
 
 // blockedResponse is top with no output.
@@ -98,7 +96,12 @@ func (s *Stream) responsesEvent(name string, obj map[string]any, raw []byte) {
 	if v, ok := obj["summary_index"]; ok {
 		part = number(v)
 	}
-	if rewrites(s.rules) {
+	if item, ok := obj["item"].(map[string]any); ok {
+		if t, _ := item["type"].(string); strings.HasSuffix(t, "_call") {
+			s.tools[0] = true
+		}
+	}
+	if s.responseExtra() {
 		delete(obj, "obfuscation")
 		if _, ok := obj["logprobs"]; ok {
 			obj["logprobs"] = []any{}
@@ -138,10 +141,31 @@ func (s *Stream) responsesEvent(name string, obj map[string]any, raw []byte) {
 			s.model = m
 		}
 		s.created = resp["created_at"]
-		w := &walker{rules: s.rules}
+		if typ == "response.completed" || typ == "response.incomplete" {
+			// The event repeats the reply; one that does not is judged by its deltas.
+			if out, _ := resp["output"].([]any); len(out) == 0 {
+				s.judge(0)
+			} else if !s.judged[0] {
+				s.judged[0] = true
+				w := &walker{rules: s.rules}
+				for _, reply := range replies(canonical.SurfaceResponses, resp) {
+					w.whole(reply)
+				}
+				s.took(w)
+			}
+			if s.terminated {
+				return
+			}
+		}
+		w := &walker{rules: s.rules, note: s.noter()}
 		w.response(resp)
 		if !s.took(w) {
 			return
+		}
+		if typ == "response.completed" || typ == "response.incomplete" {
+			if s.settle(); s.terminated {
+				return
+			}
 		}
 		s.numbered(obj)
 		return

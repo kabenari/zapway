@@ -13,6 +13,7 @@ import (
 
 	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/benchmark"
+	"github.com/zapway/zapway/internal/guardcheck"
 	"github.com/zapway/zapway/internal/health"
 	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/pricing"
@@ -69,6 +70,9 @@ type Deps struct {
 	// Guard decides which provider addresses are accepted and dialled. Nil
 	// means one that allows no private or loopback host.
 	Guard *netguard.Guard
+	// Checks checks and tries the outside checks of guardrails; nil makes one
+	// over Guard, without an AI judge.
+	Checks *guardcheck.Runner
 }
 
 // Options are the admin tunables. Zero values mean the default.
@@ -116,6 +120,7 @@ type api struct {
 	logs       LogReader
 	security   SecurityChecks
 	modelWatch bool
+	checks     *guardcheck.Runner
 }
 
 // NewHandler returns the admin-plane handler.
@@ -156,6 +161,9 @@ func newAPI(d Deps) *api {
 	a.pricing = d.Pricing
 	if a.guard = d.Guard; a.guard == nil {
 		a.guard = defaultGuard
+	}
+	if a.checks = d.Checks; a.checks == nil {
+		a.checks = guardcheck.NewRunner(guardcheck.Options{Guard: a.guard})
 	}
 	if a.sleep = d.Sleep; a.sleep == nil {
 		a.sleep = sleepContext

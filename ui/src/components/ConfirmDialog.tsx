@@ -7,12 +7,14 @@ interface Props {
   description: string;
   confirmLabel?: string;
   pending?: boolean;
+  /** variant of the confirming button. */
+  variant?: "destructive" | "default";
   onConfirm: () => void;
   onCancel: () => void;
 }
 
 /** ConfirmDialog asks before a destructive action. */
-export function ConfirmDialog({ open, title, description, confirmLabel = "Delete", pending, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ open, title, description, confirmLabel = "Delete", variant = "destructive", pending, onConfirm, onCancel }: Props) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
       <DialogContent>
@@ -22,7 +24,7 @@ export function ConfirmDialog({ open, title, description, confirmLabel = "Delete
           <Button variant="outline" onClick={onCancel}>
             Cancel
           </Button>
-          <Button variant="destructive" disabled={pending} onClick={onConfirm}>
+          <Button variant={variant} disabled={pending} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </div>

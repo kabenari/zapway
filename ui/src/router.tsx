@@ -17,6 +17,7 @@ import { AnalyticsPage } from "@/pages/AnalyticsPage";
 import { PoliciesPage } from "@/pages/PoliciesPage";
 import { KeyPage } from "@/pages/KeyPage";
 import { OverviewPage } from "@/pages/OverviewPage";
+import { GuardrailsPage } from "@/pages/GuardrailsPage";
 import { MCPPage } from "@/pages/MCPPage";
 import { SkillsPage } from "@/pages/SkillsPage";
 import { ToolsPage } from "@/pages/ToolsPage";
@@ -100,6 +101,7 @@ const accountRoute = createRoute({
   component: ServiceAccountPage,
 });
 const policiesRoute = createRoute({ getParentRoute: () => appRoute, path: "/policies", component: PoliciesPage });
+const guardrailsRoute = createRoute({ getParentRoute: () => appRoute, path: "/guardrails", component: GuardrailsPage });
 // The Budgets page became Policies; old links still work.
 const budgetsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -136,7 +138,7 @@ const benchmarkRoute = createRoute({ getParentRoute: () => appRoute, path: "/ben
 const routeTree = rootRoute.addChildren([
   loginRoute,
   indexRoute,
-  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, securityRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute, mcpRoute, skillsRoute, toolsRoute, datasetsRoute, benchmarksRoute, benchmarkRoute]),
+  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, securityRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute, mcpRoute, skillsRoute, toolsRoute, datasetsRoute, benchmarksRoute, benchmarkRoute, guardrailsRoute]),
 ]);
 
 declare module "@tanstack/react-router" {

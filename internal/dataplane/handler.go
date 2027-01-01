@@ -12,6 +12,7 @@ import (
 	"github.com/zapway/zapway/internal/cache"
 	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/credpool"
+	"github.com/zapway/zapway/internal/guardcheck"
 	"github.com/zapway/zapway/internal/health"
 	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/policy"
@@ -95,9 +96,11 @@ type Deps struct {
 	// Affinity is the /v1/responses affinity table (D2). nil keeps one in
 	// memory only.
 	Affinity *affinity.Table
-	Logger   *slog.Logger
-	Options  Options
-	Now      func() time.Time // tests only; default time.Now
+	// GuardrailHits counts the named guardrails that matched; nil counts nothing.
+	GuardrailHits GuardrailCounter
+	Logger        *slog.Logger
+	Options       Options
+	Now           func() time.Time // tests only; default time.Now
 }
 
 // methodNotAllowed answers a known route called with the wrong method: a 405
@@ -176,7 +179,8 @@ func New(d Deps) *Gateway {
 		adm:     d.Admitter,
 		cache:   cache.NewMemory(cache.Options{Now: d.Now}),
 
-		affinity: d.Affinity,
+		affinity:  d.Affinity,
+		guardHits: d.GuardrailHits,
 	}
 
 	v1 := http.NewServeMux()
@@ -208,5 +212,7 @@ func New(d Deps) *Gateway {
 		return chain(singleAuthorization(h), d.Logger, d.Now, opts.MaxBodyBytes, opts.BodyReadTimeout)
 	}
 	mux.Handle("/v1/", wrap(v1))
-	return &Gateway{chat: chat, handler: mux, v1: v1, mux: mux, wrap: wrap}
+	g := &Gateway{chat: chat, handler: mux, v1: v1, mux: mux, wrap: wrap}
+	chat.checker = guardcheck.NewRunner(guardcheck.Options{Guard: opts.Guard, Judge: g.Judge})
+	return g
 }

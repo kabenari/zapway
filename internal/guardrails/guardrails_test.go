@@ -53,7 +53,7 @@ func text(t *testing.T, out string) string {
 
 // run feeds the frames to a new chat filter, cut into pieces of size n bytes.
 func run(s *Set, stream string, n int) (string, *Stream) {
-	f := s.NewStream(canonical.SurfaceChatCompletions, "id", "m")
+	f := s.NewStream(canonical.SurfaceChatCompletions, "id", "m", nil)
 	var out strings.Builder
 	for len(stream) > 0 {
 		k := min(n, len(stream))
@@ -88,7 +88,7 @@ func TestStreamRedactsAcrossChunkBoundaries(t *testing.T) {
 }
 
 func TestStreamKeepsTheWindowUnreleased(t *testing.T) {
-	f := set(t, `[{"type":"regex","pattern":"zzz","action":"redact"}]`).NewStream(canonical.SurfaceChatCompletions, "id", "m")
+	f := set(t, `[{"type":"regex","pattern":"zzz","action":"redact"}]`).NewStream(canonical.SurfaceChatCompletions, "id", "m", nil)
 	got := text(t, string(f.Write([]byte(chatChunk(strings.Repeat("x", 300))))))
 	if len(got) != 300-window {
 		t.Fatalf("released %d characters", len(got))
@@ -117,7 +117,7 @@ func TestStreamBlockTerminates(t *testing.T) {
 
 func TestStreamBufferFull(t *testing.T) {
 	s := set(t, `[{"type":"regex","pattern":"secret","action":"block","buffer":"full"}]`)
-	f := s.NewStream(canonical.SurfaceChatCompletions, "id", "m")
+	f := s.NewStream(canonical.SurfaceChatCompletions, "id", "m", nil)
 	if out := f.Write([]byte(chatChunk(strings.Repeat("x", 600)) + chatChunk("secret"))); len(out) != 0 {
 		t.Fatalf("released early: %s", out)
 	}
@@ -262,7 +262,7 @@ func TestResponsesStream(t *testing.T) {
 		ev("response.reasoning_summary_text.delta", `"output_index":0,"summary_index":0,"delta":"example.com"`) +
 		ev("response.output_item.done", `"output_index":0,"item":{"type":"reasoning","summary":[{"type":"summary_text","text":"ann@example.com"}]}`) +
 		ev("response.completed", `"response":{"id":"resp_1","output":[]}`)
-	s := NewSet(rules).NewStream(canonical.SurfaceResponses, "id", "m")
+	s := NewSet(rules).NewStream(canonical.SurfaceResponses, "id", "m", nil)
 	var out []byte
 	for i := 0; i < len(in); i += 7 {
 		out = append(out, s.Write([]byte(in[i:min(i+7, len(in))]))...)
@@ -274,7 +274,7 @@ func TestResponsesStream(t *testing.T) {
 		t.Fatal(got)
 	}
 
-	s = NewSet(rules).NewStream(canonical.SurfaceResponses, "id", "m")
+	s = NewSet(rules).NewStream(canonical.SurfaceResponses, "id", "m", nil)
 	got = string(s.Write([]byte(ev("response.audio.delta", `"delta":"AAAA"`))))
 	if !s.Terminated() || strings.Contains(got, "AAAA") || !strings.Contains(got, "response.incomplete") {
 		t.Fatal(got)

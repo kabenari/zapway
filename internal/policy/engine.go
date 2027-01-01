@@ -4,9 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 
+	"github.com/zapway/zapway/internal/guardcheck"
+	"github.com/zapway/zapway/internal/guardrails"
 	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/store"
 )
@@ -31,13 +34,16 @@ type entry struct {
 type cache struct {
 	snap *snapshot.Snapshot
 	m    sync.Map // *snapshot.Key -> entry
+	// guards holds the parsed rules of each named guardrail used so far.
+	guards sync.Map // id -> guardEntry
 	// parses counts Parse calls, for tests.
 	parses atomic.Int64
 }
 
 // Resolve returns the effective policy for key in snap: org policy, then team
 // policy (when key.TeamID != ""), then the service account's, then key policy. Scopes with no row are
-// skipped. A body that fails Parse makes Resolve return an error wrapping
+// skipped. The rules of the named guardrails aimed at the org, the key's limit
+// policy, its team or the key are added to theirs. A body that fails Parse makes Resolve return an error wrapping
 // ErrInvalidPolicy that names the scope type and ID (never the body); the
 // failure is cached too, so a broken row costs one parse per snapshot. It reads
 // only snap and never the store.
@@ -112,9 +118,51 @@ func resolve(c *cache, snap *snapshot.Snapshot, key *snapshot.Key) (*Effective, 
 			complete = completeKey(snap, key, b)
 		}
 	}
-	eff := Merge(bodies...)
+	named, checks, err := c.guardrails(snap, key)
+	if err != nil {
+		return nil, err
+	}
+	eff := merge(named, bodies)
+	eff.addChecks(checks)
 	eff.complete = complete
 	return eff, nil
+}
+
+type guardEntry struct {
+	rules []guardrails.Rule
+	err   error
+}
+
+// guardrails are the rules of the named guardrails that reach key, each marked
+// with its guardrail, and their outside checks. A stored list that cannot be
+// parsed is an error, as a bad policy is.
+func (c *cache) guardrails(snap *snapshot.Snapshot, key *snapshot.Key) ([]guardrails.Rule, []guardcheck.Spec, error) {
+	var out []guardrails.Rule
+	var checks []guardcheck.Spec
+	for _, g := range snap.KeyGuardrails(key) {
+		if g.Invalid {
+			return nil, nil, fmt.Errorf("resolve guardrail %s: %w: unreadable check", g.ID, ErrInvalidPolicy)
+		}
+		if g.Check != nil {
+			checks = append(checks, *g.Check)
+			continue
+		}
+		v, ok := c.guards.Load(g.ID)
+		if !ok {
+			rules, err := guardrails.Parse(g.Rules)
+			for i := range rules {
+				rules[i].Guardrail = g.ID
+				rules[i].ID = "guardrail/" + g.ID + "#" + strconv.Itoa(i)
+			}
+			v, _ = c.guards.LoadOrStore(g.ID, guardEntry{rules, err})
+		}
+		e := v.(guardEntry)
+		if e.err != nil {
+			return nil, nil, fmt.Errorf("resolve guardrail %s: %w: %w", g.ID, ErrInvalidPolicy, e.err)
+		}
+		out = append(out, e.rules...)
+	}
+	return out, checks, nil
 }
 
 // completeKey reports whether the key's own policy states every limit.

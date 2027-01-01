@@ -31,6 +31,7 @@ const groups = [
     links: [
       { to: "/keys", label: "Keys", icon: "keys" },
       { to: "/policies", label: "Policies", icon: "policies" },
+      { to: "/guardrails", label: "Guardrails", icon: "guardrails" },
       { to: "/teams", label: "Teams", icon: "teams" },
       { to: "/users", label: "Users", icon: "users" },
     ],

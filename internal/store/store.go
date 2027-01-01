@@ -326,6 +326,7 @@ type Store interface {
 	ModelWatch
 	Jobs
 	MCPServers
+	Guardrails
 	Skills
 	Datasets
 	Benchmarks

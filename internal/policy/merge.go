@@ -3,6 +3,7 @@ package policy
 import (
 	"slices"
 
+	"github.com/zapway/zapway/internal/guardcheck"
 	"github.com/zapway/zapway/internal/guardrails"
 	"github.com/zapway/zapway/internal/store"
 )
@@ -40,7 +41,40 @@ type Effective struct {
 	extraFields []string // the key's own, never widened by another scope
 
 	guardrails *guardrails.Set // every scope's rules; nil when there are none
+
+	// checks are every outside check that reaches the key; run are those its
+	// requests go through, nil when there are none.
+	checks []guardcheck.Spec
+	run    *guardcheck.Checks
 }
+
+// addChecks splits the checks by direction. A key that keeps no data skips
+// those that do not allow such keys.
+func (e *Effective) addChecks(specs []guardcheck.Spec) {
+	e.checks = specs
+	var run guardcheck.Checks
+	for _, s := range specs {
+		if e.zeroRetention && !s.Check.AllowZeroRetention {
+			continue
+		}
+		if s.Check.Input() {
+			run.Input = append(run.Input, s)
+		}
+		if s.Check.Output() {
+			run.Output = append(run.Output, s)
+		}
+	}
+	if len(run.Input)+len(run.Output) > 0 {
+		e.run = &run
+	}
+}
+
+// Checks lists the outside checks that reach the key.
+func (e *Effective) Checks() []guardcheck.Spec { return e.checks }
+
+// RunChecks is the checks the key's requests go through, by direction; nil when
+// there are none.
+func (e *Effective) RunChecks() *guardcheck.Checks { return e.run }
 
 // Enforcement is the budget enforcement mode.
 type Enforcement string
@@ -61,7 +95,10 @@ const (
 // Effective policy. Limits combine to the strictest, so no scope can widen
 // another. It does no I/O and never fails: bodies are already parsed. With no
 // bodies it returns the open policy: everything allowed, nothing required.
-func Merge(bodies ...ScopedBody) *Effective {
+func Merge(bodies ...ScopedBody) *Effective { return merge(nil, bodies) }
+
+// merge is Merge with the rules of the named guardrails, which only add.
+func merge(named []guardrails.Rule, bodies []ScopedBody) *Effective {
 	e := &Effective{}
 	var rules []guardrails.Rule
 	for _, sb := range bodies {
@@ -105,7 +142,7 @@ func Merge(bodies ...ScopedBody) *Effective {
 		e.deny = append(e.deny, sb.Body.Deny...)
 		e.required = append(e.required, sb.Body.RequiredMetadata...)
 	}
-	e.guardrails = guardrails.NewSet(rules)
+	e.guardrails = guardrails.NewSet(append(rules, named...))
 	e.deny = sortedUnique(e.deny)
 	e.required = sortedUnique(e.required)
 	return e

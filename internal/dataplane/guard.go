@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/zapway/zapway/internal/guardcheck"
 	"github.com/zapway/zapway/internal/guardrails"
 	"github.com/zapway/zapway/internal/policy"
 )
@@ -34,7 +35,7 @@ var (
 // keeps the checked body for the request log. It writes the error itself when
 // ok is false.
 func (c *call) guardInput(eff *policy.Effective, raw []byte) (body []byte, ok bool) {
-	c.guard = eff.Guardrails()
+	c.setGuards(eff)
 	body, rep, err := c.guard.Input(c.ev.Surface, raw)
 	switch {
 	case errors.Is(err, guardrails.ErrNotJSON):
@@ -49,6 +50,11 @@ func (c *call) guardInput(eff *policy.Effective, raw []byte) (body []byte, ok bo
 	if rep.Has(guardrails.Block) {
 		c.reject(errContentBlocked)
 		return nil, false
+	}
+	if len(c.inputChecks()) > 0 {
+		if body, ok = c.checkInput(body); !ok {
+			return nil, false
+		}
 	}
 	c.keepRequest(body)
 	if c.job != nil && c.job.reserveOnly {
@@ -67,6 +73,9 @@ func (c *call) guardOutput(reply []byte) ([]byte, bool) {
 		return nil, false
 	}
 	c.noteReport("output", rep, "blocked")
+	if len(c.outputChecks()) > 0 && !rep.Has(guardrails.Block) {
+		return c.checkOutput(out)
+	}
 	return out, true
 }
 
@@ -76,7 +85,12 @@ func (c *call) noteStream(s *guardrails.Stream) {
 		// After a disconnect text is still held: check it, so that the audit
 		// verdict stands and the request log is withheld. The output is dropped.
 		s.Close()
-		c.noteReport("output", s.Report(), "terminated")
+		rep := s.Report()
+		c.noteReport("output", rep, "terminated")
+		// No check saw content that could not be read.
+		if specs := c.outputChecks(); len(specs) > 0 && (rep.Skipped || rep.Failed) {
+			c.applyChecks("output", c.h.checker.Run(c.r.Context(), specs, guardcheck.DirReply, nil, true), "terminated")
+		}
 	}
 }
 
@@ -89,6 +103,7 @@ func (c *call) noteReport(direction string, rep guardrails.Report, stopped strin
 	if rep.Failed {
 		c.note(direction, stopped)
 	}
+	c.hits.add(direction, rep)
 	for _, h := range rep.Hits {
 		verdict := stopped
 		switch h.Action {

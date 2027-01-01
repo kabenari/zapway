@@ -32,6 +32,8 @@ type Reader interface {
 	ListSharedBudgetAttachments(ctx context.Context) ([]store.SharedBudgetAttachment, error)
 	ListMCPServers(ctx context.Context) ([]store.MCPServer, error)
 	ListMCPGrants(ctx context.Context) ([]store.MCPGrant, error)
+	ListGuardrails(ctx context.Context) ([]store.Guardrail, error)
+	ListGuardrailTargets(ctx context.Context) ([]store.GuardrailTarget, error)
 }
 
 // Source is a Reader that can also say when the store changed.
@@ -190,6 +192,16 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 		return nil, err
 	}
 
+	// Targets are read before the guardrails they belong to.
+	targets, err := list(ctx, "guardrail targets", r.ListGuardrailTargets)
+	if err != nil {
+		return nil, err
+	}
+	guardrails, err := list(ctx, "guardrails", r.ListGuardrails)
+	if err != nil {
+		return nil, err
+	}
+
 	// Credentials are read after providers. A provider's destination and its
 	// secrets are changed in one transaction, and in this order a change landing
 	// mid-build can never pair a new address with an old secret.
@@ -278,6 +290,9 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 			sk.ServiceAccountID, sk.UserID = *k.ServiceAccountID, *k.ServiceAccountID
 			sk.Disabled = sk.Disabled || !ok || sa.Disabled
 		}
+		if k.PolicyID != nil {
+			sk.PolicyID = *k.PolicyID
+		}
 		if k.ConfigID != nil {
 			sk.ConfigID = *k.ConfigID
 			if _, ok := s.configs[sk.ConfigID]; !ok {
@@ -355,6 +370,7 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 	}
 
 	s.attachMCP(mcpServers, grants, dec)
+	s.attachGuardrails(guardrails, targets, dec)
 	s.buildListing()
 
 	s.stats.Orgs = len(s.orgs)

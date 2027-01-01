@@ -526,6 +526,36 @@ admin_wi41() {
   http POST "$GW_URL/v1/chat/completions" "$(jq -c '.messages[0].content = "smoke-blocked"' <<<"$b")" "authorization: Bearer $key4"
   [[ "$HTTP_CODE" == 400 && "$(jq -r '.error.code // empty' <<<"$HTTP_BODY" 2>/dev/null)" == content_blocked ]] \
     && pass "guardrail blocks the request" || fail "guardrail blocks the request" "HTTP $HTTP_CODE: $(short_err)"
+  # WI-78: a named guardrail, made, switched on for the key, and removed.
+  local grl
+  http POST "$A/guardrails" "{\"name\":\"smoke-$$\",\"template\":\"custom\",\"rules\":[{\"type\":\"regex\",\"pattern\":\"smoke-named\",\"action\":\"block\"}],\"targets\":[{\"scope\":\"key\",\"scope_id\":\"$id4\"}]}" "$AH"
+  grl="$(jq -r '.id // empty' <<<"$HTTP_BODY" 2>/dev/null)"
+  [[ "$HTTP_CODE" == 201 && "$(jq -r .enabled <<<"$HTTP_BODY")" == false ]] && pass "named guardrail is created off" \
+    || fail "named guardrail is created off" "HTTP $HTTP_CODE: $(short_err)"
+  http PATCH "$A/guardrails/$grl" '{"enabled":true}' "$AH"
+  [[ "$HTTP_CODE" == 200 ]] && pass "named guardrail switched on" || fail "named guardrail switched on" "HTTP $HTTP_CODE: $(short_err)"
+  sleep 1
+  http POST "$GW_URL/v1/chat/completions" "$(jq -c '.messages[0].content = "smoke-named"' <<<"$b")" "authorization: Bearer $key4"
+  [[ "$HTTP_CODE" == 400 && "$(jq -r '.error.code // empty' <<<"$HTTP_BODY" 2>/dev/null)" == content_blocked ]] \
+    && pass "named guardrail blocks the request" || fail "named guardrail blocks the request" "HTTP $HTTP_CODE: $(short_err)"
+  http DELETE "$A/guardrails/$grl" "" "$AH"
+  [[ "$HTTP_CODE" == 204 ]] && pass "named guardrail deleted" || fail "named guardrail deleted" "HTTP $HTTP_CODE"
+  # WI-79: a check by a web service, saved off; a private address is refused.
+  local check='{"kind":"webhook","on":"both","mode":"record","on_error":"allow","timeout_ms":2000,"settings":{"url":"https://hooks.example.com/check"}}'
+  http POST "$A/guardrails" "{\"name\":\"smoke-hook-$$\",\"template\":\"custom\",\"check\":$check}" "$AH"
+  grl="$(jq -r '.id // empty' <<<"$HTTP_BODY" 2>/dev/null)"
+  [[ "$HTTP_CODE" == 201 && "$(jq -r .receiver <<<"$HTTP_BODY")" == hooks.example.com ]] && pass "web service check is created" \
+    || fail "web service check is created" "HTTP $HTTP_CODE: $(short_err)"
+  http DELETE "$A/guardrails/$grl" "" "$AH"
+  http POST "$A/guardrails" "{\"name\":\"smoke-private-$$\",\"template\":\"custom\",\"check\":${check/hooks.example.com/10.0.0.1}}" "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "check with a private address is refused" || fail "check with a private address is refused" "HTTP $HTTP_CODE"
+  # WI-80: the outside services are offered, and a region cannot name a host.
+  http GET "$A/guardrails/kinds" "" "$AH"
+  [[ "$(jq -r '[.data[] | select(.outside) | .id] | join(",")' <<<"$HTTP_BODY" 2>/dev/null)" == azure-content-safety,bedrock,lakera,model-armor,openai-moderation,presidio ]] \
+    && pass "outside guardrail services are listed" || fail "outside guardrail services are listed" "HTTP $HTTP_CODE"
+  local aws='{"kind":"bedrock","on":"both","mode":"record","on_error":"allow","timeout_ms":2000,"settings":{"region":"us-east-1.example.com","guardrail_id":"abc","version":"1"}}'
+  http POST "$A/guardrails" "{\"name\":\"smoke-region-$$\",\"template\":\"custom\",\"check\":$aws,\"secrets\":{\"access_key_id\":\"smoke\",\"secret_access_key\":\"smoke\"}}" "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "check with an odd region is refused" || fail "check with an odd region is refused" "HTTP $HTTP_CODE"
   http PUT "$A/keys/$id4/limits" '{"allowed_models":["*"],"rate_limits":{"rpm":1,"tpm":0},"unlimited_budget":true}' "$AH"
   # Earlier failures may have opened the circuit (30s), and a request with no
   # target is refused before it counts against the rate limit.

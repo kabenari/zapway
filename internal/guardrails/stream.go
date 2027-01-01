@@ -21,6 +21,10 @@ const (
 	// lookbehind is how much released text is kept so that boundaries and
 	// anchors still see what came before.
 	lookbehind = 1024
+	// A match cut by lookbehind keeps its first spanHead bytes, so that the rest
+	// of it is still found, and at least spanTail of its end, for a closing mark.
+	spanHead = 64
+	spanTail = 64
 
 	maxEvent = 16 << 20 // one unfinished event
 	maxHeld  = 8 << 20  // tool arguments, or a whole stream under buffer: full
@@ -45,7 +49,9 @@ type channel struct {
 	key       channelKey
 	ctx, pend string
 	audit     strings.Builder
-	event     map[string]any // Responses: the last delta event, without its delta
+	sent      strings.Builder // released text, for a Watch
+	masked    bool            // the last thing released was the mask of a span still open
+	event     map[string]any  // Responses: the last delta event, without its delta
 }
 
 // Stream filters one streamed reply. It is not safe for concurrent use.
@@ -53,6 +59,7 @@ type Stream struct {
 	surface canonical.Surface
 	rules   []Rule
 	full    bool // release nothing until the stream has ended
+	watched
 
 	in       []byte // an unfinished event, or everything under full
 	channels []*channel
@@ -65,21 +72,12 @@ type Stream struct {
 	id, model string
 	created   any
 	choices   map[int]bool // chat: seen, true once finished
+	tools     map[int]bool // choices (chat) or the reply (0) that call a tool
+	judged    map[int]bool // choices or replies the whole-reply rules have seen
 	open      []int        // messages: open content blocks
 	started   bool         // messages: message_start went out
 	seq       int          // responses: the next sequence_number
 	out       bytes.Buffer
-}
-
-// NewStream returns the filter of one reply, or nil when replies are not
-// checked. id and model name the reply if it is stopped before the provider
-// named it.
-func (s *Set) NewStream(surface canonical.Surface, id, model string) *Stream {
-	if !s.HasOutput() {
-		return nil
-	}
-	return &Stream{surface: surface, rules: s.out, id: id, model: model, choices: map[int]bool{},
-		full: slices.ContainsFunc(s.out, func(r Rule) bool { return r.full })}
 }
 
 // Terminated reports whether the filter ended the reply. Nothing written
@@ -114,21 +112,24 @@ func (s *Stream) Write(p []byte) []byte {
 	if !s.terminated && len(s.in) > maxEvent {
 		s.cannotRead(nil)
 	}
+	s.poll()
 	return s.take()
 }
 
 // Close checks and returns whatever is still held. An unfinished event is
 // dropped: no client could have used it.
 func (s *Stream) Close() []byte {
-	if s.terminated || s.passthrough {
+	if s.terminated || s.passthrough || s.closed {
 		return nil
 	}
+	s.closed = true
 	if s.full {
 		s.closeFull()
 	} else {
 		s.in = nil
 		s.flush(func(channelKey) bool { return true })
 		s.audit()
+		s.settle()
 	}
 	return s.take()
 }
@@ -137,17 +138,30 @@ func (s *Stream) Close() []byte {
 // if nothing blocked.
 func (s *Stream) closeFull() {
 	run := *s
-	run.full, run.choices = false, map[int]bool{}
+	run.quiet = true
+	run.full, run.choices, run.tools, run.judged = false, map[int]bool{}, map[int]bool{}, map[int]bool{}
 	run.consume()
 	if !run.terminated && !run.passthrough {
 		run.in = nil
 		run.flush(func(channelKey) bool { return true })
+		// A reply that never said it finished is judged before any of it goes out.
+		for _, i := range slices.Sorted(maps.Keys(run.choices)) {
+			run.judge(i)
+		}
+		if run.surface != canonical.SurfaceChatCompletions && len(run.channels) > 0 {
+			run.judge(0)
+		}
 		run.audit()
 	}
 	s.rep, s.in = run.rep, nil
+	s.channels, s.extra, s.bytes = run.channels, run.extra, run.bytes
 	if !run.terminated {
-		s.out.Write(run.out.Bytes())
-		return
+		// The final check of a held reply comes before any of it goes out.
+		if s.watch == nil || run.passthrough || !s.watch.Check(s.texts(), true) {
+			s.out.Write(run.out.Bytes())
+			return
+		}
+		s.channels = nil
 	}
 	s.terminated = true
 	s.id, s.model, s.created, s.text = run.id, run.model, run.created, run.text
@@ -188,7 +202,7 @@ func eventEnd(b []byte) int {
 // cannotRead handles content no rule can check: it goes out unchecked if every
 // rule allows that, and ends the stream otherwise.
 func (s *Stream) cannotRead(ev []byte) {
-	if failOpen(s.rules) {
+	if s.mayPass() {
 		s.rep.Skipped = true
 		s.flush(func(channelKey) bool { return true })
 		s.passthrough = true
@@ -300,6 +314,7 @@ func (s *Stream) emit(k channelKey, text string) {
 	if text == "" {
 		return
 	}
+	s.collect(k, text)
 	switch {
 	case s.surface == canonical.SurfaceResponses:
 		ev := maps.Clone(s.channel(k).event)
@@ -390,7 +405,8 @@ func (s *Stream) blocks(c *channel, final bool) bool {
 func (s *Stream) release(c *channel, final bool) {
 	all, from := c.ctx+c.pend, len(c.ctx)
 	cut := len(all)
-	if !final {
+	// With no rules there is no match to wait for.
+	if !final && len(s.rules) > 0 {
 		for n := 0; n < window && cut > from; n++ {
 			_, size := utf8.DecodeLastRuneInString(all[:cut])
 			cut -= size
@@ -421,18 +437,46 @@ func (s *Stream) release(c *channel, final bool) {
 		}
 		for _, f := range r.find {
 			for _, m := range f.spans(all) {
-				if m[0] < cut && m[1] > from {
+				if m[0] < cut && m[1] > from && (!c.masked || m[0] >= from) {
 					s.rep.add(r, Redact, 1)
 				}
 			}
 		}
 	}
-	s.emit(c.key, apply(all, from, cut, spans))
+	s.emit(c.key, apply(all, from, cut, spans, c.masked))
+	c.masked = slices.ContainsFunc(spans, func(sp span) bool { return sp.start < cut && sp.end >= cut })
+	c.ctx, c.pend = released(all, cut, spans), all[cut:]
+}
+
+// released is what is kept of all[:cut]: its last lookbehind bytes, and the
+// start of a match that reaches further back than that.
+func released(all string, cut int, spans []span) string {
 	keep := max(cut-lookbehind, 0)
 	for keep < cut && !utf8.RuneStart(all[keep]) {
 		keep++
 	}
-	c.ctx, c.pend = all[keep:cut], all[cut:]
+	i := slices.IndexFunc(spans, func(sp span) bool { return sp.start < keep && sp.end > keep })
+	if i >= 0 {
+		keep = runeStart(all, max(min(keep, spans[i].end-spanTail), spans[i].start))
+	}
+	// What is kept must not begin with what only a line start may begin with,
+	// or a fence in the middle of a line would look like one that opens a block.
+	for n := 0; n < lookbehind && keep > 0 && keep < len(all) && all[keep-1] != '\n' && strings.IndexByte(" \t`~", all[keep]) >= 0; n++ {
+		keep = runeStart(all, keep-1)
+	}
+	if i < 0 || keep <= spans[i].start {
+		return all[keep:cut]
+	}
+	start := spans[i].start
+	return all[start:runeStart(all, min(start+spanHead, keep))] + all[keep:cut]
+}
+
+// runeStart is the start of the rune at i.
+func runeStart(s string, i int) int {
+	for i > 0 && i < len(s) && !utf8.RuneStart(s[i]) {
+		i--
+	}
+	return i
 }
 
 // flush releases everything held on the channels that match: their block,
@@ -469,7 +513,7 @@ func (s *Stream) flush(match func(channelKey) bool) {
 // walk checks a part of an event that is not a text delta. It reports false
 // when the stream was ended by it.
 func (s *Stream) walk(v any, key string) (any, bool) {
-	w := &walker{rules: s.rules}
+	w := &walker{rules: s.rules, note: s.noter()}
 	v = w.value(v, key, false)
 	if !s.took(w) {
 		return nil, false
@@ -510,6 +554,10 @@ func (s *Stream) event(raw []byte) {
 		return
 	case string(data) == "[DONE]":
 		s.flush(func(channelKey) bool { return true })
+		for _, i := range slices.Sorted(maps.Keys(s.choices)) {
+			s.judge(i)
+		}
+		s.settle()
 		if !s.terminated {
 			s.out.Write(raw)
 		}
@@ -589,6 +637,9 @@ func (s *Stream) chatEvent(obj map[string]any, raw []byte) {
 			}
 		}
 		calls, _ := delta["tool_calls"].([]any)
+		if len(calls) > 0 || delta["function_call"] != nil {
+			s.tools[i] = true
+		}
 		named := false
 		for _, y := range calls {
 			call, _ := y.(map[string]any)
@@ -626,6 +677,14 @@ func (s *Stream) chatEvent(obj map[string]any, raw []byte) {
 	}
 	s.flush(func(k channelKey) bool { return slices.Contains(finished, k.index) })
 	if s.terminated {
+		return
+	}
+	for _, i := range finished {
+		if s.judge(i); s.terminated {
+			return
+		}
+	}
+	if s.settle(); s.terminated {
 		return
 	}
 	for _, i := range finished {
@@ -672,6 +731,9 @@ func (s *Stream) messagesEvent(name string, obj map[string]any) {
 				after = append(after, func() { s.push(channelKey{index: index, kind: kind}, t) })
 			}
 		}
+		if typ, _ := block["type"].(string); strings.HasSuffix(typ, "tool_use") {
+			s.tools[0] = true
+		}
 		if !check(obj, "content_block") {
 			return
 		}
@@ -703,11 +765,24 @@ func (s *Stream) messagesEvent(name string, obj map[string]any) {
 		s.open = slices.DeleteFunc(s.open, func(i int) bool { return i == index })
 	case "message_delta":
 		s.flush(all)
-		if !check(obj, "delta") {
+		if s.judge(0); s.terminated {
+			return
+		}
+		// The stop reason is a setting, not text for a check.
+		w := &walker{rules: s.rules}
+		if obj["delta"] != nil {
+			obj["delta"] = w.value(obj["delta"], "delta", false)
+		}
+		if !s.took(w) {
+			return
+		}
+		if s.settle(); s.terminated {
 			return
 		}
 	case "message_stop":
 		s.flush(all)
+		s.judge(0)
+		s.settle()
 	case "error":
 		s.flush(all)
 		if !check(obj, "error") {

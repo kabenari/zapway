@@ -153,13 +153,14 @@ func (g *Gateway) RunPlayground(ctx context.Context, w http.ResponseWriter, r Pl
 		}
 		// There is no client body: check and log the request as the pipeline
 		// runs it. Marshalling a decoded request cannot fail.
-		if c.capture || eff.Guardrails().HasInput() {
+		checked := eff.Guardrails().HasInput() || eff.RunChecks() != nil && len(eff.RunChecks().Input) > 0
+		if c.capture || checked {
 			raw, _ := json.Marshal(&req)
 			raw, ok := c.guardInput(eff, raw)
 			if !ok {
 				return
 			}
-			if eff.Guardrails().HasInput() {
+			if checked {
 				checked, apiErr := decodeChat(raw)
 				if apiErr != nil {
 					c.reject(*apiErr)
@@ -169,7 +170,7 @@ func (g *Gateway) RunPlayground(ctx context.Context, w http.ResponseWriter, r Pl
 				req = *checked
 			}
 		}
-		c.guard = eff.Guardrails()
+		c.setGuards(eff)
 		if bad := chatLimitProblem(&req); bad != "" {
 			c.reject(errInvalidRequest(bad))
 			return

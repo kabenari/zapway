@@ -137,13 +137,17 @@ func recoverPanic(next http.Handler, log *slog.Logger) http.Handler {
 	})
 }
 
+func newTraceID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:]) // crypto/rand.Read never returns an error on supported platforms
+	return hex.EncodeToString(b[:])
+}
+
 // traceID generates a fresh id per request. An inbound x-gw-trace-id is
 // ignored: it is caller-controlled.
 func traceID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var b [16]byte
-		_, _ = rand.Read(b[:]) // crypto/rand.Read never returns an error on supported platforms
-		id := hex.EncodeToString(b[:])
+		id := newTraceID()
 		w.Header().Set(headerTraceID, id)
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxTraceID, id)))
 	})

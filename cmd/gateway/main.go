@@ -22,6 +22,7 @@ import (
 	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/benchmark"
 	"github.com/zapway/zapway/internal/dataplane"
+	_ "github.com/zapway/zapway/internal/guardcheck/services/all" // registers the outside guardrail services
 	"github.com/zapway/zapway/internal/jobs"
 	"github.com/zapway/zapway/internal/modelwatch"
 	"github.com/zapway/zapway/internal/policy"
@@ -336,7 +337,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		Pricing:   catalogue,
 		Admitter:  adm,
 		Affinity:  responses,
-		Logger:    log,
+		// The pipeline writes the counts with the usage rollups.
+		GuardrailHits: pipe,
+		Logger:        log,
 		Options: dataplane.Options{
 			RequestTimeout:  cfg.RequestTimeout,
 			MaxBodyBytes:    cfg.MaxBodyBytes,

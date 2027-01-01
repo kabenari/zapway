@@ -10,11 +10,13 @@ import {
   useKeyRequests,
 } from "@/api/policies";
 import { useMe } from "@/api/queries";
+import { useKeyGuardrails } from "@/api/guardrailQueries";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { KeySettings } from "@/components/KeySettings";
 import { KeySkills } from "@/components/KeySkills";
 import { PolicySelect } from "@/components/PolicySelect";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -149,6 +151,31 @@ export function RequestList({ requests, admin, me }: { requests: PolicyRequest[]
   );
 }
 
+/** KeyGuardrails lists the guardrails that reach a key and where each is set. */
+function KeyGuardrails({ keyId }: { keyId: string }) {
+  const q = useKeyGuardrails(keyId);
+  const from: Record<string, string> = { org: "the organisation", policy: "the policy", team: "the team" };
+  return (
+    <>
+      <ErrorNotice error={q.error} />
+      {(q.data?.length ?? 0) > 0 && (
+        <div className="space-y-2">
+          <h2 className="font-semibold">Guardrails</h2>
+          <ul aria-label="Guardrails" className="space-y-1 text-sm">
+            {q.data?.map((g) => (
+              <li key={g.id} className="flex flex-wrap items-center gap-2">
+                <span>{g.name}</span>
+                <Badge tone={g.enabled ? "green" : "gray"}>{g.enabled ? "On" : "Off"}</Badge>
+                <span className="text-muted">{g.scope === "key" ? "Set on this key" : `Set on ${from[g.scope]} ${g.source}`}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  );
+}
+
 /** KeyPage is one key: its policy and budget, change requests and activity. */
 export function KeyPage() {
   const { keyId } = useParams({ strict: false }) as { keyId: string };
@@ -166,6 +193,7 @@ export function KeyPage() {
       />
       <ErrorNotice error={key.error ?? limits.error ?? requests.error} />
       {limits.data && <Limits v={limits.data} />}
+      <KeyGuardrails keyId={keyId} />
       {(requests.data?.length ?? 0) > 0 && <RequestList requests={requests.data ?? []} admin={admin} me={me.data?.id} />}
       {me.data && !admin && <Ask keyId={keyId} />}
       {key.data && me.data && <KeySkills keyId={keyId} admin={admin} />}

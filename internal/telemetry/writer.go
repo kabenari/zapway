@@ -107,7 +107,7 @@ func (p *Pipeline) flush(ctx context.Context, force bool) error {
 	p.agg.merge(ov)
 	p.pendingRows.Store(int64(len(p.agg.rows)))
 
-	err := p.flushRollups(ctx, force)
+	err := errors.Join(p.flushRollups(ctx, force), p.flushGuardHits(ctx, force))
 	p.flushRecent(ctx)
 	p.handOffTraces(ctx)
 	return err
