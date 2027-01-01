@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zapway/zapway/internal/datasets"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/internal/store/postgres/pgtest"
@@ -98,6 +99,23 @@ func testRotation(t *testing.T, dbPath string, base map[string]string) {
 		add(st, cipherFor(oldKey), true, true)
 		add(st, cipherFor(oldKey), false, false)
 		add(st, cipherFor(oldKey), false, true)
+		// A dataset (WI-76) is rotated with them.
+		team, err := st.CreateTeam(t.Context(), store.Team{OrgID: org.ID, Slug: "core", Name: "Core"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ds, err := st.CreateDataset(t.Context(), store.Dataset{OrgID: org.ID, TeamID: team.ID, Name: "set", CreatedBy: "u"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		sealed, err := cipherFor(oldKey).Seal([]byte(`[{"prompt":"x"}]`), datasets.Label(ds.ID, 1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.CreateDatasetVersion(t.Context(), store.DatasetVersion{DatasetID: ds.ID, Number: 1, AuthorID: "u", RowCount: 1, Bytes: 1, Rows: sealed}); err != nil {
+			t.Fatal(err)
+		}
+		written = append(written, sealed)
 	})
 
 	cancelled, cancel := context.WithCancel(t.Context())
@@ -166,12 +184,22 @@ func testRotation(t *testing.T, dbPath string, base map[string]string) {
 	gateway(newKey, thirdKey, 1, "nothing was changed", "-reencrypt-credentials")
 	checkAll(oldKey)
 
-	gateway(newKey, oldKey, 0, "reencrypted=3 total=3", "-reencrypt-credentials")
-	gateway(newKey, oldKey, 0, "reencrypted=0 total=3", "-reencrypt-credentials")
+	gateway(newKey, oldKey, 0, "reencrypted=4 total=4", "-reencrypt-credentials")
+	gateway(newKey, oldKey, 0, "reencrypted=0 total=4", "-reencrypt-credentials")
 	if n := checkAll(newKey); n != 3 {
 		t.Errorf("%d credentials under the new key, want 3", n)
 	}
 	gateway(newKey, "", 0, "issues=0")
+	withStore(func(st configStore) {
+		versions, err := st.ListAllDatasetVersions(t.Context())
+		if err != nil || len(versions) != 1 {
+			t.Fatalf("dataset versions: %d, %v", len(versions), err)
+		}
+		v := versions[0]
+		if _, err := datasets.Open(cipherFor(newKey), v.Rows, datasets.Label(v.DatasetID, v.Number)); err != nil {
+			t.Errorf("dataset rows do not open under the new key: %v", err)
+		}
+	})
 
 	secretValues := append([]string{apiKey, oldKey, newKey, thirdKey}, written...)
 	withStore(func(st configStore) {

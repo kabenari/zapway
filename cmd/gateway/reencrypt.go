@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/zapway/zapway/internal/datasets"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/store"
@@ -104,6 +105,29 @@ func reencryptCredentials(ctx context.Context, st store.Store, cipher *secrets.C
 			}
 			if _, err := tx.UpdateMCPServer(ctx, m); err != nil {
 				return fmt.Errorf("mcp server %s: %w", m.ID, err)
+			}
+			changed++
+		}
+		versions, err := tx.ListAllDatasetVersions(ctx)
+		if err != nil {
+			return err
+		}
+		for _, v := range versions {
+			total++
+			label := datasets.Label(v.DatasetID, v.Number)
+			plain, err := cipher.Open(v.Rows, label)
+			if err != nil {
+				return fmt.Errorf("dataset %s version %d: %w", v.DatasetID, v.Number, err)
+			}
+			if k, err := secrets.CiphertextKeyVersion(v.Rows); err == nil && k == cipher.KeyVersion() {
+				continue
+			}
+			sealed, err := cipher.Seal(plain, label)
+			if err != nil {
+				return fmt.Errorf("dataset %s version %d: %w", v.DatasetID, v.Number, err)
+			}
+			if err := tx.SetDatasetVersionRows(ctx, v.DatasetID, v.Number, sealed); err != nil {
+				return fmt.Errorf("dataset %s version %d: %w", v.DatasetID, v.Number, err)
 			}
 			changed++
 		}

@@ -92,6 +92,8 @@ var roleMatrix = map[string]string{
 
 	"listMCPServers": "av", "createMCPServer": "a", "updateMCPServer": "a", "deleteMCPServer": "a",
 	"getKeyMCPServers": "amv", "putKeyMCPServers": "a",
+	"listDatasets": "am", "createDataset": "am", "getDataset": "am", "deleteDataset": "am",
+	"createDatasetVersion": "am", "getDatasetRows": "am",
 	"listPlaygroundTools": "am", "callPlaygroundTool": "am", "runPlaygroundToolChat": "am",
 }
 

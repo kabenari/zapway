@@ -113,6 +113,11 @@ var auditedOps = map[string]auditOp{
 	"rejectSkillVersion":  {action: "skill.reject", resource: "skill", idParam: "id"},
 	"deleteSkill":         {action: "skill.delete", resource: "skill", idParam: "id"},
 
+	// Dataset bodies are prompt text: never part of an event.
+	"createDataset":        {action: "dataset.create", resource: "dataset", noBody: true},
+	"createDatasetVersion": {action: "dataset.edit", resource: "dataset", idParam: "id", noBody: true},
+	"deleteDataset":        {action: "dataset.delete", resource: "dataset", idParam: "id"},
+
 	"createMCPServer":  {action: "mcp_server.create", resource: "mcp_server"},
 	"updateMCPServer":  {action: "mcp_server.update", resource: "mcp_server", idParam: "id"},
 	"deleteMCPServer":  {action: "mcp_server.delete", resource: "mcp_server", idParam: "id"},

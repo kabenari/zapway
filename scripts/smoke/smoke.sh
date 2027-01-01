@@ -279,6 +279,7 @@ admin_smoke() {
   admin_wi56
   admin_wi40
   admin_wi48
+  admin_wi76
 
   # WI-23: group sums must add up to the totals, whatever traffic the gateway has.
   http GET "$A/analytics/usage?group_by=team,model&limit=1000" "" "$AH"
@@ -310,6 +311,28 @@ admin_smoke() {
   [[ -n "$id_k" ]] && http DELETE "$A/keys/$id_k" "" "$AH"
   [[ -n "$id_p" ]] && http DELETE "$A/providers/$id_p" "" "$AH"
   http POST "$A/auth/logout" "" "$AH"
+}
+
+# WI-76: a bad file is refused by row, a dataset is versioned and deleted. The
+# team it needs is removed at the end.
+admin_wi76() {
+  local id_t id_ds
+  http POST "$A/teams" "$(jq -nc --arg s "ds-$slug" '{slug:$s}')" "$AH"
+  [[ "$HTTP_CODE" == 201 ]] || { fail "dataset team" "HTTP $HTTP_CODE: $(short_err)"; return; }
+  id_t="$(jq -r .id <<<"$HTTP_BODY")"
+  http POST "$A/datasets" "$(jq -nc --arg t "$id_t" '{team_id:$t,name:"smoke",format:"csv",content:"prompt\nok\n \n"}')" "$AH"
+  [[ "$HTTP_CODE" == 400 && "$HTTP_BODY" == *"row 2"* ]] && pass "bad dataset file names the row" || fail "bad dataset file" "HTTP $HTTP_CODE"
+  http POST "$A/datasets" "$(jq -nc --arg t "$id_t" '{team_id:$t,name:"smoke",format:"csv",content:"prompt,expected\nSay ok,ok\n"}')" "$AH"
+  if [[ "$HTTP_CODE" == 503 || "$HTTP_BODY" == *master_key_not_configured* ]]; then skip "datasets" "no GW_MASTER_KEY"
+  elif [[ "$HTTP_CODE" != 201 ]]; then fail "dataset create" "HTTP $HTTP_CODE: $(short_err)"
+  else
+    id_ds="$(jq -r .id <<<"$HTTP_BODY")"
+    http POST "$A/datasets/$id_ds/versions" '{"base_version":1,"format":"rows","rows":[{"prompt":"Say ok"},{"prompt":"Say no"}]}' "$AH"
+    [[ "$HTTP_CODE" == 201 && "$(jq -r '.versions | length' <<<"$HTTP_BODY")" == 2 ]] && pass "dataset versions" || fail "dataset versions" "HTTP $HTTP_CODE"
+    http DELETE "$A/datasets/$id_ds" "" "$AH"
+    [[ "$HTTP_CODE" == 204 ]] && pass "dataset delete" || fail "dataset delete" "HTTP $HTTP_CODE"
+  fi
+  http DELETE "$A/teams/$id_t" "" "$AH"
 }
 
 # WI-40: a dry run reports the change and writes nothing.

@@ -19,6 +19,7 @@ import { KeyPage } from "@/pages/KeyPage";
 import { OverviewPage } from "@/pages/OverviewPage";
 import { MCPPage } from "@/pages/MCPPage";
 import { SkillsPage } from "@/pages/SkillsPage";
+import { DatasetsPage } from "@/pages/DatasetsPage";
 import { PlaygroundPage } from "@/pages/PlaygroundPage";
 import { ConfigsPage } from "@/pages/ConfigsPage";
 import { KeysPage } from "@/pages/KeysPage";
@@ -118,10 +119,12 @@ const mcpRoute = createRoute({ getParentRoute: () => appRoute, path: "/mcp-serve
 
 const skillsRoute = createRoute({ getParentRoute: () => appRoute, path: "/skills", component: SkillsPage });
 
+const datasetsRoute = createRoute({ getParentRoute: () => appRoute, path: "/datasets", component: DatasetsPage });
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   indexRoute,
-  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, securityRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute, mcpRoute, skillsRoute]),
+  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, securityRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute, mcpRoute, skillsRoute, datasetsRoute]),
 ]);
 
 declare module "@tanstack/react-router" {

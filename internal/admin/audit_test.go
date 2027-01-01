@@ -267,6 +267,12 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	}
 	do("importSkill", "POST", "/skill-imports", map[string]any{"archive": zipped}, 201)
 
+	dsTeam, _ := do("createTeam", "POST", "/teams", map[string]any{"slug": "data-team"}, 201)
+	rows := []any{map[string]any{"prompt": "SENTINEL-ROW"}}
+	ds, _ := do("createDataset", "POST", "/datasets", map[string]any{"team_id": dsTeam, "name": "SENTINEL-ROW-set", "format": "rows", "rows": rows}, 201)
+	do("createDatasetVersion", "POST", "/datasets/"+ds+"/versions", map[string]any{"base_version": 1, "format": "rows", "rows": rows}, 201)
+	do("deleteDataset", "DELETE", "/datasets/"+ds, nil, 204)
+
 	do("deleteKey", "DELETE", "/keys/"+key, nil, 204)
 	do("deleteLimitPolicy", "DELETE", "/limit-policies/"+tier, nil, 204)
 	do("deleteSharedBudget", "DELETE", "/shared-budgets/"+shared, nil, 204)
@@ -331,7 +337,7 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	}
 	all := strings.Join(details, "\n") + f.logs.String()
 	for _, secret := range []string{pw1, pw2, pw3, upstream, rotated, mcpSecret, created.Key, session.Token, f.token,
-		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note", "SENTINEL-SKILL-BODY"} {
+		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note", "SENTINEL-SKILL-BODY", "SENTINEL-ROW"} {
 		if strings.Contains(all, secret) {
 			t.Errorf("audit detail or log holds %q", secret)
 		}

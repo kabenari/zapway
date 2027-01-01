@@ -41,6 +41,7 @@ tags:
   - name: aliases
   - name: skills
   - name: mcp
+  - name: datasets
   - name: analytics
   - name: logs
   - name: audit
@@ -1716,6 +1717,137 @@ paths:
         "415": {$ref: "#/components/responses/Error"}
         "429": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /datasets:
+    get:
+      tags: [datasets]
+      operationId: listDatasets
+      x-roles: [admin, member]
+      summary: Datasets of the teams the caller may read
+      responses:
+        "200":
+          description: The datasets
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DatasetList" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      tags: [datasets]
+      operationId: createDataset
+      x-roles: [admin, member]
+      summary: Create a dataset with its first version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DatasetCreate" }
+      responses:
+        "201":
+          description: The dataset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dataset" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /datasets/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [datasets]
+      operationId: getDataset
+      x-roles: [admin, member]
+      summary: One dataset and its versions, without rows
+      responses:
+        "200":
+          description: The dataset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dataset" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [datasets]
+      operationId: deleteDataset
+      x-roles: [admin, member]
+      summary: Delete a dataset, its versions and its benchmarks
+      responses:
+        "204": { description: Deleted }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /datasets/{id}/versions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [datasets]
+      operationId: createDatasetVersion
+      x-roles: [admin, member]
+      summary: Add the next version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DatasetVersionCreate" }
+      responses:
+        "201":
+          description: The dataset
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dataset" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
+  /datasets/{id}/versions/{version}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: version, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [datasets]
+      operationId: getDatasetRows
+      x-roles: [admin, member]
+      summary: The rows of one version
+      responses:
+        "200":
+          description: The rows
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DatasetRows" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /mcp-servers:
     get:
       operationId: listMCPServers
@@ -2954,6 +3086,62 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
   schemas:
+    DatasetRow:
+      type: object
+      required: [prompt]
+      properties:
+        prompt: { type: string }
+        expected: { type: string }
+    DatasetVersion:
+      type: object
+      required: [number, author_id, row_count, bytes, created_at]
+      properties:
+        number: { type: integer }
+        author_id: { type: string }
+        row_count: { type: integer }
+        bytes: { type: integer }
+        created_at: { type: string, format: date-time }
+    Dataset:
+      type: object
+      required: [id, team_id, name, created_by, created_at, versions]
+      properties:
+        id: { type: string }
+        team_id: { type: string }
+        name: { type: string }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+        versions: { type: array, items: { $ref: "#/components/schemas/DatasetVersion" } }
+    DatasetList:
+      type: object
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/Dataset" } }
+    DatasetRows:
+      type: object
+      required: [dataset_id, version, rows]
+      properties:
+        dataset_id: { type: string }
+        version: { type: integer }
+        rows: { type: array, items: { $ref: "#/components/schemas/DatasetRow" } }
+    DatasetCreate:
+      type: object
+      additionalProperties: false
+      required: [team_id, name, format]
+      properties:
+        team_id: { type: string }
+        name: { type: string }
+        format: { type: string, enum: [csv, jsonl, rows] }
+        content: { type: string, description: The file's text, for csv and jsonl }
+        rows: { type: array, items: { $ref: "#/components/schemas/DatasetRow" } }
+    DatasetVersionCreate:
+      type: object
+      additionalProperties: false
+      required: [base_version, format]
+      properties:
+        base_version: { type: integer, description: The version this edit started from }
+        format: { type: string, enum: [csv, jsonl, rows] }
+        content: { type: string }
+        rows: { type: array, items: { $ref: "#/components/schemas/DatasetRow" } }
     Skill:
       type: object
       required: [id, name, owner_id, versions]

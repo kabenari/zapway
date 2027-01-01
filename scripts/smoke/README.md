@@ -108,6 +108,9 @@ under a budget, and at rpm 1 the second call is a 429.
 It also checks roles (WI-27): it creates a throwaway viewer, confirms it can
 read but not create a key even with forged identity headers, and deletes it.
 
+It also checks datasets (WI-76): a bad CSV is refused with the row, and a
+dataset is created, given a second version and deleted.
+
 ## UI group (WI-11)
 
 Checks the admin UI that is embedded in the binary. It needs only `curl` and

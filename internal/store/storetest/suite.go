@@ -193,6 +193,7 @@ var suite = []testCase{
 	{"hourly usage sums total rows by hour", hourlyUsage},
 	{"an advisory feed is saved and replaced", advisoryFeeds},
 	{"model listings and alerts are saved", modelWatch},
+	{"datasets keep immutable versions and cascade on delete", datasetStore},
 	{"delete org removes its policy and budgets", scopeCleanupOrg},
 	{"delete org with children fails and keeps its policy", deleteOrgWithChildren},
 

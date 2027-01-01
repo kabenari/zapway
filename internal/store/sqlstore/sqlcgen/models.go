@@ -70,6 +70,25 @@ type Config struct {
 	UpdatedAt int64
 }
 
+type Dataset struct {
+	ID        string
+	OrgID     string
+	TeamID    string
+	Name      string
+	CreatedBy string
+	CreatedAt int64
+}
+
+type DatasetVersion struct {
+	DatasetID  string
+	Number     int64
+	AuthorID   string
+	RowCount   int64
+	ByteCount  int64
+	SealedRows string
+	CreatedAt  int64
+}
+
 type Job struct {
 	ID              string
 	OrgID           string
