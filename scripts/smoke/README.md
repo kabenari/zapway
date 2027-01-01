@@ -109,7 +109,9 @@ It also checks roles (WI-27): it creates a throwaway viewer, confirms it can
 read but not create a key even with forged identity headers, and deletes it.
 
 It also checks datasets (WI-76): a bad CSV is refused with the row, and a
-dataset is created, given a second version and deleted.
+dataset is created, given a second version and deleted. Benchmarks (WI-77) are
+estimated and started with a cap below the first call, so the run ends `partial`
+with nothing sent upstream.
 
 ## UI group (WI-11)
 

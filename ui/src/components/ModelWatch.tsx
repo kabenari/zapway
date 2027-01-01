@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { type ModelProblem, useAllowModelFeed, useModelWatch } from "@/api/modelWatch";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,13 @@ function suggestion(p: ModelProblem) {
   if (!r) return "";
   const price = r.input_per_mtok === null ? "price unknown" : `$${r.input_per_mtok} in, $${r.output_per_mtok} out per 1M tokens`;
   return `${r.upstream_id}, ${price}${r.source === "similar_name" ? " (similar name; check before switching)" : ""}`;
+}
+
+/** candidates are the current model and the suggested replacement, as slugs. */
+function candidates(p: ModelProblem) {
+  const current = p.models[0] ?? "";
+  const provider = current.slice(0, current.indexOf("/"));
+  return [current, `${provider}/${p.replacement?.upstream_id ?? ""}`];
 }
 
 /** ModelWatch shows the set-up models that need attention. */
@@ -61,7 +69,14 @@ export function ModelWatch() {
                       {describe(p)}
                       {p.checked_at && <span className="block text-xs text-muted">List {age(p.checked_at)}</span>}
                     </TD>
-                    <TD>{suggestion(p)}</TD>
+                    <TD>
+                      {suggestion(p)}
+                      {p.replacement && (
+                        <Link className="link block" to="/benchmarks" search={{ models: candidates(p).join(",") }}>
+                          Benchmark
+                        </Link>
+                      )}
+                    </TD>
                   </TR>
                 ))}
               </TBody>

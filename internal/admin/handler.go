@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/zapway/zapway/internal/auth"
+	"github.com/zapway/zapway/internal/benchmark"
 	"github.com/zapway/zapway/internal/health"
 	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/pricing"
@@ -40,6 +41,8 @@ type Deps struct {
 	Now func() time.Time // tests only; default time.Now
 	// Playground runs playground requests; nil answers 503.
 	Playground PlaygroundRunner
+	// Benchmarks prices benchmarks and checks their keys; nil answers 503.
+	Benchmarks benchmark.Gateway
 	// MCP tries MCP tools for the playground; nil answers 503.
 	MCP MCPRunner
 	// PublicURL is the address clients use for the data plane, shown in the
@@ -99,6 +102,7 @@ type api struct {
 	sleep func(context.Context, time.Duration) error
 
 	playground PlaygroundRunner
+	benchmarks benchmark.Gateway
 	mcp        MCPRunner
 	publicURL  string
 	logs       LogReader
@@ -139,6 +143,7 @@ func newAPI(d Deps) *api {
 		hasher: d.Hasher, throttle: d.Throttle, log: d.Logger, maxBody: d.Options.MaxBodyBytes, now: d.Now}
 	a.mcp = d.MCP
 	a.playground, a.publicURL, a.logs, a.security = d.Playground, d.PublicURL, d.Logs, d.Security
+	a.benchmarks = d.Benchmarks
 	a.pricing = d.Pricing
 	if a.guard = d.Guard; a.guard == nil {
 		a.guard = defaultGuard

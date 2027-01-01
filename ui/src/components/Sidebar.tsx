@@ -42,6 +42,7 @@ const groups = [
       { to: "/mcp-servers", label: "MCP servers", icon: "mcp" },
       { to: "/skills", label: "Skills", icon: "skills" },
       { to: "/datasets", label: "Datasets", icon: "datasets" },
+      { to: "/benchmarks", label: "Benchmarks", icon: "benchmarks" },
     ],
   },
 ] as const;
@@ -56,7 +57,7 @@ function subscribe(onChange: () => void) {
 
 const isPhone = () => window.matchMedia?.(PHONE).matches ?? false;
 
-/** A member's sidebar holds their keys, the skills library and datasets. */
+/** A member's sidebar holds their keys, the skills library, datasets and benchmarks. */
 const memberGroups = [
   { name: "Access", links: [{ to: "/keys", label: "Keys", icon: "keys" }] },
   {
@@ -64,6 +65,7 @@ const memberGroups = [
     links: [
       { to: "/skills", label: "Skills", icon: "skills" },
       { to: "/datasets", label: "Datasets", icon: "datasets" },
+      { to: "/benchmarks", label: "Benchmarks", icon: "benchmarks" },
     ],
   },
 ] as const;

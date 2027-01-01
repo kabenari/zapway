@@ -39,6 +39,41 @@ type AuditEvent struct {
 	OrgID        string
 }
 
+type Benchmark struct {
+	ID             string
+	OrgID          string
+	TeamID         string
+	DatasetID      string
+	DatasetVersion int64
+	KeyID          string
+	CreatedBy      string
+	Status         string
+	StopReason     string
+	Settings       string
+	CostCapNano    int64
+	EstimateNano   int64
+	LeaseUntil     int64
+	CreatedAt      int64
+	StartedAt      int64
+	FinishedAt     int64
+}
+
+type BenchmarkResult struct {
+	BenchmarkID      string
+	RowIndex         int64
+	ModelIndex       int64
+	Status           string
+	Answer           string
+	ScoreMilli       int64
+	ErrorCode        string
+	ReservedNano     int64
+	CostNano         int64
+	JudgeCostNano    int64
+	PromptTokens     int64
+	CompletionTokens int64
+	LatencyMs        int64
+}
+
 type Budget struct {
 	ID           string
 	ScopeType    string

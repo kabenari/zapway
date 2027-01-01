@@ -16,6 +16,7 @@ const paths = {
   mcp: "M9 3v5M15 3v5M7 8h10v4a5 5 0 01-10 0zM12 17v4",
   skills: "M12 3l2.6 5.6 6 .8-4.4 4.2 1.1 6-5.3-3-5.3 3 1.1-6L3.400 9.400l6-.8z",
   datasets: "M4 5h16v14H4zM4 10h16M4 15h16M10 5v14",
+  benchmarks: "M5 20V10M12 20V4M19 20v-7M3 20h18",
   collapse: "M14 6l-6 6 6 6",
   expand: "M10 6l6 6-6 6",
   menu: "M4 6h16M4 12h16M4 18h16",

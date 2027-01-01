@@ -18,17 +18,7 @@ import { ErrorNotice } from "@/components/ErrorNotice";
 import { textarea } from "@/components/fields";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
-
-
-/** saveBlob hands a file to the browser's downloads. */
-function saveBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
+import { saveBlob } from "@/lib/saveBlob";
 
 /** TryVersion sends the instructions and one input to a model, as a key. */
 function TryVersion({ skillId, version }: { skillId: string; version: number }) {

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/zapway/zapway/internal/benchmark"
 	"github.com/zapway/zapway/internal/datasets"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/snapshot"
@@ -130,6 +131,49 @@ func reencryptCredentials(ctx context.Context, st store.Store, cipher *secrets.C
 				return fmt.Errorf("dataset %s version %d: %w", v.DatasetID, v.Number, err)
 			}
 			changed++
+		}
+		// Benchmark settings and answers.
+		reseal := func(sealed, label, what string, set func(string) error) error {
+			total++
+			plain, err := cipher.Open(sealed, label)
+			if err == nil {
+				if k, verr := secrets.CiphertextKeyVersion(sealed); verr == nil && k == cipher.KeyVersion() {
+					return nil
+				}
+				if sealed, err = cipher.Seal(plain, label); err == nil {
+					err = set(sealed)
+				}
+				changed++
+			}
+			if err != nil {
+				return fmt.Errorf("benchmark %s: %w", what, err)
+			}
+			return nil
+		}
+		runs, err := tx.ListAllBenchmarks(ctx)
+		if err != nil {
+			return err
+		}
+		for _, b := range runs {
+			if err := reseal(b.Settings, benchmark.Label(b.ID), b.ID, func(v string) error {
+				return tx.SetBenchmarkSettings(ctx, b.ID, v)
+			}); err != nil {
+				return err
+			}
+		}
+		results, err := tx.ListAllBenchmarkResults(ctx)
+		if err != nil {
+			return err
+		}
+		for _, c := range results {
+			if c.Answer == "" {
+				continue
+			}
+			if err := reseal(c.Answer, benchmark.Label(c.BenchmarkID, c.Row, c.Model), c.BenchmarkID, func(v string) error {
+				return tx.SetBenchmarkAnswer(ctx, c.BenchmarkID, c.Row, c.Model, v)
+			}); err != nil {
+				return err
+			}
 		}
 		return nil
 	})

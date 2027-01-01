@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zapway/zapway/internal/benchmark"
 	"github.com/zapway/zapway/internal/datasets"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/store"
@@ -116,6 +117,25 @@ func testRotation(t *testing.T, dbPath string, base map[string]string) {
 			t.Fatal(err)
 		}
 		written = append(written, sealed)
+		// And a benchmark (WI-77): its settings and one answer.
+		id := store.NewID(store.PrefixBenchmark)
+		seal := func(v, label string) string {
+			out, err := cipherFor(oldKey).Seal([]byte(v), label)
+			if err != nil {
+				t.Fatal(err)
+			}
+			written = append(written, out)
+			return out
+		}
+		run, err := st.CreateBenchmark(t.Context(), store.Benchmark{ID: id, OrgID: org.ID, TeamID: team.ID, DatasetID: ds.ID,
+			DatasetVersion: 1, KeyID: "k", CreatedBy: "u", Settings: seal("{}", benchmark.Label(id))}, 1, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SaveBenchmarkResult(t.Context(), store.BenchmarkResult{BenchmarkID: run.ID, Status: store.ResultDone,
+			Answer: seal("a", benchmark.Label(id, 0, 0))}); err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	cancelled, cancel := context.WithCancel(t.Context())
@@ -184,8 +204,8 @@ func testRotation(t *testing.T, dbPath string, base map[string]string) {
 	gateway(newKey, thirdKey, 1, "nothing was changed", "-reencrypt-credentials")
 	checkAll(oldKey)
 
-	gateway(newKey, oldKey, 0, "reencrypted=4 total=4", "-reencrypt-credentials")
-	gateway(newKey, oldKey, 0, "reencrypted=0 total=4", "-reencrypt-credentials")
+	gateway(newKey, oldKey, 0, "reencrypted=6 total=6", "-reencrypt-credentials")
+	gateway(newKey, oldKey, 0, "reencrypted=0 total=6", "-reencrypt-credentials")
 	if n := checkAll(newKey); n != 3 {
 		t.Errorf("%d credentials under the new key, want 3", n)
 	}
@@ -198,6 +218,20 @@ func testRotation(t *testing.T, dbPath string, base map[string]string) {
 		v := versions[0]
 		if _, err := datasets.Open(cipherFor(newKey), v.Rows, datasets.Label(v.DatasetID, v.Number)); err != nil {
 			t.Errorf("dataset rows do not open under the new key: %v", err)
+		}
+		runs, err := st.ListAllBenchmarks(t.Context())
+		if err != nil || len(runs) != 1 {
+			t.Fatalf("benchmarks: %d, %v", len(runs), err)
+		}
+		if _, err := cipherFor(newKey).Open(runs[0].Settings, benchmark.Label(runs[0].ID)); err != nil {
+			t.Errorf("benchmark settings do not open under the new key: %v", err)
+		}
+		results, err := st.ListAllBenchmarkResults(t.Context())
+		if err != nil || len(results) != 1 {
+			t.Fatalf("benchmark results: %d, %v", len(results), err)
+		}
+		if _, err := cipherFor(newKey).Open(results[0].Answer, benchmark.Label(runs[0].ID, 0, 0)); err != nil {
+			t.Errorf("benchmark answer does not open under the new key: %v", err)
 		}
 	})
 

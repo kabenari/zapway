@@ -117,6 +117,9 @@ var auditedOps = map[string]auditOp{
 	"createDataset":        {action: "dataset.create", resource: "dataset", noBody: true},
 	"createDatasetVersion": {action: "dataset.edit", resource: "dataset", idParam: "id", noBody: true},
 	"deleteDataset":        {action: "dataset.delete", resource: "dataset", idParam: "id"},
+	"createBenchmark":      {action: "benchmark.start", resource: "benchmark", noBody: true},
+	"cancelBenchmark":      {action: "benchmark.cancel", resource: "benchmark", idParam: "id"},
+	"deleteBenchmark":      {action: "benchmark.delete", resource: "benchmark", idParam: "id"},
 
 	"createMCPServer":  {action: "mcp_server.create", resource: "mcp_server"},
 	"updateMCPServer":  {action: "mcp_server.update", resource: "mcp_server", idParam: "id"},
@@ -150,6 +153,7 @@ var auditExempt = map[string]bool{
 	"callPlaygroundTool":    true,
 	"testSkillVersion":      true, // spends; its cost is in usage
 	"runPlaygroundToolChat": true,
+	"estimateBenchmark":     true, // reads
 }
 
 // auditSafeFields are the request fields whose values an event may hold. Any

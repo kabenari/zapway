@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/zapway/zapway/internal/affinity"
 	"github.com/zapway/zapway/internal/alerts"
 	"github.com/zapway/zapway/internal/auth"
+	"github.com/zapway/zapway/internal/benchmark"
 	"github.com/zapway/zapway/internal/dataplane"
 	"github.com/zapway/zapway/internal/jobs"
 	"github.com/zapway/zapway/internal/modelwatch"
@@ -358,11 +360,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	// Async jobs keep what they hold encrypted: without the master key their
 	// routes answer 503.
 	queue := jobs.New(g.dp, jobs.Config{Store: st, Cipher: cipher, Retention: cfg.JobRetention, Logger: log})
+	// Benchmarks need the master key too: rows and answers are kept encrypted.
+	bench := benchmark.New(benchmark.Config{Store: st, Cipher: cipher, Gateway: g.dp, Logger: log})
 	if err := g.start(); err != nil {
 		log.Error("gateway failed to start", "error", err)
 		return 1
 	}
 	queue.Start(context.WithoutCancel(ctx))
+	bench.Start(context.WithoutCancel(ctx))
 	log.Info("gateway started",
 		"data_addr", g.dataAddr(),
 		"admin_addr", g.adminAddr(),
@@ -388,7 +393,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	// After the listeners, and before the deferred drains of usage and spend.
 	jctx, jcancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer jcancel()
+	var stopping sync.WaitGroup
+	stopping.Add(1)
+	go func() { defer stopping.Done(); bench.Stop(jctx) }()
 	queue.Stop(jctx)
+	stopping.Wait()
 	log.Info("gateway stopped")
 	return code
 }
