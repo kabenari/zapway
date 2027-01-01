@@ -1,0 +1,87 @@
+{
+  "receiver": "made-up.cognitiveservices.azure.com",
+  "settings": {
+    "endpoint": "https://made-up.cognitiveservices.azure.com",
+    "severity": "4",
+    "shield": "yes"
+  },
+  "secrets": {
+    "api_key": "made-up-key"
+  },
+  "cases": {
+    "allow": {
+      "texts": [
+        "Hello there"
+      ],
+      "replies": {
+        "/text:analyze": {
+          "blocklistsMatch": [],
+          "categoriesAnalysis": [
+            {
+              "category": "Hate",
+              "severity": 0
+            },
+            {
+              "category": "SelfHarm",
+              "severity": 0
+            },
+            {
+              "category": "Sexual",
+              "severity": 0
+            },
+            {
+              "category": "Violence",
+              "severity": 2
+            }
+          ]
+        },
+        "/text:shieldPrompt": {
+          "userPromptAnalysis": {
+            "attackDetected": false
+          },
+          "documentsAnalysis": []
+        }
+      },
+      "want": {
+        "action": "allow"
+      }
+    },
+    "block": {
+      "texts": [
+        "I will hurt them"
+      ],
+      "replies": {
+        "/text:analyze": {
+          "blocklistsMatch": [],
+          "categoriesAnalysis": [
+            {
+              "category": "Hate",
+              "severity": 0
+            },
+            {
+              "category": "SelfHarm",
+              "severity": 0
+            },
+            {
+              "category": "Sexual",
+              "severity": 0
+            },
+            {
+              "category": "Violence",
+              "severity": 4
+            }
+          ]
+        },
+        "/text:shieldPrompt": {
+          "userPromptAnalysis": {
+            "attackDetected": false
+          },
+          "documentsAnalysis": []
+        }
+      },
+      "want": {
+        "action": "block"
+      }
+    }
+  }
+}

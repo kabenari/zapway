@@ -1,0 +1,23 @@
+[
+  {
+    "method": "POST",
+    "url": "https://bedrock-runtime.us-east-1.amazonaws.com/guardrail/abc123made/version/1/apply",
+    "headers": {
+      "Accept": "application/json",
+      "Authorization": "AWS4-HMAC-SHA256 Credential=made-up-key-id/<date>/us-east-1/bedrock/aws4_request, SignedHeaders=accept;content-length;content-type;host;x-amz-date;x-amz-security-token, Signature=<signature>",
+      "Content-Type": "application/json",
+      "X-Amz-Date": "<time>",
+      "X-Amz-Security-Token": "made-up-session"
+    },
+    "body": {
+      "content": [
+        {
+          "text": {
+            "text": "Hello there"
+          }
+        }
+      ],
+      "source": "INPUT"
+    }
+  }
+]

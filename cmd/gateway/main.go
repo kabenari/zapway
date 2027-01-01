@@ -22,6 +22,7 @@ import (
 	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/benchmark"
 	"github.com/zapway/zapway/internal/dataplane"
+	_ "github.com/zapway/zapway/internal/guardcheck/services/all" // registers the outside guardrail services
 	"github.com/zapway/zapway/internal/jobs"
 	"github.com/zapway/zapway/internal/modelwatch"
 	"github.com/zapway/zapway/internal/policy"

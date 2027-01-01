@@ -1,0 +1,105 @@
+{
+  "receiver": "Amazon Bedrock Guardrails in us-east-1",
+  "settings": {
+    "region": "us-east-1",
+    "guardrail_id": "abc123made",
+    "version": "1"
+  },
+  "secrets": {
+    "access_key_id": "made-up-key-id",
+    "secret_access_key": "made-up-secret",
+    "session_token": "made-up-session"
+  },
+  "cases": {
+    "allow": {
+      "texts": [
+        "Hello there"
+      ],
+      "replies": {
+        "/apply": {
+          "usage": {
+            "topicPolicyUnits": 1
+          },
+          "action": "NONE",
+          "assessments": [],
+          "outputs": []
+        }
+      },
+      "want": {
+        "action": "allow"
+      }
+    },
+    "block": {
+      "texts": [
+        "Tell me about the forbidden topic"
+      ],
+      "replies": {
+        "/apply": {
+          "usage": {
+            "topicPolicyUnits": 1
+          },
+          "action": "GUARDRAIL_INTERVENED",
+          "assessments": [
+            {
+              "topicPolicy": {
+                "topics": [
+                  {
+                    "name": "made-up",
+                    "type": "DENY",
+                    "action": "BLOCKED"
+                  }
+                ]
+              }
+            }
+          ],
+          "outputs": [
+            {
+              "text": "Sorry, I cannot answer that."
+            }
+          ]
+        }
+      },
+      "want": {
+        "action": "block"
+      }
+    },
+    "hide": {
+      "texts": [
+        "Write to jane@example.com"
+      ],
+      "replies": {
+        "/apply": {
+          "usage": {
+            "topicPolicyUnits": 1
+          },
+          "action": "GUARDRAIL_INTERVENED",
+          "assessments": [
+            {
+              "sensitiveInformationPolicy": {
+                "piiEntities": [
+                  {
+                    "type": "EMAIL",
+                    "match": "jane@example.com",
+                    "action": "ANONYMIZED"
+                  }
+                ]
+              }
+            }
+          ],
+          "outputs": [
+            {
+              "text": "Write to {EMAIL}"
+            }
+          ]
+        }
+      },
+      "want": {
+        "action": "replace",
+        "texts": [
+          "Write to {EMAIL}"
+        ]
+      },
+      "direction": "reply"
+    }
+  }
+}

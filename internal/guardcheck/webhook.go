@@ -7,14 +7,11 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 )
 
 // KindWebhook is an admin's own web service.
 const KindWebhook = "webhook"
-
-const defaultHeader = "Authorization"
 
 func init() {
 	Register(Kind{
@@ -38,26 +35,14 @@ type webhook struct {
 }
 
 func newWebhook(c Config) (Checker, error) {
-	raw := c.Settings["url"]
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return nil, errors.New("url must be an absolute https URL without credentials, query or fragment")
+	if _, err := ServiceURL(c.Env, "url", c.Settings["url"]); err != nil {
+		return nil, err
 	}
-	if c.Env.CheckHost != nil {
-		if err := c.Env.CheckHost(u.Hostname()); err != nil {
-			return nil, errors.New("url: " + err.Error())
-		}
+	header, err := CredentialHeader("header", c.Settings["header"])
+	if err != nil {
+		return nil, err
 	}
-	if u.Scheme == "http" && (c.Env.Listed == nil || !c.Env.Listed(u.Hostname())) {
-		return nil, errors.New("url must use https unless the host is listed in GW_ALLOWED_PRIVATE_HOSTS")
-	}
-	w := &webhook{url: raw, header: c.Settings["header"], secret: c.Secrets["secret"], client: c.Env.HTTP}
-	if w.header == "" {
-		w.header = defaultHeader
-	} else if !HeaderName(w.header) {
-		return nil, errors.New("header must be a header name the gateway does not set itself")
-	}
-	return w, nil
+	return &webhook{url: c.Settings["url"], header: header, secret: c.Secrets["secret"], client: c.Env.HTTP}, nil
 }
 
 // HeaderName reports whether a credential may travel in the header name.
@@ -71,34 +56,16 @@ func HeaderName(name string) bool {
 
 // Check implements Checker.
 func (w *webhook) Check(ctx context.Context, r Request) (Verdict, error) {
-	body, err := json.Marshal(map[string]any{"version": 1, "guardrail": r.Guardrail, "direction": r.Direction, "texts": r.Texts})
+	req, _, err := NewJSONRequest(ctx, w.url, map[string]any{"version": 1, "guardrail": r.Guardrail, "direction": r.Direction, "texts": r.Texts})
 	if err != nil {
-		return Verdict{}, FailOther
+		return Verdict{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.url, bytes.NewReader(body))
-	if err != nil {
-		return Verdict{}, FailSettings
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
 	if w.secret != "" {
 		req.Header.Set(w.header, w.secret)
 	}
-	resp, err := w.client.Do(req)
+	reply, err := Send(w.client, req)
 	if err != nil {
-		return Verdict{}, TransportError(err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return Verdict{}, ResponseFailure(resp.StatusCode)
-	}
-	reply, err := io.ReadAll(resp.Body)
-	if err != nil {
-		var f Failure
-		if errors.As(err, &f) {
-			return Verdict{}, f
-		}
-		return Verdict{}, TransportError(err)
+		return Verdict{}, err
 	}
 	return parseReply(reply, len(r.Texts))
 }

@@ -115,6 +115,8 @@ type Kind struct {
 	Fields                       []Field
 	// CanHide says the kind may answer Replace.
 	CanHide bool
+	// Outside marks somebody else's service, which the page lists on its own.
+	Outside bool
 	// Receiver says who gets the text.
 	Receiver func(settings map[string]string) string
 	// New validates the configuration and does no I/O.

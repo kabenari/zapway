@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
   type Guardrail,
   type GuardrailKind,
@@ -47,6 +47,42 @@ function Hits({ id }: { id: string }) {
       <ErrorNotice error={hits.error} />
       {hits.data && <ColumnChart label="Requests it matched, last 30 days" bars={bars} />}
     </div>
+  );
+}
+
+const checkGroups = [
+  {
+    outside: false,
+    title: "Your own checks",
+    note: "These send the text of requests and replies to a service or a model, after the checks above have hidden what they hide.",
+  },
+  {
+    outside: true,
+    title: "Outside services",
+    note: "These send the text of requests and replies to the company or server named, under its terms and prices. The checks above hide first.",
+  },
+];
+
+function KindCard({ kind, count, onSetUp }: { kind: GuardrailKind; count: number; onSetUp: () => void }) {
+  return (
+    <li className="card space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-semibold">{kind.name}</h3>
+        <Badge>{count === 0 ? "Off" : `Set up ${count}`}</Badge>
+      </div>
+      <p className="text-sm">{kind.does}</p>
+      <p className="text-xs text-muted">Does not catch: {kind.misses}</p>
+      <div className="flex items-center justify-between gap-2">
+        <Button variant="outline" size="sm" aria-label={`Set up ${kind.name}`} onClick={onSetUp}>
+          {count === 0 ? "Set up" : "Set up another"}
+        </Button>
+        {kind.docs && (
+          <a className="link text-xs" href={kind.docs} target="_blank" rel="noreferrer" aria-label={`${kind.name} documentation`}>
+            Documentation
+          </a>
+        )}
+      </div>
+    </li>
   );
 }
 
@@ -157,28 +193,19 @@ export function GuardrailsPage() {
           );
         })}
       </ul>
-      <h2 className="pt-4 text-lg font-semibold">Your own checks</h2>
-      <p className="text-sm text-muted">
-        These send the text of requests and replies to a service or a model, after the checks above have hidden what they hide.
-      </p>
-      <ul aria-label="Your own checks" className="grid gap-3 sm:grid-cols-2">
-        {(kinds.data ?? []).map((k) => {
-          const count = rows.filter((g) => g.check?.kind === k.id).length;
-          return (
-            <li key={k.id} className="card space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-semibold">{k.name}</h3>
-                <Badge>{count === 0 ? "Off" : `Set up ${count}`}</Badge>
-              </div>
-              <p className="text-sm">{k.does}</p>
-              <p className="text-xs text-muted">Does not catch: {k.misses}</p>
-              <Button variant="outline" size="sm" aria-label={`Set up ${k.name}`} onClick={() => setOpen({ kind: k })}>
-                {count === 0 ? "Set up" : "Set up another"}
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
+      {checkGroups.map((group) => (
+        <Fragment key={group.title}>
+          <h2 className="pt-4 text-lg font-semibold">{group.title}</h2>
+          <p className="text-sm text-muted">{group.note}</p>
+          <ul aria-label={group.title} className="grid gap-3 sm:grid-cols-2">
+            {(kinds.data ?? [])
+              .filter((k) => k.outside === group.outside)
+              .map((k) => (
+                <KindCard key={k.id} kind={k} count={rows.filter((g) => g.check?.kind === k.id).length} onSetUp={() => setOpen({ kind: k })} />
+              ))}
+          </ul>
+        </Fragment>
+      ))}
       <SidePanel
         wide
         open={open !== null}

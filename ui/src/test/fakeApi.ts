@@ -519,8 +519,12 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
       return json(200, {
         data: [
           {
-            id: "webhook", name: "Your own web service", does: "Asks your service.", misses: "What it misses.", docs: "", can_hide: true,
+            id: "webhook", name: "Your own web service", does: "Asks your service.", misses: "What it misses.", docs: "", can_hide: true, outside: false,
             fields: [field("url", "url", "Address", true), field("secret", "secret", "Credential")],
+          },
+          {
+            id: "lakera", name: "Lakera Guard", does: "Sends the text to Lakera.", misses: "What it misses.", docs: "https://docs.lakera.ai/docs/api/guard",
+            can_hide: true, outside: true, fields: [field("api_key", "secret", "API key")],
           },
         ],
       });

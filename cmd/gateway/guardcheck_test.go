@@ -869,6 +869,31 @@ func TestGuardrailChecks(t *testing.T) {
 		}
 	})
 
+	// WI-80: an outside service works through the same stage; Presidio's
+	// published shape stands for the analyzer.
+	t.Run("presidio hides personal data before the model sees it", func(t *testing.T) {
+		analyzer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req struct{ Text []string }
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			found := make([]list, len(req.Text))
+			for i, text := range req.Text {
+				found[i] = list{}
+				if at := strings.Index(text, "jane@example.com"); at >= 0 && r.URL.Path == "/analyze" {
+					found[i] = list{obj{"entity_type": "EMAIL_ADDRESS", "start": at, "end": at + 16, "score": 1}}
+				}
+			}
+			_ = json.NewEncoder(w).Encode(found)
+		}))
+		t.Cleanup(analyzer.Close)
+		private := newKey("private")
+		guard("pii", obj{"kind": "presidio", "on": "input", "mode": "act", "on_error": "block", "timeout_ms": 3000,
+			"settings": obj{"analyzer_url": analyzer.URL}}, private)
+		published(private, 1)
+		if code, raw := send(private, 0, "mail jane@example.com now", false); code != 200 || model.last() != "mail <EMAIL_ADDRESS> now" {
+			t.Errorf("presidio = %d %s, provider got %q", code, raw, model.last())
+		}
+	})
+
 	t.Run("addresses and secrets", func(t *testing.T) {
 		private := webhook(obj{"settings": obj{"url": "https://10.1.2.3/check"}})
 		api("POST", "/guardrails", obj{"name": "private", "template": "custom", "check": private}, 400)

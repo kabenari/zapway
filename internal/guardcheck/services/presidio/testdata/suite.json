@@ -1,0 +1,76 @@
+{
+  "receiver": "presidio.example.com",
+  "settings": {
+    "analyzer_url": "https://presidio.example.com",
+    "entities": "EMAIL_ADDRESS, PHONE_NUMBER",
+    "action": "hide",
+    "auth_header": "X-Api-Key"
+  },
+  "secrets": {
+    "api_key": "made-up-key"
+  },
+  "cases": {
+    "allow": {
+      "texts": [
+        "Hello there"
+      ],
+      "replies": {
+        "/analyze": [
+          []
+        ]
+      },
+      "want": {
+        "action": "allow"
+      }
+    },
+    "block": {
+      "texts": [
+        "Write to jane@example.com"
+      ],
+      "replies": {
+        "/analyze": [
+          [
+            {
+              "entity_type": "EMAIL_ADDRESS",
+              "start": 9,
+              "end": 25,
+              "score": 1.0
+            }
+          ]
+        ]
+      },
+      "want": {
+        "action": "block"
+      },
+      "settings": {
+        "action": "block"
+      }
+    },
+    "hide": {
+      "texts": [
+        "Write to jane@example.com",
+        "nothing here"
+      ],
+      "replies": {
+        "/analyze": [
+          [
+            {
+              "entity_type": "EMAIL_ADDRESS",
+              "start": 9,
+              "end": 25,
+              "score": 1.0
+            }
+          ],
+          []
+        ]
+      },
+      "want": {
+        "action": "replace",
+        "texts": [
+          "Write to <EMAIL_ADDRESS>",
+          "nothing here"
+        ]
+      }
+    }
+  }
+}

@@ -549,6 +549,13 @@ admin_wi41() {
   http DELETE "$A/guardrails/$grl" "" "$AH"
   http POST "$A/guardrails" "{\"name\":\"smoke-private-$$\",\"template\":\"custom\",\"check\":${check/hooks.example.com/10.0.0.1}}" "$AH"
   [[ "$HTTP_CODE" == 400 ]] && pass "check with a private address is refused" || fail "check with a private address is refused" "HTTP $HTTP_CODE"
+  # WI-80: the outside services are offered, and a region cannot name a host.
+  http GET "$A/guardrails/kinds" "" "$AH"
+  [[ "$(jq -r '[.data[] | select(.outside) | .id] | join(",")' <<<"$HTTP_BODY" 2>/dev/null)" == azure-content-safety,bedrock,lakera,model-armor,openai-moderation,presidio ]] \
+    && pass "outside guardrail services are listed" || fail "outside guardrail services are listed" "HTTP $HTTP_CODE"
+  local aws='{"kind":"bedrock","on":"both","mode":"record","on_error":"allow","timeout_ms":2000,"settings":{"region":"us-east-1.example.com","guardrail_id":"abc","version":"1"}}'
+  http POST "$A/guardrails" "{\"name\":\"smoke-region-$$\",\"template\":\"custom\",\"check\":$aws,\"secrets\":{\"access_key_id\":\"smoke\",\"secret_access_key\":\"smoke\"}}" "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "check with an odd region is refused" || fail "check with an odd region is refused" "HTTP $HTTP_CODE"
   http PUT "$A/keys/$id4/limits" '{"allowed_models":["*"],"rate_limits":{"rpm":1,"tpm":0},"unlimited_budget":true}' "$AH"
   # Earlier failures may have opened the circuit (30s), and a request with no
   # target is refused before it counts against the rate limit.

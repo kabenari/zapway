@@ -1,0 +1,22 @@
+[
+  {
+    "method": "POST",
+    "url": "https://presidio.example.com/analyze",
+    "headers": {
+      "Accept": "application/json",
+      "Content-Type": "application/json",
+      "X-Api-Key": "made-up-key"
+    },
+    "body": {
+      "entities": [
+        "EMAIL_ADDRESS",
+        "PHONE_NUMBER"
+      ],
+      "language": "en",
+      "score_threshold": 0.5,
+      "text": [
+        "Write to jane@example.com"
+      ]
+    }
+  }
+]

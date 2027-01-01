@@ -3827,7 +3827,7 @@ components:
         name: {type: string}
         label: {type: string}
         help: {type: string}
-        type: {type: string, enum: [text, textarea, url, select, secret, model, key]}
+        type: {type: string, enum: [text, textarea, url, select, number, secret, model, key]}
         required: {type: boolean}
         destination: {type: boolean, description: "Changing it needs the secrets again."}
         options:
@@ -3843,7 +3843,7 @@ components:
     GuardrailKind:
       type: object
       additionalProperties: false
-      required: [id, name, does, misses, docs, can_hide, fields]
+      required: [id, name, does, misses, docs, can_hide, outside, fields]
       properties:
         id: {type: string}
         name: {type: string}
@@ -3851,6 +3851,7 @@ components:
         misses: {type: string}
         docs: {type: string}
         can_hide: {type: boolean}
+        outside: {type: boolean, description: "Somebody else's service."}
         fields: {type: array, items: {$ref: "#/components/schemas/GuardrailKindField"}}
     GuardrailKindList:
       type: object

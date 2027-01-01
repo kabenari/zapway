@@ -1,0 +1,21 @@
+[
+  {
+    "method": "POST",
+    "url": "https://made-up.cognitiveservices.azure.com/contentsafety/text:analyze?api-version=2024-09-01",
+    "headers": {
+      "Accept": "application/json",
+      "Content-Type": "application/json",
+      "Ocp-Apim-Subscription-Key": "made-up-key"
+    },
+    "body": {
+      "categories": [
+        "Hate",
+        "Sexual",
+        "SelfHarm",
+        "Violence"
+      ],
+      "outputType": "FourSeverityLevels",
+      "text": "I will hurt them"
+    }
+  }
+]

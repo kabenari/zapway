@@ -1,0 +1,24 @@
+[
+  {
+    "method": "POST",
+    "url": "https://modelarmor.us-central1.rep.googleapis.com/v1/projects/made-up-project/locations/us-central1/templates/made-up-template:sanitizeUserPrompt",
+    "headers": {
+      "Accept": "application/json",
+      "Authorization": "Bearer made-up-token",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "userPromptData": {
+        "text": "Write to jane@example.com"
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://oauth2.googleapis.com/token",
+    "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    "body": "assertion=<jwt>&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
+  }
+]

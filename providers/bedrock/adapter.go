@@ -56,6 +56,7 @@ import (
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/aws/aws-sdk-go-v2/config"
 
+	"github.com/zapway/zapway/internal/awssign"
 	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/pkg/gwerr"
 	"github.com/zapway/zapway/pkg/provider"
@@ -288,7 +289,7 @@ func (a *Adapter) sendRaw(ctx context.Context, model, op string, body []byte, ac
 
 // sign applies SigV4 to req.
 func (a *Adapter) sign(ctx context.Context, req *http.Request, c aws.Credentials, body []byte) error {
-	if err := signRequest(ctx, a.signer, req, c, body, a.settings.Region, a.now()); err != nil {
+	if err := awssign.Sign(ctx, a.signer, req, c, body, signingService, a.settings.Region, a.now()); err != nil {
 		return gwerr.Wrap(gwerr.KindUpstream, errors.New("sign request failed"))
 	}
 	return nil

@@ -28,6 +28,7 @@ type guardrailKindDTO struct {
 	Misses  string             `json:"misses"`
 	Docs    string             `json:"docs"`
 	CanHide bool               `json:"can_hide"`
+	Outside bool               `json:"outside"`
 	Fields  []guardcheck.Field `json:"fields"`
 }
 
@@ -35,7 +36,7 @@ func (a *api) listGuardrailKinds(w http.ResponseWriter, _ *http.Request) error {
 	out := []guardrailKindDTO{}
 	for _, k := range guardcheck.Kinds() {
 		out = append(out, guardrailKindDTO{ID: k.ID, Name: k.Name, Does: k.Does, Misses: k.Misses, Docs: k.Docs,
-			CanHide: k.CanHide, Fields: k.Fields})
+			CanHide: k.CanHide, Outside: k.Outside, Fields: k.Fields})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": out})
 	return nil

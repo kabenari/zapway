@@ -2275,7 +2275,7 @@ export interface components {
             label: string;
             help: string;
             /** @enum {string} */
-            type: "text" | "textarea" | "url" | "select" | "secret" | "model" | "key";
+            type: "text" | "textarea" | "url" | "select" | "number" | "secret" | "model" | "key";
             required: boolean;
             /** @description Changing it needs the secrets again. */
             destination: boolean;
@@ -2292,6 +2292,8 @@ export interface components {
             misses: string;
             docs: string;
             can_hide: boolean;
+            /** @description Somebody else's service. */
+            outside: boolean;
             fields: components["schemas"]["GuardrailKindField"][];
         };
         GuardrailKindList: {
