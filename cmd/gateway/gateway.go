@@ -53,6 +53,9 @@ func newGateway(cfg config, log *slog.Logger, deps dataplane.Deps, adm admin.Dep
 	if adm.Playground == nil {
 		adm.Playground = dp
 	}
+	if adm.Benchmarks == nil {
+		adm.Benchmarks = dp
+	}
 	tools := mcp.New(dp, deps.Options.Guard, deps.Logger) // /mcp and the playground
 	if adm.MCP == nil {
 		adm.MCP = tools

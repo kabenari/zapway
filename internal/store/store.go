@@ -327,6 +327,8 @@ type Store interface {
 	Jobs
 	MCPServers
 	Skills
+	Datasets
+	Benchmarks
 
 	// InTx runs fn against a transactional view. It commits when fn returns
 	// nil and rolls back on an error or a panic. Change signals are emitted

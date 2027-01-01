@@ -19,6 +19,9 @@ import { KeyPage } from "@/pages/KeyPage";
 import { OverviewPage } from "@/pages/OverviewPage";
 import { MCPPage } from "@/pages/MCPPage";
 import { SkillsPage } from "@/pages/SkillsPage";
+import { DatasetsPage } from "@/pages/DatasetsPage";
+import { BenchmarksPage } from "@/pages/BenchmarksPage";
+import { BenchmarkPage } from "@/pages/BenchmarkPage";
 import { PlaygroundPage } from "@/pages/PlaygroundPage";
 import { ConfigsPage } from "@/pages/ConfigsPage";
 import { KeysPage } from "@/pages/KeysPage";
@@ -118,10 +121,20 @@ const mcpRoute = createRoute({ getParentRoute: () => appRoute, path: "/mcp-serve
 
 const skillsRoute = createRoute({ getParentRoute: () => appRoute, path: "/skills", component: SkillsPage });
 
+const datasetsRoute = createRoute({ getParentRoute: () => appRoute, path: "/datasets", component: DatasetsPage });
+
+const benchmarksRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/benchmarks",
+  validateSearch: (s: Record<string, unknown>): { models?: string } => (typeof s.models === "string" ? { models: s.models } : {}),
+  component: BenchmarksPage,
+});
+const benchmarkRoute = createRoute({ getParentRoute: () => appRoute, path: "/benchmarks/$benchmarkId", component: BenchmarkPage });
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   indexRoute,
-  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, securityRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute, mcpRoute, skillsRoute]),
+  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, securityRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute, mcpRoute, skillsRoute, datasetsRoute, benchmarksRoute, benchmarkRoute]),
 ]);
 
 declare module "@tanstack/react-router" {

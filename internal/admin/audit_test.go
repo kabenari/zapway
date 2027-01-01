@@ -1,6 +1,7 @@
 package admin_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -8,6 +9,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/zapway/zapway/internal/dataplane"
+	"github.com/zapway/zapway/internal/pricing"
+	"github.com/zapway/zapway/internal/telemetry"
 
 	"github.com/zapway/zapway/internal/admin"
 	"github.com/zapway/zapway/internal/skills"
@@ -70,8 +75,19 @@ func TestEveryWriteRouteHasAnAuditDecision(t *testing.T) {
 // TestEveryAdminWriteIsAudited is the "done when" of WI-39: every audited
 // route is called successfully and each call leaves exactly one event, with
 // the right actor and resource and no secret in it.
+// stubBenchmarks accepts any key and prices every model.
+type stubBenchmarks struct{}
+
+func (stubBenchmarks) RunAsKey(context.Context, http.ResponseWriter, dataplane.JobRequest) (telemetry.Event, error) {
+	return telemetry.Event{}, nil
+}
+func (stubBenchmarks) BenchmarkKey(string, string) error { return nil }
+func (stubBenchmarks) BenchmarkPrice(string, string, string) (pricing.Rates, error) {
+	return pricing.NewRates(1, 1), nil
+}
+
 func TestEveryAdminWriteIsAudited(t *testing.T) {
-	f := newFx(t)
+	f := newFx(t, func(d *admin.Deps, _ *fx) { d.Benchmarks = stubBenchmarks{} })
 	audited := admin.AuditedOperations()
 	ran := map[string]bool{}
 	known := map[string]bool{}
@@ -267,6 +283,17 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	}
 	do("importSkill", "POST", "/skill-imports", map[string]any{"archive": zipped}, 201)
 
+	dsTeam, _ := do("createTeam", "POST", "/teams", map[string]any{"slug": "data-team"}, 201)
+	rows := []any{map[string]any{"prompt": "SENTINEL-ROW"}}
+	ds, _ := do("createDataset", "POST", "/datasets", map[string]any{"team_id": dsTeam, "name": "SENTINEL-ROW-set", "format": "rows", "rows": rows}, 201)
+	do("createDatasetVersion", "POST", "/datasets/"+ds+"/versions", map[string]any{"base_version": 1, "format": "rows", "rows": rows}, 201)
+	bench, _ := do("createBenchmark", "POST", "/benchmarks", map[string]any{"dataset_id": ds, "key_id": key,
+		"models": []string{"p/SENTINEL-ROW-a", "p/b"}, "scorer": "rules", "cost_cap_usd": 1,
+		"rules": []any{map[string]any{"type": "contains", "value": "SENTINEL-ROW"}}}, 201)
+	do("cancelBenchmark", "POST", "/benchmarks/"+bench+"/cancel", nil, 204)
+	do("deleteBenchmark", "DELETE", "/benchmarks/"+bench, nil, 204)
+	do("deleteDataset", "DELETE", "/datasets/"+ds, nil, 204)
+
 	do("deleteKey", "DELETE", "/keys/"+key, nil, 204)
 	do("deleteLimitPolicy", "DELETE", "/limit-policies/"+tier, nil, 204)
 	do("deleteSharedBudget", "DELETE", "/shared-budgets/"+shared, nil, 204)
@@ -331,7 +358,7 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	}
 	all := strings.Join(details, "\n") + f.logs.String()
 	for _, secret := range []string{pw1, pw2, pw3, upstream, rotated, mcpSecret, created.Key, session.Token, f.token,
-		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note", "SENTINEL-SKILL-BODY"} {
+		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note", "SENTINEL-SKILL-BODY", "SENTINEL-ROW"} {
 		if strings.Contains(all, secret) {
 			t.Errorf("audit detail or log holds %q", secret)
 		}

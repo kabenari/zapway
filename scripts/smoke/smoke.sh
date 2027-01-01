@@ -279,6 +279,8 @@ admin_smoke() {
   admin_wi56
   admin_wi40
   admin_wi48
+  admin_wi76
+  [[ -n "$id_p" ]] && admin_wi77
 
   # WI-23: group sums must add up to the totals, whatever traffic the gateway has.
   http GET "$A/analytics/usage?group_by=team,model&limit=1000" "" "$AH"
@@ -310,6 +312,74 @@ admin_smoke() {
   [[ -n "$id_k" ]] && http DELETE "$A/keys/$id_k" "" "$AH"
   [[ -n "$id_p" ]] && http DELETE "$A/providers/$id_p" "" "$AH"
   http POST "$A/auth/logout" "" "$AH"
+}
+
+# WI-76: a bad file is refused by row, a dataset is versioned and deleted. The
+# team it needs is removed at the end.
+admin_wi76() {
+  local id_t id_ds
+  http POST "$A/teams" "$(jq -nc --arg s "ds-$slug" '{slug:$s}')" "$AH"
+  [[ "$HTTP_CODE" == 201 ]] || { fail "dataset team" "HTTP $HTTP_CODE: $(short_err)"; return; }
+  id_t="$(jq -r .id <<<"$HTTP_BODY")"
+  http POST "$A/datasets" "$(jq -nc --arg t "$id_t" '{team_id:$t,name:"smoke",format:"csv",content:"prompt\nok\n \n"}')" "$AH"
+  [[ "$HTTP_CODE" == 400 && "$HTTP_BODY" == *"row 2"* ]] && pass "bad dataset file names the row" || fail "bad dataset file" "HTTP $HTTP_CODE"
+  http POST "$A/datasets" "$(jq -nc --arg t "$id_t" '{team_id:$t,name:"smoke",format:"csv",content:"prompt,expected\nSay ok,ok\n"}')" "$AH"
+  if [[ "$HTTP_CODE" == 503 || "$HTTP_BODY" == *master_key_not_configured* ]]; then skip "datasets" "no GW_MASTER_KEY"
+  elif [[ "$HTTP_CODE" != 201 ]]; then fail "dataset create" "HTTP $HTTP_CODE: $(short_err)"
+  else
+    id_ds="$(jq -r .id <<<"$HTTP_BODY")"
+    http POST "$A/datasets/$id_ds/versions" '{"base_version":1,"format":"rows","rows":[{"prompt":"Say ok"},{"prompt":"Say no"}]}' "$AH"
+    [[ "$HTTP_CODE" == 201 && "$(jq -r '.versions | length' <<<"$HTTP_BODY")" == 2 ]] && pass "dataset versions" || fail "dataset versions" "HTTP $HTTP_CODE"
+    http DELETE "$A/datasets/$id_ds" "" "$AH"
+    [[ "$HTTP_CODE" == 204 ]] && pass "dataset delete" || fail "dataset delete" "HTTP $HTTP_CODE"
+  fi
+  http DELETE "$A/teams/$id_t" "" "$AH"
+}
+
+# WI-77: a benchmark is priced and started, and a cap below its first call stops
+# it as partial, so nothing is sent upstream. No model or key is changed.
+admin_wi77() {
+  local id_t id_ds id_bk id_b="" m body i before
+  http POST "$A/teams" "$(jq -nc --arg s "bm-$slug" '{slug:$s}')" "$AH"
+  [[ "$HTTP_CODE" == 201 ]] || { fail "benchmark team" "HTTP $HTTP_CODE: $(short_err)"; return; }
+  id_t="$(jq -r .id <<<"$HTTP_BODY")"
+  http POST "$A/datasets" "$(jq -nc --arg t "$id_t" '{team_id:$t,name:"smoke",format:"rows",rows:[{prompt:"Say ok"}]}')" "$AH"
+  if [[ "$HTTP_BODY" == *master_key_not_configured* ]]; then skip "benchmarks" "no GW_MASTER_KEY"; http DELETE "$A/teams/$id_t" "" "$AH"; return; fi
+  id_ds="$(jq -r .id <<<"$HTTP_BODY")"
+  for m in bm-a bm-b; do
+    http POST "$A/models" "$(jq -nc --arg p "$id_p" --arg n "$m" '{provider_id:$p,name:$n,pricing_override:{input_per_mtok:1,output_per_mtok:1}}')" "$AH"
+  done
+  http POST "$A/keys" "$(key_body "bm-$slug")" "$AH"
+  id_bk="$(jq -r .id <<<"$HTTP_BODY")"
+  body="$(jq -nc --arg d "$id_ds" --arg k "$id_bk" --arg s "$slug" \
+    '{dataset_id:$d,key_id:$k,models:[$s+"/bm-a",$s+"/bm-b"],scorer:"exact",cost_cap_usd:0.000000001}')"
+  # The data plane learns of the new models with the next snapshot.
+  for i in $(seq 20); do
+    http POST "$A/benchmarks/estimate" "$body" "$AH"
+    [[ "$HTTP_CODE" == 200 ]] && break
+    sleep 0.25
+  done
+  [[ "$HTTP_CODE" == 200 && "$(jq -r .calls <<<"$HTTP_BODY")" == 2 ]] && pass "benchmark estimate" || fail "benchmark estimate" "HTTP $HTTP_CODE: $(short_err)"
+  http GET "$A/models?limit=1000" "" "$AH"; before="$HTTP_BODY"
+  http POST "$A/benchmarks" "$body" "$AH"
+  if [[ "$HTTP_CODE" == 201 ]]; then
+    id_b="$(jq -r .id <<<"$HTTP_BODY")"
+    for i in $(seq 20); do
+      http GET "$A/benchmarks/$id_b" "" "$AH"
+      [[ "$(jq -r .status <<<"$HTTP_BODY")" == partial ]] && break
+      sleep 0.25
+    done
+    [[ "$(jq -r '.status + " " + .stop_reason' <<<"$HTTP_BODY")" == "partial cost_cap" ]] \
+      && pass "benchmark stops at its cost cap" || fail "benchmark stops at its cost cap" "$(jq -r .status <<<"$HTTP_BODY")"
+    http GET "$A/benchmarks/$id_b/export" "" "$AH"
+    [[ "$HTTP_CODE" == 200 && "$(header_value content-type)" == text/csv* ]] && pass "benchmark export" || fail "benchmark export" "HTTP $HTTP_CODE"
+    http DELETE "$A/benchmarks/$id_b" "" "$AH"
+    http GET "$A/models?limit=1000" "" "$AH"
+    [[ "$HTTP_BODY" == "$before" ]] && pass "benchmark changes no model" || fail "benchmark changes no model"
+  else fail "benchmark create" "HTTP $HTTP_CODE: $(short_err)"; fi
+  http DELETE "$A/datasets/$id_ds" "" "$AH"
+  http DELETE "$A/keys/$id_bk" "" "$AH"
+  http DELETE "$A/teams/$id_t" "" "$AH"
 }
 
 # WI-40: a dry run reports the change and writes nothing.

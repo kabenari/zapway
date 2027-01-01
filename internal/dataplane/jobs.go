@@ -51,6 +51,8 @@ type JobRequest struct {
 	Replay bool
 	// Timeout is one attempt's, where the config sets none.
 	Timeout time.Duration
+	// Source is the gw.source tag of a RunAsKey call: "" is the playground.
+	Source string
 }
 
 // JobHold is a reservation held for a queued job.
@@ -138,9 +140,14 @@ func (g *Gateway) RunJob(ctx context.Context, w http.ResponseWriter, r JobReques
 }
 
 // RunAsKey runs one request as a key without its bearer token, for the admin
-// playground (WI-63). The reply is what the endpoint would answer.
+// playground (WI-63) and benchmarks (WI-77). The reply is what the endpoint
+// would answer.
 func (g *Gateway) RunAsKey(ctx context.Context, w http.ResponseWriter, r JobRequest) (telemetry.Event, error) {
-	return g.chat.pipeline(ctx, w, r, &jobCall{keyID: r.KeyID, source: SourcePlayground})
+	source := r.Source
+	if source == "" {
+		source = SourcePlayground
+	}
+	return g.chat.pipeline(ctx, w, r, &jobCall{keyID: r.KeyID, source: source, timeout: r.Timeout})
 }
 
 // pipeline runs one job request through its endpoint's handler.

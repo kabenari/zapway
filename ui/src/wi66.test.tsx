@@ -25,6 +25,9 @@ describe("model watch (WI-66)", () => {
     expect(within(table).getByText("List 3 days old")).toBeInTheDocument();
     expect(within(table).getByText(/gpt-4o-2, price unknown/)).toBeInTheDocument();
     expect(screen.getByText("No model list to check for: az.")).toBeInTheDocument();
+    // WI-77: the notice starts a benchmark with the old model and its replacement.
+    const href = within(table).getByRole("link", { name: "Benchmark" }).getAttribute("href") ?? "";
+    expect(new URL(href, "http://x").searchParams.get("models")).toBe("oa/gpt-4o,oa/gpt-4o-2");
 
     await user.click(screen.getByRole("button", { name: "Allow the public feed" }));
     expect(await screen.findByRole("button", { name: "Stop the public feed" })).toBeInTheDocument();

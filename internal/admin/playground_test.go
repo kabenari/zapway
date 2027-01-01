@@ -13,6 +13,7 @@ import (
 
 	"github.com/zapway/zapway/internal/admin"
 	"github.com/zapway/zapway/internal/dataplane"
+	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/internal/telemetry"
@@ -29,6 +30,12 @@ func (l *lazyRunner) RunAsKey(ctx context.Context, w http.ResponseWriter, r data
 	return l.g.RunAsKey(ctx, w, r)
 }
 
+func (l *lazyRunner) BenchmarkKey(keyID, teamID string) error { return l.g.BenchmarkKey(keyID, teamID) }
+
+func (l *lazyRunner) BenchmarkPrice(keyID, teamID, model string) (pricing.Rates, error) {
+	return l.g.BenchmarkPrice(keyID, teamID, model)
+}
+
 type pgFx struct {
 	*fx
 	runner *lazyRunner
@@ -43,7 +50,9 @@ func newPgFx(t *testing.T, upstream http.HandlerFunc) *pgFx {
 	up := httptest.NewServer(upstream)
 	t.Cleanup(up.Close)
 	runner := &lazyRunner{}
-	f := newFx(t, func(d *admin.Deps, _ *fx) { d.Playground, d.PublicURL = runner, "https://gw.example.test" })
+	f := newFx(t, func(d *admin.Deps, _ *fx) {
+		d.Playground, d.Benchmarks, d.PublicURL = runner, runner, "https://gw.example.test"
+	})
 	prov := f.must(f.do("POST", apiBase+"/providers", map[string]any{
 		"slug": "pg", "type": "openai-compatible", "base_url": up.URL + "/v1",
 		"settings": map[string]any{"auth_mode": "api_key"},
