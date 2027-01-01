@@ -307,6 +307,7 @@ type Store interface {
 	ServiceAccounts
 	Keys
 	SharedBudgets
+	ProviderLimits
 	LimitPolicies
 	RecentRequests
 	Providers

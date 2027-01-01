@@ -189,6 +189,10 @@ var errUnauthorized = apiError{
 // gwerr.KindOf and errors.As, never by message text. timedOut says the
 // gateway's own request deadline fired.
 func upstreamError(err error, timedOut bool) apiError {
+	var pe *policy.ProviderLimitError
+	if errors.As(err, &pe) {
+		return providerLimitError(pe)
+	}
 	if timedOut || errors.Is(err, context.DeadlineExceeded) {
 		return apiError{Status: http.StatusGatewayTimeout, Type: typeAPI, Code: "upstream_timeout", Message: "The upstream provider did not respond in time."}
 	}

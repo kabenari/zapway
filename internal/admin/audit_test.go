@@ -356,6 +356,8 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	do("deleteAlias", "DELETE", "/aliases/"+alias, nil, 204)
 	do("deleteConfig", "DELETE", "/configs/"+cfg, nil, 204)
 	do("deleteModel", "DELETE", "/models/"+model, nil, 204)
+	do("putProviderLimits", "PUT", "/providers/"+provider+"/limits", map[string]any{"rpm": 60}, 200)
+	do("putCredentialLimits", "PUT", "/providers/"+provider+"/credentials/"+cred+"/limits", map[string]any{"tpm": 1000, "budget_usd": 2, "budget_period": "daily"}, 200)
 	do("deleteCredential", "DELETE", "/providers/"+provider+"/credentials/"+cred, nil, 204)
 	do("deleteProvider", "DELETE", "/providers/"+provider, nil, 204)
 	do("deleteServiceAccount", "DELETE", "/service-accounts/"+sa, nil, 204)

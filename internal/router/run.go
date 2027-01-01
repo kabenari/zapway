@@ -118,6 +118,14 @@ type run struct {
 	totalHit atomic.Bool
 }
 
+// notSent reports an attempt the gateway refused before calling the upstream,
+// such as a provider limit: an error in the chain with NotSent() true. It is
+// not counted as an attempt, not retried and says nothing about the target.
+func notSent(err error) bool {
+	var n interface{ NotSent() bool }
+	return errors.As(err, &n) && n.NotSent()
+}
+
 // Run executes p: walks the tree, retries a leaf, falls back and load-balances,
 // all before the first byte. When fn returns nil Run returns at once, so there
 // is no code path that retries after the open phase. The error is the last
@@ -213,6 +221,7 @@ func (rn *run) loadBalance(n *rnode) (bool, error) {
 	if len(cands) == 0 {
 		return false, errSkipped
 	}
+	var refused error
 	for {
 		x := rn.r.rnd() * sum
 		pick, acc := len(cands)-1, 0.0
@@ -224,8 +233,17 @@ func (rn *run) loadBalance(n *rnode) (bool, error) {
 			}
 		}
 		ok, err := rn.exec(cands[pick])
-		// Nothing was tried (another request took the probe): pick again.
-		if !errors.Is(err, errSkipped) || len(cands) == 1 {
+		// Nothing was tried (another request took the probe, or the target is
+		// at its limit): pick again.
+		if notSent(err) && rn.ctx.Err() == nil {
+			refused = err
+		} else if !errors.Is(err, errSkipped) {
+			return ok, err
+		}
+		if len(cands) == 1 {
+			if refused != nil {
+				return false, refused
+			}
 			return ok, err
 		}
 		sum -= cands[pick].n.weight
@@ -264,7 +282,7 @@ func (rn *run) leaf(n *rnode) (bool, error) {
 			return true, nil
 		}
 		// A circuit that this failure opened, or left open, ends the retries.
-		if rn.ctx.Err() != nil || try == rp.attempts || !retryEligible(err, rp.onStatus) || !rn.r.health.Allow(l) {
+		if notSent(err) || rn.ctx.Err() != nil || try == rp.attempts || !retryEligible(err, rp.onStatus) || !rn.r.health.Allow(l) {
 			return false, err
 		}
 	}
@@ -279,6 +297,11 @@ func (rn *run) attempt(l *Leaf, try int, timeout time.Duration) (bool, error) {
 	rn.tried[l] = struct{}{}
 	err := rn.fn(actx, l)
 	fired := !timer.Stop()
+	if err != nil && notSent(err) {
+		cancel()
+		rn.res.Attempts--
+		return false, err
+	}
 	if err == nil {
 		rn.r.health.Report(l, nil)
 		rn.res.Trail = append(rn.res.Trail, Attempt{Slug: l.Slug, Try: try})

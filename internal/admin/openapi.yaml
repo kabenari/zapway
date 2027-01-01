@@ -345,6 +345,73 @@ paths:
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /providers/{id}/limits:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getProviderLimits
+      x-roles: [admin]
+      tags: [providers]
+      summary: The limits of a provider and of its credentials, with their usage
+      responses:
+        "200":
+          description: Limits and usage. A value of 0 is no limit.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProviderLimits"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putProviderLimits
+      x-roles: [admin]
+      tags: [providers]
+      summary: Set the limits of a whole provider; all zero removes them
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProviderLimitValues"}
+      responses:
+        "200":
+          description: The limits now set and what is used of them.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProviderLimit"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /providers/{id}/credentials/{cred_id}/limits:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - name: cred_id
+        in: path
+        required: true
+        schema: {type: string}
+    put:
+      operationId: putCredentialLimits
+      x-roles: [admin]
+      tags: [providers]
+      summary: Set the limits of one credential; all zero removes them
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProviderLimitValues"}
+      responses:
+        "200":
+          description: The limits now set and what is used of them.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProviderLimit"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /models:
     get:
       operationId: listModels
@@ -3803,6 +3870,46 @@ components:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
   schemas:
+    ProviderLimitValues:
+      type: object
+      additionalProperties: false
+      properties:
+        rpm: {type: integer, format: int64, minimum: 0, description: "Requests per minute; 0 is no limit."}
+        tpm: {type: integer, format: int64, minimum: 0, description: "Tokens per minute; 0 is no limit."}
+        budget_usd: {type: number, minimum: 0, description: "0 is no budget."}
+        budget_period: {type: string, enum: ["", daily, weekly, monthly, total]}
+    ProviderLimit:
+      type: object
+      additionalProperties: false
+      required: [rpm, tpm, budget_usd, budget_period, used_requests, used_tokens, spent_usd, resets_at, full]
+      properties:
+        rpm: {type: integer, format: int64}
+        tpm: {type: integer, format: int64}
+        budget_usd: {type: number}
+        budget_period: {type: string, enum: ["", daily, weekly, monthly, total]}
+        used_requests: {type: integer, format: int64}
+        used_tokens: {type: integer, format: int64}
+        spent_usd: {type: number}
+        resets_at: {type: [string, "null"], format: date-time}
+        full: {type: string, enum: ["", rpm, tpm, budget]}
+    CredentialLimit:
+      type: object
+      additionalProperties: false
+      required: [id, label, enabled, limit]
+      properties:
+        id: {type: string}
+        label: {type: string}
+        enabled: {type: boolean}
+        limit: {$ref: "#/components/schemas/ProviderLimit"}
+    ProviderLimits:
+      type: object
+      additionalProperties: false
+      required: [provider, credentials]
+      properties:
+        provider: {$ref: "#/components/schemas/ProviderLimit"}
+        credentials:
+          type: array
+          items: {$ref: "#/components/schemas/CredentialLimit"}
     GuardrailTemplate:
       type: object
       additionalProperties: false

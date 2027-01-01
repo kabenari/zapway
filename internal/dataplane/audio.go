@@ -273,7 +273,7 @@ func (h *chatHandler) serveSpeech(w http.ResponseWriter, r *http.Request) {
 		resp  *canonical.SpeechResponse
 		first []byte
 	)
-	res, ok := c.runPlan(key, req.Model, plan, func(ctx context.Context, l *router.Leaf) error {
+	res, ok := c.runPlan(key, req.Model, plan, c.limited(snap, nil, func(ctx context.Context, l *router.Leaf) error {
 		c.bindLeaf(l)
 		up := req.SpeechRequest
 		up.Model = l.Model.UpstreamID
@@ -294,7 +294,7 @@ func (h *chatHandler) serveSpeech(w http.ResponseWriter, r *http.Request) {
 		}
 		resp, first = r, buf[:n]
 		return nil
-	})
+	}))
 	if !ok {
 		return
 	}
@@ -591,14 +591,14 @@ func (h *chatHandler) serveTranscription(w http.ResponseWriter, r *http.Request)
 	}
 
 	var resp *canonical.TranscriptionResponse
-	res, ok := c.runPlan(key, req.Model, plan, func(ctx context.Context, l *router.Leaf) error {
+	res, ok := c.runPlan(key, req.Model, plan, c.limited(snap, nil, func(ctx context.Context, l *router.Leaf) error {
 		c.bindLeaf(l)
 		up := *req // shared across attempts: copy, then rewrite the model
 		up.Model = l.Model.UpstreamID
 		var err error
 		resp, err = h.targets.get(snap, l.Provider).transcriber.Transcribe(ctx, &up)
 		return err
-	})
+	}))
 	if !ok {
 		return
 	}

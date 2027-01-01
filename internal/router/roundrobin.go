@@ -170,7 +170,9 @@ func (rn *run) roundRobin(n *rnode) (bool, error) {
 		if rn.client.Err() != nil || !fallbackEligible(err, nil) {
 			return false, err
 		}
-		rn.r.rot.rest(k.leaf, err, rn.r.now())
+		if !notSent(err) {
+			rn.r.rot.rest(k.leaf, err, rn.r.now())
+		}
 	}
 	if last == nil {
 		return false, errSkipped

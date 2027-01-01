@@ -72,6 +72,7 @@ type Admitter struct {
 
 	buckets sync.Map // key ID -> *keyBuckets
 	led     *ledger
+	prov    providerTracker
 	slots   sync.Map // key ID -> *atomic.Int64, requests in flight
 
 	admitted, rejectedRate, rejectedBudget, flushErrors atomic.Int64
@@ -137,7 +138,18 @@ type Ticket struct {
 	tpm      *bucket  // non-nil when TPM tokens were taken
 	tpmTaken float64
 	clamped  int
-	done     atomic.Bool
+	// est is what the request is expected to use, for provider limits.
+	est  canonical.Usage
+	done atomic.Bool
+}
+
+// Estimate is the usage admission expects of one upstream call: the estimated
+// input and the output limit (D3).
+func (t *Ticket) Estimate() canonical.Usage {
+	if t == nil {
+		return canonical.Usage{}
+	}
+	return t.est
 }
 
 // Served names the provider that served the request, so Settle charges the
@@ -312,6 +324,14 @@ func (a *Admitter) Admit(req AdmitRequest) (*Ticket, error) {
 			}
 		}
 	}
+	perChoice := out
+	if clamp > 0 {
+		perChoice = clamp
+	}
+	completion := int(min(satMul(int64(perChoice), int64(choices)), math.MaxInt))
+	t.est = canonical.Usage{PromptTokens: in, CompletionTokens: completion,
+		TotalTokens: int(min(satAdd(int64(in), int64(completion)), math.MaxInt)),
+		Characters:  req.Characters, AudioMillis: req.AudioMillis}
 	a.admitted.Add(1)
 	return t, nil
 }

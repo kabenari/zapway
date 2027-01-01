@@ -40,7 +40,9 @@ type target struct {
 	typ         string
 	initErr     error // cached build failure; requests get 502 provider_misconfigured
 	tr          *http.Transport
-	fp          string // fingerprint of everything that shapes the target
+	// pool is the credential pool the adapter was given.
+	pool *credpool.Pool
+	fp   string // fingerprint of everything that shapes the target
 }
 
 // set holds the targets built for one snapshot version, keyed by the
@@ -188,7 +190,8 @@ func (t *targets) build(p *snapshot.Provider, fp string) *target {
 	cfg.Logger = t.log.With("provider", p.Slug)
 	po := t.opts.CredentialPool
 	po.Provider, po.Logger = p.Slug, t.log
-	if err := prov.Init(cfg, credpool.New(pool, po)); err != nil {
+	tg.pool = credpool.New(pool, po)
+	if err := prov.Init(cfg, tg.pool); err != nil {
 		// Init errors never contain credentials (WI-7).
 		tg.initErr = err
 		t.logInitFailure(p, err)

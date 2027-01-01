@@ -1,5 +1,6 @@
 import type { components } from "@/api/schema";
 import type { ModelDeployment } from "@/api/deploymentQueries";
+import type { ProviderLimit } from "@/api/providerLimitQueries";
 import type { Alias, Budget, Config, KeyPolicy } from "@/api/wi24Queries";
 import type { Credential, Key, Model, Provider, ProviderManifest, User } from "@/api/queries";
 
@@ -106,6 +107,8 @@ export interface FakeState {
   types: ProviderManifest[];
   providers: Provider[];
   credentials: Credential[];
+  /** providerLimits is keyed by provider or credential id. */
+  providerLimits: Record<string, Partial<ProviderLimit>>;
   models: Model[];
   modelWatch: components["schemas"]["ModelWatch"];
   keys: Key[];
@@ -181,6 +184,7 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     types: [openaiCompat],
     providers: [],
     credentials: [],
+    providerLimits: {},
     models: [],
     modelWatch: { enabled: true, feed: { enabled: false, fetched_at: null, error: "" }, problems: [], providers: [] },
     keys: [],
@@ -203,6 +207,10 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
   const overrides: Override[] = [];
   let seq = 0;
   const id = (p: string) => `${p}_n${++seq}`;
+  const limitOf = (scope: string): ProviderLimit => ({
+    rpm: 0, tpm: 0, budget_usd: 0, budget_period: "", used_requests: 0, used_tokens: 0, spent_usd: 0, resets_at: null, full: "",
+    ...state.providerLimits[scope],
+  });
 
   const handle = async (req: Request): Promise<Response> => {
     const url = new URL(req.url, "http://gw.test");
@@ -285,6 +293,19 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
         return new Response(null, { status: 204 });
       }
     }
+    // provider limits
+    if ((m = path.match(/^\/providers\/([^/]+)(?:\/credentials\/([^/]+))?\/limits$/))) {
+      const id = m[2] ?? m[1] ?? "";
+      if (req.method === "PUT") {
+        state.providerLimits[id] = body as Partial<ProviderLimit>;
+        return json(200, limitOf(id));
+      }
+      return json(200, {
+        provider: limitOf(id),
+        credentials: state.credentials.filter((c) => c.provider_id === m?.[1]).map((c) => ({ id: c.id, label: c.label, enabled: c.enabled, limit: limitOf(c.id) })),
+      });
+    }
+
     // credentials
     if ((m = path.match(/^\/providers\/([^/]+)\/credentials$/))) {
       const pid = m[1] ?? "";

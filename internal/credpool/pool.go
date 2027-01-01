@@ -98,6 +98,9 @@ func New(creds []provider.Credential, o Options) *Pool {
 type Choice struct {
 	// Pin, when set, is the only credential ID Pick may return.
 	Pin string
+	// Allow, when set, leaves out every credential it reports false for. Pick
+	// returns provider.ErrNoCredentials when none is left.
+	Allow func(id string) bool
 	// ID is the credential Pick returned last.
 	ID string
 }
@@ -139,9 +142,10 @@ func (p *Pool) Pick(ctx context.Context) (provider.Credential, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
+	allowed := func(e *entry) bool { return choice == nil || choice.Allow == nil || choice.Allow(e.cred.ID) }
 	sum, n, changed := 0, 0, false
 	for i, e := range p.creds {
-		a := !now.Before(e.coolingUntil)
+		a := !now.Before(e.coolingUntil) && allowed(e)
 		p.avail[i] = a
 		if a != p.last[i] {
 			changed = true
@@ -160,11 +164,14 @@ func (p *Pool) Pick(ctx context.Context) (provider.Credential, error) {
 
 	if n == 0 {
 		// Fail open: the upstream is the arbiter of its own limits.
-		soonest := p.creds[0]
-		for _, e := range p.creds[1:] {
-			if e.coolingUntil.Before(soonest.coolingUntil) {
+		var soonest *entry
+		for _, e := range p.creds {
+			if allowed(e) && (soonest == nil || e.coolingUntil.Before(soonest.coolingUntil)) {
 				soonest = e
 			}
+		}
+		if soonest == nil {
+			return provider.Credential{}, provider.ErrNoCredentials
 		}
 		if choice != nil {
 			choice.ID = soonest.cred.ID
@@ -187,6 +194,13 @@ func (p *Pool) Pick(ctx context.Context) (provider.Credential, error) {
 		choice.ID = best.cred.ID
 	}
 	return best.cred, nil
+}
+
+// Select returns the id of the credential the rotation gives next among those
+// allow reports true for. ok is false when there is none.
+func (p *Pool) Select(ctx context.Context, allow func(id string) bool) (id string, ok bool) {
+	c, err := p.Pick(WithChoice(ctx, &Choice{Allow: allow}))
+	return c.ID, err == nil
 }
 
 // Report records the outcome of one attempt on the credential with that ID.

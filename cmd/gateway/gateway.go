@@ -64,6 +64,9 @@ func newGateway(cfg config, log *slog.Logger, deps dataplane.Deps, adm admin.Dep
 	}
 	deps.Usage = calls.Sink(deps.Usage)
 	dp := dataplane.New(deps) // one instance serves :8080 and the playground
+	if adm.ProviderUsage == nil {
+		adm.ProviderUsage = dp.Admitter()
+	}
 	if adm.Playground == nil {
 		adm.Playground = dp
 	}

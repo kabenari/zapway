@@ -20,6 +20,7 @@ import { ErrorNotice } from "@/components/ErrorNotice";
 import { ImportModels } from "@/components/ImportModels";
 import { ModelTest } from "@/components/ModelTest";
 import { ProviderFields } from "@/components/ProviderFields";
+import { ProviderLimits } from "@/components/ProviderLimits";
 import { ProviderSettings } from "@/components/ProviderSettings";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -270,6 +271,7 @@ function ProviderBody({ providerId, manifest, authMode }: { providerId: string; 
     <>
       <ConnectionTest providerId={providerId} models={models.data?.pages.flatMap((p) => p.data) ?? []} />
       <Credentials providerId={providerId} mode={modeById(manifest, authMode)} />
+      <ProviderLimits providerId={providerId} />
       <Models providerId={providerId} />
     </>
   );

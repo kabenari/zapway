@@ -110,7 +110,7 @@ func (c *call) embed(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Eff
 		return err
 	}
 	c.jobTimeout(plan)
-	res, err := c.h.router.Run(c.r.Context(), plan, attempt)
+	res, err := c.h.router.Run(c.r.Context(), plan, c.limited(snap, nil, attempt))
 	c.ev.Attempts, c.ev.Fallbacks = res.Attempts, res.Fallbacks
 	c.ri.attempts, c.ri.fallbacks = res.Attempts, res.Fallbacks
 	if err != nil {

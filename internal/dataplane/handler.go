@@ -132,6 +132,9 @@ func (g *Gateway) Handler() http.Handler { return g.handler }
 // chain, and /v1/ routes inside it.
 func NewHandler(d Deps) http.Handler { return New(d).Handler() }
 
+// Admitter is what enforces and counts the limits of this data plane.
+func (g *Gateway) Admitter() *policy.Admitter { return g.chat.adm }
+
 // New builds the data plane.
 func New(d Deps) *Gateway {
 	if d.Logger == nil {
