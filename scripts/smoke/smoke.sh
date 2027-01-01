@@ -310,6 +310,11 @@ admin_smoke() {
     # WI-69. No key, no run.
     http POST "$A/skill-runs" "{\"skill_id\":\"$id_s\",\"version\":1,\"model\":\"a/b\",\"input\":\"x\"}" "$AH"
     [[ "$HTTP_CODE" == 400 ]] && pass "a skill run needs a key" || fail "skill run without a key" "HTTP $HTTP_CODE"
+    # WI-70. A key lists what runs by itself on it.
+    if [[ -n "$id_k" ]]; then
+      http GET "$A/keys/$id_k/skill-triggers" "" "$AH"
+      [[ "$HTTP_CODE" == 200 || "$HTTP_CODE" == 503 ]] && pass "skills on a key" || fail "skills on a key" "HTTP $HTTP_CODE"
+    fi
     http DELETE "$A/skills/$id_s" "" "$AH"
   else fail "skill create" "HTTP $HTTP_CODE"; fi
   # WI-68. A tool is proposed, approved and removed; a private address is refused.

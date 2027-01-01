@@ -52,6 +52,9 @@ type Body struct {
 	// ZeroRetention forbids keeping any content; nil says nothing. Any scope
 	// that says true wins.
 	ZeroRetention *bool `json:"zero_retention"`
+	// Skills says whether the key may pay for skill runs; nil says nothing.
+	// Any scope that says false wins.
+	Skills *bool `json:"skills"`
 	// UnlimitedBudget states that a key deliberately has no budget of its own.
 	// It only counts towards completeness at key scope; it lifts no budget.
 	UnlimitedBudget *bool `json:"unlimited_budget"`
@@ -155,7 +158,8 @@ func Parse(raw json.RawMessage) (Body, error) {
 	for _, f := range []struct {
 		name string
 		dst  **bool
-	}{{"tracing", &b.Tracing}, {"zero_retention", &b.ZeroRetention}, {"unlimited_budget", &b.UnlimitedBudget}} {
+	}{{"tracing", &b.Tracing}, {"zero_retention", &b.ZeroRetention}, {"unlimited_budget", &b.UnlimitedBudget},
+		{"skills", &b.Skills}} {
 		v, ok := fields[f.name]
 		if !ok || isNull(v) {
 			continue

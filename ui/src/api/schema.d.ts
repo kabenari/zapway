@@ -1335,6 +1335,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/keys/{id}/skill-triggers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** The skills attached to a key and when they run */
+        get: operations["listSkillTriggers"];
+        put?: never;
+        /**
+         * Attach an approved skill to a key and say when it runs
+         * @description A member may do this on their own key where a policy of the key allows skills. Only an administrator may follow a check or read organisation data.
+         */
+        post: operations["createSkillTrigger"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/keys/{id}/skill-triggers/{trigger_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Detach a skill from a key */
+        delete: operations["deleteSkillTrigger"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/keys/{id}/skills-allowed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Say whether the key may pay for skill runs */
+        put: operations["putKeySkillsAllowed"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/skills": {
         parameters: {
             query?: never;
@@ -2316,6 +2378,55 @@ export interface components {
             input: string;
             output: string;
             steps: components["schemas"]["SkillRunStep"][];
+        };
+        SkillTriggerCreate: {
+            skill_id: string;
+            model: string;
+            /** @enum {string} */
+            kind: "calls" | "schedule" | "finding";
+            every_calls?: number;
+            /** @description At least 15 */
+            every_minutes?: number;
+            /** @enum {string} */
+            finding?: "security" | "model_watch" | "";
+            input?: string;
+            /** @description Per run; 0 means 0.5 */
+            max_cost_usd?: number;
+            /** @description 0 means 5 */
+            min_gap_minutes?: number;
+            notify?: boolean;
+            org_wide?: boolean;
+        };
+        SkillTrigger: {
+            id: string;
+            skill_id: string;
+            skill_name: string;
+            model: string;
+            /** @enum {string} */
+            kind: "calls" | "schedule" | "finding";
+            every_calls: number;
+            every_minutes: number;
+            finding: string;
+            input: string;
+            max_cost_usd: number;
+            min_gap_minutes: number;
+            notify: boolean;
+            org_wide: boolean;
+            created_by: string;
+            /** @description Calls counted toward the next run */
+            calls: number;
+            /** Format: date-time */
+            next_at: string | null;
+            /** Format: date-time */
+            last_run_at: string | null;
+            last_run_id: string;
+            /** @description Why the last due time started no run */
+            note: string;
+        };
+        SkillTriggerList: {
+            data: components["schemas"]["SkillTrigger"][];
+            blocked: string;
+            skills_allowed: boolean | null;
         };
         Tool: {
             id: string;
@@ -3348,6 +3459,8 @@ export interface components {
             tracing?: boolean | null;
             /** @description Keep no content. Any scope that says true wins and forces tracing off. */
             zero_retention?: boolean | null;
+            /** @description Whether the key may pay for skill runs. Any scope that says false wins. A member may set a skill to run by itself only where some scope says true. */
+            skills?: boolean | null;
             /** @description The key has no budget on purpose. Key scope only; rejected on org and team. */
             unlimited_budget?: boolean | null;
             /** @description Request fields forwarded beyond the gateway's known set; "*" permits any. Key scope only; rejected on org and team. */
@@ -6633,6 +6746,123 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listSkillTriggers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillTriggerList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createSkillTrigger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillTriggerCreate"];
+            };
+        };
+        responses: {
+            /** @description Attached */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillTrigger"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteSkillTrigger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putKeySkillsAllowed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    allowed: boolean | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

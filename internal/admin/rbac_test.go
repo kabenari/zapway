@@ -95,6 +95,7 @@ var roleMatrix = map[string]string{
 	"listTools": "amv", "createTool": "am", "updateTool": "am", "deleteTool": "am",
 	"approveTool": "a", "rejectTool": "a", "listToolServers": "am",
 	"listSkillRuns": "am", "createSkillRun": "am", "getSkillRun": "am", "deleteSkillRun": "am", "cancelSkillRun": "am",
+	"listSkillTriggers": "am", "createSkillTrigger": "am", "deleteSkillTrigger": "am", "putKeySkillsAllowed": "a",
 	"listDatasets": "am", "createDataset": "am", "getDataset": "am", "deleteDataset": "am",
 	"createDatasetVersion": "am", "getDatasetRows": "am",
 	"listBenchmarks": "am", "createBenchmark": "am", "estimateBenchmark": "am", "getBenchmark": "am",

@@ -12,6 +12,7 @@ import (
 	"github.com/zapway/zapway/internal/datasets"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/skillrun"
+	"github.com/zapway/zapway/internal/skilltrigger"
 	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/internal/tools"
@@ -223,6 +224,17 @@ func reencryptCredentials(ctx context.Context, st store.Store, cipher *secrets.C
 				return fmt.Errorf("skill run %s: %w", what, err)
 			}
 			return nil
+		}
+		triggers, err := tx.ListSkillTriggers(ctx)
+		if err != nil {
+			return err
+		}
+		for _, t := range triggers {
+			if err := open(t.Input, skilltrigger.InputLabel(t.ID), t.ID, func(v string) error {
+				return tx.SetSkillTriggerInput(ctx, t.ID, v)
+			}); err != nil {
+				return err
+			}
 		}
 		skillRuns, err := tx.ListAllSkillRuns(ctx)
 		if err != nil {

@@ -124,6 +124,11 @@ var auditedOps = map[string]auditOp{
 	"cancelSkillRun": {action: "skill_run.cancel", resource: "skill_run", idParam: "id"},
 	"deleteSkillRun": {action: "skill_run.delete", resource: "skill_run", idParam: "id"},
 
+	// A trigger's input is prompt text too.
+	"createSkillTrigger":  {action: "skill_trigger.create", resource: "skill_trigger", noBody: true},
+	"deleteSkillTrigger":  {action: "skill_trigger.delete", resource: "skill_trigger", idParam: "trigger_id"},
+	"putKeySkillsAllowed": {action: "key.skills_allowed", resource: "virtual_key", idParam: "id"},
+
 	// Dataset bodies are prompt text: never part of an event.
 	"createDataset":        {action: "dataset.create", resource: "dataset", noBody: true},
 	"createDatasetVersion": {action: "dataset.edit", resource: "dataset", idParam: "id", noBody: true},

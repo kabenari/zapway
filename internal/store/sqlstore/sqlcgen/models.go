@@ -392,6 +392,32 @@ type SkillRunStep struct {
 	CreatedAt        int64
 }
 
+type SkillTrigger struct {
+	ID            string
+	OrgID         string
+	SkillID       string
+	KeyID         string
+	Model         string
+	Kind          string
+	EveryCalls    int64
+	EveryMinutes  int64
+	Finding       string
+	Input         string
+	MaxCostNano   int64
+	MinGapMinutes int64
+	Notify        bool
+	OrgWide       bool
+	CreatedBy     string
+	Pending       int64
+	NextAt        int64
+	LastRunAt     int64
+	LastRunID     string
+	Seen          string
+	Note          string
+	Revision      int64
+	CreatedAt     int64
+}
+
 type SkillVersion struct {
 	SkillID      string
 	Number       int64

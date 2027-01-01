@@ -31,7 +31,9 @@ type KeyInfo struct {
 	ExpiresAt            time.Time
 	SharedBudgetIDs      []string
 	RequestLogging       bool
-	ZeroRetention        bool
+	// Skills is what the policies say about skill runs; nil says nothing.
+	Skills        *bool
+	ZeroRetention bool
 }
 
 // KeyModels lists the concrete models the key may use, sorted by name. ok is
@@ -73,7 +75,7 @@ func (g *Gateway) KeyInfo(keyID string) (KeyInfo, bool) {
 		return KeyInfo{}, false
 	}
 	info := KeyInfo{KeyID: key.ID, OrgID: key.OrgID, TeamID: key.TeamID, RPM: eff.RPM(), TPM: eff.TPM(),
-		Denied: eff.Deny(), ExpiresAt: key.ExpiresAt, RequestLogging: eff.Tracing(), ZeroRetention: eff.ZeroRetention()}
+		Denied: eff.Deny(), ExpiresAt: key.ExpiresAt, RequestLogging: eff.Tracing(), ZeroRetention: eff.ZeroRetention(), Skills: eff.Skills()}
 	for _, l := range eff.AllowLists() {
 		info.AllowLists = append(info.AllowLists, l.Patterns)
 	}
@@ -103,6 +105,9 @@ func (g *Gateway) SkillPrice(keyID, model string) (pricing.Rates, error) {
 	if errors.As(err, &refusal) {
 		words := strings.NewReplacer("run a benchmark", "run a skill", "benchmarks", "skill runs")
 		return pricing.Rates{}, benchRefuse(refusal.Code, words.Replace(refusal.Message))
+	}
+	if info, ok := g.KeyInfo(keyID); ok && info.Skills != nil && !*info.Skills {
+		return pricing.Rates{}, benchRefuse("skills_not_allowed", "a policy of this key does not allow skills")
 	}
 	return rates, err
 }

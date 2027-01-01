@@ -511,6 +511,14 @@ func (x *execution) execute() error {
 	} else if err != nil {
 		return err
 	}
+	// Removing a trigger also stops what it had queued.
+	if run.TriggerID != "" {
+		if _, err := r.c.Store.GetSkillTrigger(x.ctx, run.TriggerID); errors.Is(err, store.ErrNotFound) {
+			return stopped("trigger_removed")
+		} else if err != nil {
+			return err
+		}
+	}
 	approved := v.Status == store.SkillApproved
 	// An unapproved version is run only by hand, by its author.
 	if !approved && (run.Source != SourceManual || v.AuthorID != run.CreatedBy) {

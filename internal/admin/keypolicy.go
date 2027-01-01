@@ -20,7 +20,7 @@ const (
 
 // policyKeys are the body fields internal/policy interprets. The parser ignores
 // others, so the API refuses them rather than store a typo that does nothing.
-var policyKeys = []string{"allow", "deny", "required_metadata", "rate_limits", "budget_enforcement", "default_output_reservation", "tracing", "zero_retention", "unlimited_budget", "extra_fields", "guardrails"}
+var policyKeys = []string{"allow", "deny", "required_metadata", "rate_limits", "budget_enforcement", "default_output_reservation", "tracing", "zero_retention", "unlimited_budget", "extra_fields", "guardrails", "skills"}
 
 // getKeyPolicy returns the key-scope policy body, {} when there is none.
 func (a *api) getKeyPolicy(w http.ResponseWriter, r *http.Request) error {

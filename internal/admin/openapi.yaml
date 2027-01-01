@@ -2278,6 +2278,92 @@ paths:
         "409": {$ref: "#/components/responses/Error"}
         "503": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/skill-triggers:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      tags: [skills]
+      operationId: listSkillTriggers
+      x-roles: [admin, member]
+      summary: The skills attached to a key and when they run
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SkillTriggerList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      tags: [skills]
+      operationId: createSkillTrigger
+      x-roles: [admin, member]
+      summary: Attach an approved skill to a key and say when it runs
+      description: >-
+        A member may do this on their own key where a policy of the key allows
+        skills. Only an administrator may follow a check or read organisation
+        data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SkillTriggerCreate"}
+      responses:
+        "201":
+          description: Attached
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SkillTrigger"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/skill-triggers/{trigger_id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+      - {name: trigger_id, in: path, required: true, schema: {type: string}}
+    delete:
+      tags: [skills]
+      operationId: deleteSkillTrigger
+      x-roles: [admin, member]
+      summary: Detach a skill from a key
+      responses:
+        "204": {description: Removed}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/skills-allowed:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    put:
+      tags: [skills]
+      operationId: putKeySkillsAllowed
+      x-roles: [admin]
+      summary: Say whether the key may pay for skill runs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [allowed]
+              properties:
+                allowed: {type: [boolean, "null"]}
+      responses:
+        "204": {description: Saved}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /skills:
     get:
       tags: [skills]
@@ -3823,6 +3909,51 @@ components:
         input: {type: string}
         output: {type: string}
         steps: {type: array, items: {$ref: "#/components/schemas/SkillRunStep"}}
+    SkillTriggerCreate:
+      type: object
+      required: [skill_id, model, kind]
+      properties:
+        skill_id: {type: string}
+        model: {type: string}
+        kind: {type: string, enum: [calls, schedule, finding]}
+        every_calls: {type: integer}
+        every_minutes: {type: integer, description: At least 15}
+        finding: {type: string, enum: [security, model_watch, ""]}
+        input: {type: string}
+        max_cost_usd: {type: number, description: "Per run; 0 means 0.5"}
+        min_gap_minutes: {type: integer, description: "0 means 5"}
+        notify: {type: boolean}
+        org_wide: {type: boolean}
+    SkillTrigger:
+      type: object
+      required: [id, skill_id, skill_name, model, kind, every_calls, every_minutes, finding, input, max_cost_usd, min_gap_minutes, notify, org_wide, created_by, calls, next_at, last_run_at, last_run_id, note]
+      properties:
+        id: {type: string}
+        skill_id: {type: string}
+        skill_name: {type: string}
+        model: {type: string}
+        kind: {type: string, enum: [calls, schedule, finding]}
+        every_calls: {type: integer}
+        every_minutes: {type: integer}
+        finding: {type: string}
+        input: {type: string}
+        max_cost_usd: {type: number}
+        min_gap_minutes: {type: integer}
+        notify: {type: boolean}
+        org_wide: {type: boolean}
+        created_by: {type: string}
+        calls: {type: integer, description: Calls counted toward the next run}
+        next_at: {type: [string, "null"], format: date-time}
+        last_run_at: {type: [string, "null"], format: date-time}
+        last_run_id: {type: string}
+        note: {type: string, description: Why the last due time started no run}
+    SkillTriggerList:
+      type: object
+      required: [data, blocked, skills_allowed]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/SkillTrigger"}}
+        blocked: {type: string}
+        skills_allowed: {type: [boolean, "null"]}
     Tool:
       type: object
       required: [id, name, kind, description, input_schema, status, method, url, auth_header, has_secret, mcp_server_id, mcp_tool, note, proposed_by, revision, updated_at]
@@ -5097,6 +5228,12 @@ components:
         zero_retention:
           type: [boolean, "null"]
           description: Keep no content. Any scope that says true wins and forces tracing off.
+        skills:
+          type: [boolean, "null"]
+          description: >-
+            Whether the key may pay for skill runs. Any scope that says false
+            wins. A member may set a skill to run by itself only where some
+            scope says true.
         unlimited_budget:
           type: [boolean, "null"]
           description: The key has no budget on purpose. Key scope only; rejected on org and team.

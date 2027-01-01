@@ -17,6 +17,7 @@ import (
 	"github.com/zapway/zapway/internal/admin"
 	"github.com/zapway/zapway/internal/skillrun"
 	"github.com/zapway/zapway/internal/skills"
+	"github.com/zapway/zapway/internal/skilltrigger"
 	"github.com/zapway/zapway/internal/store"
 )
 
@@ -97,6 +98,10 @@ func (s stubRuns) SkillPrice(string, string) (pricing.Rates, error) {
 	return pricing.NewRates(1, 1), nil
 }
 
+func (s stubRuns) Enqueue(context.Context, skillrun.Request) (store.SkillRun, error) {
+	return store.SkillRun{}, nil
+}
+
 func (s stubRuns) KeyInfo(id string) (dataplane.KeyInfo, bool) {
 	k, err := s.st.GetVirtualKey(context.Background(), id)
 	return dataplane.KeyInfo{KeyID: id, OrgID: k.OrgID}, err == nil
@@ -107,6 +112,8 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 		d.Benchmarks = stubBenchmarks{}
 		d.Playground = (*dataplane.Gateway)(nil) // only its presence is read here
 		d.SkillRuns = skillrun.New(skillrun.Config{Store: d.Store, Cipher: d.Cipher, Gateway: stubRuns{st: d.Store}})
+		d.SkillTriggers = skilltrigger.New(skilltrigger.Config{Store: d.Store, Cipher: d.Cipher, Gateway: stubRuns{st: d.Store},
+			Queue: stubRuns{st: d.Store}})
 	})
 	audited := admin.AuditedOperations()
 	ran := map[string]bool{}
@@ -303,6 +310,10 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	do("createSkillVersion", "POST", "/skills/"+skill+"/versions", map[string]any{"skill_md": skillText}, 201)
 	do("submitSkillVersion", "POST", "/skills/"+skill+"/versions/2/submit", nil, 200)
 	do("approveSkillVersion", "POST", "/skills/"+skill+"/versions/2/approve", nil, 200)
+	trigger, _ := do("createSkillTrigger", "POST", "/keys/"+key+"/skill-triggers", map[string]any{"skill_id": skill, "model": "p/m",
+		"kind": "calls", "every_calls": 10, "input": "SENTINEL-TRIGGER-INPUT"}, 201)
+	do("deleteSkillTrigger", "DELETE", "/keys/"+key+"/skill-triggers/"+trigger, nil, 204)
+	do("putKeySkillsAllowed", "PUT", "/keys/"+key+"/skills-allowed", map[string]any{"allowed": true}, 204)
 	do("rejectSkillVersion", "POST", "/skills/"+skill+"/versions/2/reject", map[string]any{"note": "private-note"}, 200)
 	run, _ := do("createSkillRun", "POST", "/skill-runs", map[string]any{"skill_id": skill, "version": 1, "key_id": key,
 		"model": "p/m", "input": "SENTINEL-RUN-INPUT"}, 202)
