@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { usePlaygroundKeys, usePlaygroundSlugs } from "@/api/playground";
 import { unfinished, useCancelRun, useDeleteRun, useSkillRun, useSkillRuns, useStartRun, type SkillRun } from "@/api/skillRunQueries";
+import { ComparisonForm } from "@/components/ComparisonForm";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { textarea } from "@/components/fields";
 import { Badge } from "@/components/ui/badge";
@@ -145,13 +146,17 @@ function RunView({ id, onDeleted }: { id: string; onDeleted: () => void }) {
 }
 
 /** SkillRuns runs a skill version and shows the skill's history. */
-export function SkillRuns({ skillId, version }: { skillId: string; version: number }) {
+export function SkillRuns({ skillId, version, comparison }: { skillId: string; version: number; comparison: boolean }) {
   const runs = useSkillRuns(skillId);
   const [open, setOpen] = useState("");
   return (
     <div className="space-y-3">
       <h3 className="font-semibold">Run</h3>
-      <RunForm skillId={skillId} version={version} onStarted={setOpen} />
+      {comparison ? (
+        <ComparisonForm skillId={skillId} version={version} onStarted={setOpen} />
+      ) : (
+        <RunForm skillId={skillId} version={version} onStarted={setOpen} />
+      )}
       {open !== "" && <RunView id={open} onDeleted={() => setOpen("")} />}
       <ErrorNotice error={runs.error} />
       {runs.data && runs.data.length > 0 && (

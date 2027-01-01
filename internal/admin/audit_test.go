@@ -324,6 +324,7 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	do("addDefaultSkill", "POST", "/default-skills/error-summary", nil, 201)
 	do("importSkill", "POST", "/skill-imports", map[string]any{"archive": zipped}, 201)
 
 	dsTeam, _ := do("createTeam", "POST", "/teams", map[string]any{"slug": "data-team"}, 201)

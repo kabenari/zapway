@@ -17,6 +17,7 @@ import (
 
 	"github.com/zapway/zapway/internal/dataplane"
 	"github.com/zapway/zapway/internal/modelwatch"
+	"github.com/zapway/zapway/internal/skills"
 	"github.com/zapway/zapway/internal/store"
 )
 
@@ -26,6 +27,9 @@ type builtin struct {
 }
 
 var builtins = []builtin{
+	// Run by the gateway itself before the model is asked; a model cannot call it.
+	{skills.ComparisonTool, "Runs the benchmark the run's input describes and gives the skill its report. It spends the key's money.",
+		`{"type":"object"}`, comparisonTool},
 	{"usage_summary", "Requests, cost, tokens, errors and latency over the last days, grouped by model, provider, status or day.",
 		`{"type":"object","properties":{"days":{"type":"integer","minimum":1,"maximum":90,"description":"How many days back; default 7."},"group_by":{"type":"string","enum":["model","provider","status","day"],"description":"Default model."}}}`,
 		usageSummary},
@@ -55,6 +59,10 @@ func Builtins() []Builtin {
 }
 
 func usd(nano int64) float64 { return float64(nano) / 1e9 }
+
+func comparisonTool(context.Context, *Catalog, Scope, []byte) (any, error) {
+	return nil, toolError("the comparison is run by the gateway")
+}
 
 var errKeyGone = toolError("the paying key is no longer usable")
 

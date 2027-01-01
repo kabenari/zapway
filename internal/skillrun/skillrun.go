@@ -41,6 +41,12 @@ type Gateway interface {
 	KeyInfo(keyID string) (dataplane.KeyInfo, bool)
 }
 
+// Comparer runs the benchmark of a skill that lists skills.ComparisonTool.
+type Comparer interface {
+	Check(ctx context.Context, userID, keyID, input string, capNano int64) error
+	Compare(ctx context.Context, userID, keyID, input string, capNano int64, keep func() bool) (facts string, costNano int64, err error)
+}
+
 // Limits caps one run.
 type Limits struct {
 	Steps, Tokens, Seconds int
@@ -77,6 +83,8 @@ type Config struct {
 	Cipher  *secrets.Cipher
 	Gateway Gateway
 	Tools   *tools.Catalog
+	// Compare runs model comparisons; nil refuses them.
+	Compare Comparer
 	Logger  *slog.Logger
 	Now     func() time.Time
 	// Workers runs at once (2), Poll between looks at the queue (1s), Lease on a
@@ -179,12 +187,17 @@ func (r *Runner) Enqueue(ctx context.Context, q Request) (store.SkillRun, error)
 	if !ok || info.OrgID != q.OrgID {
 		return none, refuse("key_inactive", "the key is disabled, expired or unknown")
 	}
-	if _, err := r.c.Store.GetSkillVersion(ctx, q.SkillID, q.Version); err != nil {
+	v, err := r.c.Store.GetSkillVersion(ctx, q.SkillID, q.Version)
+	if err != nil {
 		return none, err
+	}
+	comparison := compares(v)
+	// A comparison waits for its benchmark, so it gets the longest time.
+	if comparison && q.Limits.Seconds == 0 {
+		q.Limits.Seconds = MaxLimits.Seconds
 	}
 	run := store.SkillRun{OrgID: q.OrgID, SkillID: q.SkillID, SkillVersion: q.Version, KeyID: q.KeyID, Model: q.Model,
 		CreatedBy: q.CreatedBy, OrgWide: q.OrgWide, Source: q.Source, TriggerID: q.TriggerID, Fresh: q.Fresh}
-	var err error
 	if run.MaxSteps, err = pick(q.Limits.Steps, DefaultLimits.Steps, MaxLimits.Steps, "max_steps"); err != nil {
 		return none, err
 	}
@@ -196,6 +209,14 @@ func (r *Runner) Enqueue(ctx context.Context, q Request) (store.SkillRun, error)
 	}
 	if run.CostCapNano, err = pick(q.Limits.CostNano, DefaultLimits.CostNano, MaxLimits.CostNano, "the cost cap"); err != nil {
 		return none, err
+	}
+	if comparison {
+		if r.c.Compare == nil {
+			return none, refuse("comparison_unavailable", "model comparison is not available")
+		}
+		if err := r.c.Compare.Check(ctx, q.CreatedBy, q.KeyID, q.Input, run.CostCapNano); err != nil {
+			return none, err
+		}
 	}
 	n, err := r.c.Store.CountUnfinishedSkillRuns(ctx, q.OrgID)
 	if err != nil {
@@ -209,6 +230,10 @@ func (r *Runner) Enqueue(ctx context.Context, q Request) (store.SkillRun, error)
 		return none, err
 	}
 	return r.c.Store.CreateSkillRun(ctx, run)
+}
+
+func compares(v store.SkillVersion) bool {
+	return slices.Contains(strings.Fields(v.AllowedTools), skills.ComparisonTool)
 }
 
 // Step is one step of a run, opened.
@@ -544,8 +569,15 @@ func (x *execution) execute() error {
 	if _, err := x.price(); err != nil {
 		return err
 	}
-	// An answer is repeated only where nothing outside the gateway was asked.
-	if !set.External() {
+	var facts string
+	if compares(v) {
+		if facts, err = x.compare(input); err != nil {
+			return err
+		}
+	}
+	// An answer is repeated only where nothing outside the gateway was asked,
+	// and a comparison is always run again.
+	if !set.External() && facts == "" {
 		x.run.CacheKey = cacheKey(run, set.Fingerprint())
 		if !run.Fresh {
 			if end, err := x.cached(set, input); err != nil || end != nil {
@@ -563,6 +595,57 @@ func (x *execution) execute() error {
 			"function": map[string]any{"name": s.Name, "description": s.Description, "parameters": s.Schema}})
 	}
 	messages := []message{{Role: "system", Content: guide + "\n\n" + m.Body}, {Role: "user", Content: input}}
+	if facts == "" {
+		return x.converse(set, messages, offered)
+	}
+	messages[1].Content = facts
+	// The gateway's facts come first, and stay if the explanation does not.
+	var end *ending
+	if err = x.converse(set, messages, offered); errors.As(err, &end) {
+		if end.status == store.RunDone {
+			end.output = facts + "\nExplanation, written by " + run.Model + ":\n" + end.output
+		} else {
+			end.output = facts
+		}
+	}
+	return err
+}
+
+// compare runs the benchmark the input describes, inside the run's limits.
+func (x *execution) compare(input string) (string, error) {
+	if x.r.c.Compare == nil {
+		return "", stopped("comparison_unavailable")
+	}
+	x.seq++
+	if err := x.step("tool", skills.ComparisonTool, "running", StepDetail{Arguments: input}, 0, 0, 0); err != nil {
+		return "", err
+	}
+	x.sent = true
+	facts, cost, err := x.r.c.Compare.Compare(x.ctx, x.run.CreatedBy, x.run.KeyID, input, x.run.CostCapNano-x.run.CostNano,
+		func() bool { return x.shutdown.Err() != nil })
+	x.run.CostNano += cost
+	if serr := x.r.c.Store.SaveSkillRunUsage(x.keep, x.run); serr != nil {
+		return "", serr
+	}
+	status := "done"
+	var refusal *Refusal
+	if errors.As(err, &refusal) {
+		status, facts = "error", refusal.Message
+	} else if err != nil {
+		status = "error"
+	}
+	if serr := x.step("tool", skills.ComparisonTool, status, StepDetail{Arguments: input, Result: facts}, cost, 0, 0); serr != nil {
+		return "", serr
+	}
+	if refusal != nil {
+		return "", stopped(refusal.Code)
+	}
+	return facts, err
+}
+
+// converse asks the model until it answers, running the tools it asks for.
+func (x *execution) converse(set *tools.Set, messages []message, offered []map[string]any) error {
+	run := x.run
 	for turn := 1; turn <= run.MaxSteps; turn++ {
 		reply, err := x.model(messages, offered)
 		if err != nil {

@@ -124,6 +124,8 @@ var auditedOps = map[string]auditOp{
 	"cancelSkillRun": {action: "skill_run.cancel", resource: "skill_run", idParam: "id"},
 	"deleteSkillRun": {action: "skill_run.delete", resource: "skill_run", idParam: "id"},
 
+	"addDefaultSkill": {action: "skill.add_default", resource: "skill"},
+
 	// A trigger's input is prompt text too.
 	"createSkillTrigger":  {action: "skill_trigger.create", resource: "skill_trigger", noBody: true},
 	"deleteSkillTrigger":  {action: "skill_trigger.delete", resource: "skill_trigger", idParam: "trigger_id"},

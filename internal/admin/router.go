@@ -188,6 +188,8 @@ func (a *api) routes() []route {
 		{http.MethodPost, "/keys/{id}/skill-triggers", "createSkillTrigger", accUse, a.createSkillTrigger},
 		{http.MethodDelete, "/keys/{id}/skill-triggers/{trigger_id}", "deleteSkillTrigger", accUse, a.deleteSkillTrigger},
 		{http.MethodPut, "/keys/{id}/skills-allowed", "putKeySkillsAllowed", accAdmin, a.putKeySkillsAllowed},
+		{http.MethodGet, "/default-skills", "listDefaultSkills", accUse, a.listDefaultSkills},
+		{http.MethodPost, "/default-skills/{name}", "addDefaultSkill", accAdmin, a.addDefaultSkill},
 		{http.MethodGet, "/skills", "listSkills", accAll, a.listSkills},
 		{http.MethodPost, "/skills", "createSkill", accUse, a.createSkill},
 		{http.MethodPost, "/skill-imports", "importSkill", accUse, a.importSkill},

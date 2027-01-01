@@ -162,7 +162,7 @@ function Version({ skill, v }: { skill: Skill; v: SkillVersion }) {
       </div>
       <ErrorNotice error={edit.error ?? submit.error ?? approve.error ?? reject.error ?? download.error} />
       {me?.role !== "viewer" && <TryVersion skillId={skill.id} version={v.number} />}
-      {me?.role !== "viewer" && <SkillRuns skillId={skill.id} version={v.number} />}
+      {me?.role !== "viewer" && <SkillRuns skillId={skill.id} version={v.number} comparison={v.allowed_tools.includes("model_comparison")} />}
     </div>
   );
 }

@@ -142,7 +142,7 @@ export function ToolsPage() {
     <section className="space-y-4">
       <PageHeader
         title="Skill tools"
-        purpose="What a skill may do. A skill uses only the tools its SKILL.md lists under allowed-tools, and only approved ones. Built-in tools only read."
+        purpose="What a skill may do. A skill uses only the tools its SKILL.md lists under allowed-tools, and only approved ones. Built-in tools only read; model_comparison runs a benchmark that the key pays for."
         action={me?.role === "viewer" ? undefined : <Propose />}
       />
       <ErrorNotice error={tools.error ?? decide.error ?? remove.error} />

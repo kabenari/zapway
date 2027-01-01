@@ -2364,6 +2364,53 @@ paths:
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /default-skills:
+    get:
+      tags: [skills]
+      operationId: listDefaultSkills
+      x-roles: [admin, member]
+      summary: The skills shipped with the gateway
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, description, skill_md, skill_id]
+                      properties:
+                        name: {type: string}
+                        description: {type: string}
+                        skill_md: {type: string}
+                        skill_id: {type: string}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /default-skills/{name}:
+    parameters:
+      - {name: name, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [skills]
+      operationId: addDefaultSkill
+      x-roles: [admin]
+      summary: Add a shipped skill to the library, approved
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Skill"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /skills:
     get:
       tags: [skills]

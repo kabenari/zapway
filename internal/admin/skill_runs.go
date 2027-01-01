@@ -71,7 +71,10 @@ func (a *api) runner() (*skillrun.Runner, error) {
 func runError(err error) error {
 	var refusal *skillrun.Refusal
 	var price *dataplane.BenchmarkRefusal
+	var ae apiError
 	switch {
+	case errors.As(err, &ae):
+		return ae
 	case errors.As(err, &refusal):
 		status := http.StatusBadRequest
 		switch refusal.Code {

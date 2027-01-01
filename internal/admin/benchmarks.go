@@ -170,10 +170,21 @@ func (a *api) createBenchmark(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	b, err := a.startBenchmark(ctx, in, p)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusCreated, toBenchmarkDTO(b, p.dataset.Name, p.settings))
+	return nil
+}
+
+// startBenchmark stores a planned run, which the benchmark worker then takes.
+func (a *api) startBenchmark(ctx context.Context, in benchmarkInput, p planned) (store.Benchmark, error) {
+	var none store.Benchmark
 	u := principalFrom(ctx).User
 	all, err := a.st.ListBenchmarks(ctx, u.OrgID)
 	if err != nil {
-		return mapStoreError(opRead, err)
+		return none, mapStoreError(opRead, err)
 	}
 	active := 0
 	for _, b := range all {
@@ -182,25 +193,24 @@ func (a *api) createBenchmark(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	if active >= maxActiveBenchmarks {
-		return apiError{Status: http.StatusConflict, Code: "too_many_benchmarks", Message: "10 benchmarks are already queued or running; wait for one to end"}
+		return none, apiError{Status: http.StatusConflict, Code: "too_many_benchmarks", Message: "10 benchmarks are already queued or running; wait for one to end"}
 	}
 	id := store.NewID(store.PrefixBenchmark)
 	plain, err := json.Marshal(p.settings)
 	if err != nil {
-		return err
+		return none, err
 	}
 	sealed, err := a.cipher.Seal(plain, benchmark.Label(id))
 	if err != nil {
-		return fmt.Errorf("seal benchmark: %w", err)
+		return none, fmt.Errorf("seal benchmark: %w", err)
 	}
 	b, err := a.st.CreateBenchmark(ctx, store.Benchmark{ID: id, OrgID: u.OrgID, TeamID: p.dataset.TeamID, DatasetID: p.dataset.ID,
 		DatasetVersion: p.version, KeyID: in.KeyID, CreatedBy: u.ID, Settings: sealed,
 		CostCapNano: int64(in.CostCapUSD * 1e9), EstimateNano: p.estimate.Likely}, len(p.rows), len(p.settings.Models))
 	if err != nil {
-		return mapStoreError(opWrite, err)
+		return none, mapStoreError(opWrite, err)
 	}
-	writeJSON(w, http.StatusCreated, toBenchmarkDTO(b, p.dataset.Name, p.settings))
-	return nil
+	return b, nil
 }
 
 func toBenchmarkDTO(b store.Benchmark, datasetName string, s benchmark.Settings) benchmarkDTO {

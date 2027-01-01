@@ -3,6 +3,7 @@ import { createSkill, importSkill, useSkills, useSkillWrite } from "@/api/skillQ
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { textarea } from "@/components/fields";
 import { SkillDetail } from "@/components/SkillDetail";
+import { DefaultSkills } from "@/components/DefaultSkills";
 import { Button } from "@/components/ui/button";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { PageHeader } from "@/components/PageHeader";
@@ -120,6 +121,13 @@ export function SkillsPage() {
           </TBody>
         </Table>
       )}
+      <DefaultSkills
+        onOpen={setOpen}
+        onCopy={(md) => {
+          setText(md);
+          setWriting(true);
+        }}
+      />
       {open !== "" && <SkillDetail key={open} id={open} onDeleted={() => setOpen("")} />}
     </section>
   );

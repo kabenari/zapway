@@ -82,6 +82,7 @@ func newGateway(cfg config, log *slog.Logger, deps dataplane.Deps, adm admin.Dep
 	// Skill runs are started by main, which also stops them.
 	var triggers *skilltrigger.Engine
 	runner := skillrun.New(skillrun.Config{Store: adm.Store, Cipher: adm.Cipher, Gateway: dp, Tools: catalog, Logger: deps.Logger,
+		Compare:  admin.NewComparer(adm),
 		Finished: func(run store.SkillRun) { triggers.Finished(run) }})
 	triggers = skilltrigger.New(skilltrigger.Config{Store: adm.Store, Cipher: adm.Cipher, Gateway: dp, Queue: runner,
 		Calls: calls, Pricing: adm.Pricing, Logger: deps.Logger})

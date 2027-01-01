@@ -310,6 +310,9 @@ admin_smoke() {
     # WI-69. No key, no run.
     http POST "$A/skill-runs" "{\"skill_id\":\"$id_s\",\"version\":1,\"model\":\"a/b\",\"input\":\"x\"}" "$AH"
     [[ "$HTTP_CODE" == 400 ]] && pass "a skill run needs a key" || fail "skill run without a key" "HTTP $HTTP_CODE"
+    # WI-71. The shipped skills are listed.
+    http GET "$A/default-skills" "" "$AH"
+    [[ "$HTTP_CODE" == 200 ]] && pass "default skills" || fail "default skills" "HTTP $HTTP_CODE"
     # WI-70. A key lists what runs by itself on it.
     if [[ -n "$id_k" ]]; then
       http GET "$A/keys/$id_k/skill-triggers" "" "$AH"

@@ -30,6 +30,7 @@ import (
 	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/secrets"
+	"github.com/zapway/zapway/internal/skills"
 	"github.com/zapway/zapway/internal/store"
 )
 
@@ -155,6 +156,9 @@ func (c *Catalog) Open(ctx context.Context, scope Scope, listed []string, builti
 			continue
 		}
 		seen[name] = true
+		if name == skills.ComparisonTool {
+			continue // run by the gateway, never offered to a model
+		}
 		if i := slices.IndexFunc(builtins, func(b builtin) bool { return b.name == name }); i >= 0 {
 			b := builtins[i]
 			schema, err := Compile([]byte(b.schema))
