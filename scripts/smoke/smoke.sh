@@ -307,6 +307,9 @@ admin_smoke() {
     local id_s; id_s="$(jq -r '.id' <<<"$HTTP_BODY")"
     http GET "$A/skills/$id_s/versions/1/export" "" "$AH"
     [[ "$HTTP_CODE" == 200 ]] && pass "skill write and export" || fail "skill export" "HTTP $HTTP_CODE"
+    # WI-69. No key, no run.
+    http POST "$A/skill-runs" "{\"skill_id\":\"$id_s\",\"version\":1,\"model\":\"a/b\",\"input\":\"x\"}" "$AH"
+    [[ "$HTTP_CODE" == 400 ]] && pass "a skill run needs a key" || fail "skill run without a key" "HTTP $HTTP_CODE"
     http DELETE "$A/skills/$id_s" "" "$AH"
   else fail "skill create" "HTTP $HTTP_CODE"; fi
   # WI-68. A tool is proposed, approved and removed; a private address is refused.

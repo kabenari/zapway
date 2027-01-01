@@ -1275,6 +1275,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/skill-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The newest skill runs the caller may see */
+        get: operations["listSkillRuns"];
+        put?: never;
+        /**
+         * Queue a run of a skill version, paid by a virtual key
+         * @description The key's limits, budget, allow list and guardrails apply. The model must be priced. The run stops at the first of its caps. Refused for a zero retention key.
+         */
+        post: operations["createSkillRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skill-runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** One run with its input, answer and steps */
+        get: operations["getSkillRun"];
+        put?: never;
+        post?: never;
+        /** Remove a finished run and its stored text */
+        delete: operations["deleteSkillRun"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skill-runs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a queued or running run */
+        post: operations["cancelSkillRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/skills": {
         parameters: {
             query?: never;
@@ -2193,6 +2253,69 @@ export interface components {
             trace: {
                 [key: string]: unknown;
             };
+        };
+        SkillRunCreate: {
+            skill_id: string;
+            version: number;
+            key_id: string;
+            model: string;
+            input: string;
+            /** @description Model calls; 0 means 8, at most 20 */
+            max_steps?: number;
+            /** @description 0 means 50000, at most 500000 */
+            max_tokens?: number;
+            /** @description 0 means 120, at most 600 */
+            max_seconds?: number;
+            /** @description 0 means 0.5, at most 100 */
+            max_cost_usd?: number;
+            /** @description Ask again even if an earlier answer still holds */
+            fresh?: boolean;
+        };
+        SkillRun: {
+            id: string;
+            skill_id: string;
+            skill_name: string;
+            version: number;
+            key_id: string;
+            model: string;
+            created_by: string;
+            source: string;
+            trigger_id: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "done" | "stopped" | "failed" | "cancelled";
+            stop_reason: string;
+            cached: boolean;
+            tools_used: string[];
+            cost_usd: number;
+            max_cost_usd: number;
+            prompt_tokens: number;
+            completion_tokens: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+        };
+        SkillRunList: {
+            data: components["schemas"]["SkillRun"][];
+        };
+        SkillRunStep: {
+            seq: number;
+            /** @enum {string} */
+            kind: "model" | "tool";
+            name: string;
+            /** @enum {string} */
+            status: "running" | "done" | "error";
+            text: string;
+            arguments: string;
+            result: string;
+            cost_usd: number;
+            tokens: number;
+        };
+        SkillRunDetail: {
+            run: components["schemas"]["SkillRun"];
+            input: string;
+            output: string;
+            steps: components["schemas"]["SkillRunStep"][];
         };
         Tool: {
             id: string;
@@ -6376,6 +6499,140 @@ export interface operations {
             415: components["responses"]["Error"];
             429: components["responses"]["Error"];
             502: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listSkillRuns: {
+        parameters: {
+            query?: {
+                skill_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Runs, newest first, at most 100 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillRunList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createSkillRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillRunCreate"];
+            };
+        };
+        responses: {
+            /** @description The queued run */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillRun"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSkillRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillRunDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteSkillRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    cancelSkillRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

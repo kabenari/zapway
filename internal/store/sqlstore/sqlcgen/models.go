@@ -347,6 +347,51 @@ type Skill struct {
 	CreatedAt int64
 }
 
+type SkillRun struct {
+	ID               string
+	OrgID            string
+	SkillID          string
+	SkillVersion     int64
+	KeyID            string
+	Model            string
+	CreatedBy        string
+	OrgWide          bool
+	Source           string
+	TriggerID        string
+	Status           string
+	StopReason       string
+	Input            string
+	Output           string
+	CacheKey         string
+	CachedFrom       string
+	Fresh            bool
+	MaxSteps         int64
+	MaxTokens        int64
+	MaxSeconds       int64
+	CostCapNano      int64
+	CostNano         int64
+	ReservedNano     int64
+	PromptTokens     int64
+	CompletionTokens int64
+	LeaseUntil       int64
+	CreatedAt        int64
+	StartedAt        int64
+	FinishedAt       int64
+}
+
+type SkillRunStep struct {
+	RunID            string
+	Seq              int64
+	Kind             string
+	Name             string
+	Status           string
+	Detail           string
+	CostNano         int64
+	PromptTokens     int64
+	CompletionTokens int64
+	CreatedAt        int64
+}
+
 type SkillVersion struct {
 	SkillID      string
 	Number       int64

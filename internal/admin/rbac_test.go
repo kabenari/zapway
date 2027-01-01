@@ -94,6 +94,7 @@ var roleMatrix = map[string]string{
 	"getKeyMCPServers": "amv", "putKeyMCPServers": "a",
 	"listTools": "amv", "createTool": "am", "updateTool": "am", "deleteTool": "am",
 	"approveTool": "a", "rejectTool": "a", "listToolServers": "am",
+	"listSkillRuns": "am", "createSkillRun": "am", "getSkillRun": "am", "deleteSkillRun": "am", "cancelSkillRun": "am",
 	"listDatasets": "am", "createDataset": "am", "getDataset": "am", "deleteDataset": "am",
 	"createDatasetVersion": "am", "getDatasetRows": "am",
 	"listBenchmarks": "am", "createBenchmark": "am", "estimateBenchmark": "am", "getBenchmark": "am",

@@ -368,6 +368,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	}
 	queue.Start(context.WithoutCancel(ctx))
 	bench.Start(context.WithoutCancel(ctx))
+	g.skills.Start(context.WithoutCancel(ctx))
 	log.Info("gateway started",
 		"data_addr", g.dataAddr(),
 		"admin_addr", g.adminAddr(),
@@ -394,8 +395,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	jctx, jcancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer jcancel()
 	var stopping sync.WaitGroup
-	stopping.Add(1)
+	stopping.Add(2)
 	go func() { defer stopping.Done(); bench.Stop(jctx) }()
+	go func() { defer stopping.Done(); g.skills.Stop(jctx) }()
 	queue.Stop(jctx)
 	stopping.Wait()
 	log.Info("gateway stopped")

@@ -14,12 +14,15 @@ import (
 	"github.com/zapway/zapway/internal/dataplane"
 	"github.com/zapway/zapway/internal/health"
 	"github.com/zapway/zapway/internal/mcp"
+	"github.com/zapway/zapway/internal/skillrun"
+	"github.com/zapway/zapway/internal/tools"
 )
 
 // gateway owns the two listeners and their lifecycle.
 type gateway struct {
 	dp      *dataplane.Gateway
 	mcp     *mcp.Gateway
+	skills  *skillrun.Runner
 	cfg     config
 	log     *slog.Logger
 	ready   *health.Readiness
@@ -64,13 +67,21 @@ func newGateway(cfg config, log *slog.Logger, deps dataplane.Deps, adm admin.Dep
 	if adm.PublicURL == "" {
 		adm.PublicURL = cfg.PublicURL
 	}
+	catalog := tools.New(tools.Config{Store: adm.Store, Cipher: adm.Cipher, Gateway: dp, MCP: mcpGateway,
+		Guard: deps.Options.Guard, Pricing: adm.Pricing, Logger: deps.Logger})
+	// Skill runs are started by main, which also stops them.
+	runner := skillrun.New(skillrun.Config{Store: adm.Store, Cipher: adm.Cipher, Gateway: dp, Tools: catalog, Logger: deps.Logger})
+	if adm.SkillRuns == nil {
+		adm.SkillRuns = runner
+	}
 	errLog := slog.NewLogLogger(log.Handler(), slog.LevelWarn)
 	return &gateway{
-		cfg:   cfg,
-		log:   log,
-		ready: ready,
-		dp:    dp,
-		mcp:   mcpGateway,
+		cfg:    cfg,
+		log:    log,
+		ready:  ready,
+		dp:     dp,
+		mcp:    mcpGateway,
+		skills: runner,
 		// No ReadTimeout or WriteTimeout on the data plane: streaming
 		// responses must not be cut by a server-wide write deadline.
 		data: &http.Server{

@@ -2187,6 +2187,97 @@ paths:
         "429": {$ref: "#/components/responses/Error"}
         "502": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /skill-runs:
+    get:
+      tags: [skills]
+      operationId: listSkillRuns
+      x-roles: [admin, member]
+      summary: The newest skill runs the caller may see
+      parameters:
+        - {name: skill_id, in: query, schema: {type: string}}
+      responses:
+        "200":
+          description: Runs, newest first, at most 100
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SkillRunList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      tags: [skills]
+      operationId: createSkillRun
+      x-roles: [admin, member]
+      summary: Queue a run of a skill version, paid by a virtual key
+      description: >-
+        The key's limits, budget, allow list and guardrails apply. The model
+        must be priced. The run stops at the first of its caps. Refused for a
+        zero retention key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SkillRunCreate"}
+      responses:
+        "202":
+          description: The queued run
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SkillRun"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "429": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /skill-runs/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      tags: [skills]
+      operationId: getSkillRun
+      x-roles: [admin, member]
+      summary: One run with its input, answer and steps
+      responses:
+        "200":
+          description: The run
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SkillRunDetail"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      tags: [skills]
+      operationId: deleteSkillRun
+      x-roles: [admin, member]
+      summary: Remove a finished run and its stored text
+      responses:
+        "204": {description: Removed}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /skill-runs/{id}/cancel:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      tags: [skills]
+      operationId: cancelSkillRun
+      x-roles: [admin, member]
+      summary: Stop a queued or running run
+      responses:
+        "204": {description: Cancelled}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /skills:
     get:
       tags: [skills]
@@ -3669,6 +3760,69 @@ components:
       properties:
         output: { type: string }
         trace: { type: object, additionalProperties: true }
+    SkillRunCreate:
+      type: object
+      required: [skill_id, version, key_id, model, input]
+      properties:
+        skill_id: {type: string}
+        version: {type: integer}
+        key_id: {type: string}
+        model: {type: string}
+        input: {type: string}
+        max_steps: {type: integer, description: "Model calls; 0 means 8, at most 20"}
+        max_tokens: {type: integer, description: "0 means 50000, at most 500000"}
+        max_seconds: {type: integer, description: "0 means 120, at most 600"}
+        max_cost_usd: {type: number, description: "0 means 0.5, at most 100"}
+        fresh: {type: boolean, description: Ask again even if an earlier answer still holds}
+    SkillRun:
+      type: object
+      required: [id, skill_id, skill_name, version, key_id, model, created_by, source, trigger_id, status, stop_reason, cached, tools_used, cost_usd, max_cost_usd, prompt_tokens, completion_tokens, created_at, finished_at]
+      properties:
+        id: {type: string}
+        skill_id: {type: string}
+        skill_name: {type: string}
+        version: {type: integer}
+        key_id: {type: string}
+        model: {type: string}
+        created_by: {type: string}
+        source: {type: string}
+        trigger_id: {type: string}
+        status: {type: string, enum: [queued, running, done, stopped, failed, cancelled]}
+        stop_reason: {type: string}
+        cached: {type: boolean}
+        tools_used: {type: array, items: {type: string}}
+        cost_usd: {type: number}
+        max_cost_usd: {type: number}
+        prompt_tokens: {type: integer}
+        completion_tokens: {type: integer}
+        created_at: {type: string, format: date-time}
+        finished_at: {type: [string, "null"], format: date-time}
+    SkillRunList:
+      type: object
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/SkillRun"}}
+    SkillRunStep:
+      type: object
+      required: [seq, kind, name, status, text, arguments, result, cost_usd, tokens]
+      properties:
+        seq: {type: integer}
+        kind: {type: string, enum: [model, tool]}
+        name: {type: string}
+        status: {type: string, enum: [running, done, error]}
+        text: {type: string}
+        arguments: {type: string}
+        result: {type: string}
+        cost_usd: {type: number}
+        tokens: {type: integer}
+    SkillRunDetail:
+      type: object
+      required: [run, input, output, steps]
+      properties:
+        run: {$ref: "#/components/schemas/SkillRun"}
+        input: {type: string}
+        output: {type: string}
+        steps: {type: array, items: {$ref: "#/components/schemas/SkillRunStep"}}
     Tool:
       type: object
       required: [id, name, kind, description, input_schema, status, method, url, auth_header, has_secret, mcp_server_id, mcp_tool, note, proposed_by, revision, updated_at]
@@ -3688,7 +3842,7 @@ components:
         note: {type: string}
         proposed_by: {type: string}
         revision: {type: integer}
-        updated_at: {type: string, format: date-time, nullable: true}
+        updated_at: {type: [string, "null"], format: date-time}
     ToolList:
       type: object
       required: [data]

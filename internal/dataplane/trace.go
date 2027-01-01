@@ -27,8 +27,8 @@ const (
 
 // startCapture turns request logging on for this request if eff allows it.
 func (c *call) startCapture(eff *policy.Effective) {
-	// A benchmark's prompts and answers are kept only with the benchmark.
-	if !eff.Tracing() || c.source == SourceBenchmark {
+	// A benchmark's or skill run's prompts and answers are kept only with it.
+	if !eff.Tracing() || c.source == SourceBenchmark || c.source == SourceSkill {
 		return
 	}
 	c.capture = true

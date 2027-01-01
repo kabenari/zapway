@@ -17,6 +17,7 @@ import { useTools } from "@/api/toolQueries";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { textarea } from "@/components/fields";
+import { SkillRuns } from "@/components/SkillRuns";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { saveBlob } from "@/lib/saveBlob";
@@ -161,6 +162,7 @@ function Version({ skill, v }: { skill: Skill; v: SkillVersion }) {
       </div>
       <ErrorNotice error={edit.error ?? submit.error ?? approve.error ?? reject.error ?? download.error} />
       {me?.role !== "viewer" && <TryVersion skillId={skill.id} version={v.number} />}
+      {me?.role !== "viewer" && <SkillRuns skillId={skill.id} version={v.number} />}
     </div>
   );
 }

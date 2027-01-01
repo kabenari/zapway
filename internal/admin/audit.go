@@ -119,6 +119,11 @@ var auditedOps = map[string]auditOp{
 	"approveTool": {action: "tool.approve", resource: "tool", idParam: "id"},
 	"rejectTool":  {action: "tool.reject", resource: "tool", idParam: "id"},
 
+	// A run's input is prompt text: never part of an event.
+	"createSkillRun": {action: "skill_run.start", resource: "skill_run", noBody: true},
+	"cancelSkillRun": {action: "skill_run.cancel", resource: "skill_run", idParam: "id"},
+	"deleteSkillRun": {action: "skill_run.delete", resource: "skill_run", idParam: "id"},
+
 	// Dataset bodies are prompt text: never part of an event.
 	"createDataset":        {action: "dataset.create", resource: "dataset", noBody: true},
 	"createDatasetVersion": {action: "dataset.edit", resource: "dataset", idParam: "id", noBody: true},

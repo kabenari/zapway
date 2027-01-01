@@ -4,8 +4,11 @@ package dataplane
 // pays for a run. Everything comes from the snapshot.
 
 import (
+	"errors"
+	"strings"
 	"time"
 
+	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/snapshot"
 )
 
@@ -84,4 +87,22 @@ func sharedIDs(list []*snapshot.SharedBudget) []string {
 		out = append(out, b.ID)
 	}
 	return out
+}
+
+// SourceSkill is the TagSource value of a skill run's model calls. Their bodies
+// are never request logged, and they never count toward a trigger.
+const SourceSkill = "skill"
+
+// SkillPrice reports what model costs a skill run paid by the key. The rules
+// are those of a benchmark: a usable key with complete limits that keeps data,
+// no routing config or required metadata, and a concrete, allowed, priced
+// model. The error is a *BenchmarkRefusal.
+func (g *Gateway) SkillPrice(keyID, model string) (pricing.Rates, error) {
+	rates, err := g.BenchmarkPrice(keyID, "", model)
+	var refusal *BenchmarkRefusal
+	if errors.As(err, &refusal) {
+		words := strings.NewReplacer("run a benchmark", "run a skill", "benchmarks", "skill runs")
+		return pricing.Rates{}, benchRefuse(refusal.Code, words.Replace(refusal.Message))
+	}
+	return rates, err
 }

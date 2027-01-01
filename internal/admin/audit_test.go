@@ -15,6 +15,7 @@ import (
 	"github.com/zapway/zapway/internal/telemetry"
 
 	"github.com/zapway/zapway/internal/admin"
+	"github.com/zapway/zapway/internal/skillrun"
 	"github.com/zapway/zapway/internal/skills"
 	"github.com/zapway/zapway/internal/store"
 )
@@ -86,8 +87,27 @@ func (stubBenchmarks) BenchmarkPrice(string, string, string) (pricing.Rates, err
 	return pricing.NewRates(1, 1), nil
 }
 
+// stubRuns accepts any run of any key in the store.
+type stubRuns struct {
+	stubBenchmarks
+	st store.Store
+}
+
+func (s stubRuns) SkillPrice(string, string) (pricing.Rates, error) {
+	return pricing.NewRates(1, 1), nil
+}
+
+func (s stubRuns) KeyInfo(id string) (dataplane.KeyInfo, bool) {
+	k, err := s.st.GetVirtualKey(context.Background(), id)
+	return dataplane.KeyInfo{KeyID: id, OrgID: k.OrgID}, err == nil
+}
+
 func TestEveryAdminWriteIsAudited(t *testing.T) {
-	f := newFx(t, func(d *admin.Deps, _ *fx) { d.Benchmarks = stubBenchmarks{} })
+	f := newFx(t, func(d *admin.Deps, _ *fx) {
+		d.Benchmarks = stubBenchmarks{}
+		d.Playground = (*dataplane.Gateway)(nil) // only its presence is read here
+		d.SkillRuns = skillrun.New(skillrun.Config{Store: d.Store, Cipher: d.Cipher, Gateway: stubRuns{st: d.Store}})
+	})
 	audited := admin.AuditedOperations()
 	ran := map[string]bool{}
 	known := map[string]bool{}
@@ -284,6 +304,10 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	do("submitSkillVersion", "POST", "/skills/"+skill+"/versions/2/submit", nil, 200)
 	do("approveSkillVersion", "POST", "/skills/"+skill+"/versions/2/approve", nil, 200)
 	do("rejectSkillVersion", "POST", "/skills/"+skill+"/versions/2/reject", map[string]any{"note": "private-note"}, 200)
+	run, _ := do("createSkillRun", "POST", "/skill-runs", map[string]any{"skill_id": skill, "version": 1, "key_id": key,
+		"model": "p/m", "input": "SENTINEL-RUN-INPUT"}, 202)
+	do("cancelSkillRun", "POST", "/skill-runs/"+run+"/cancel", nil, 204)
+	do("deleteSkillRun", "DELETE", "/skill-runs/"+run, nil, 204)
 	do("deleteSkill", "DELETE", "/skills/"+skill, nil, 204)
 	zipped, err := skills.WriteZip("imported", []skills.File{{Path: "SKILL.md", Data: []byte("---\nname: imported\ndescription: d\n---\n")}})
 	if err != nil {

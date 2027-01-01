@@ -11,6 +11,7 @@ import (
 	"github.com/zapway/zapway/internal/benchmark"
 	"github.com/zapway/zapway/internal/datasets"
 	"github.com/zapway/zapway/internal/secrets"
+	"github.com/zapway/zapway/internal/skillrun"
 	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/internal/tools"
@@ -198,6 +199,57 @@ func reencryptCredentials(ctx context.Context, st store.Store, cipher *secrets.C
 			}
 			if err := reseal(c.Answer, benchmark.Label(c.BenchmarkID, c.Row, c.Model), c.BenchmarkID, func(v string) error {
 				return tx.SetBenchmarkAnswer(ctx, c.BenchmarkID, c.Row, c.Model, v)
+			}); err != nil {
+				return err
+			}
+		}
+		// Skill runs' inputs, answers and steps.
+		open := func(sealed, label, what string, set func(string) error) error {
+			if sealed == "" {
+				return nil
+			}
+			total++
+			plain, err := cipher.Open(sealed, label)
+			if err == nil {
+				if k, verr := secrets.CiphertextKeyVersion(sealed); verr == nil && k == cipher.KeyVersion() {
+					return nil
+				}
+				if sealed, err = cipher.Seal(plain, label); err == nil {
+					err = set(sealed)
+				}
+				changed++
+			}
+			if err != nil {
+				return fmt.Errorf("skill run %s: %w", what, err)
+			}
+			return nil
+		}
+		skillRuns, err := tx.ListAllSkillRuns(ctx)
+		if err != nil {
+			return err
+		}
+		for _, run := range skillRuns {
+			input, output := run.Input, run.Output
+			if err := open(run.Input, skillrun.InputLabel(run.ID), run.ID, func(v string) error { input = v; return nil }); err != nil {
+				return err
+			}
+			if err := open(run.Output, skillrun.OutputLabel(run.ID), run.ID, func(v string) error { output = v; return nil }); err != nil {
+				return err
+			}
+			if input != run.Input || output != run.Output {
+				if err := tx.SetSkillRunContent(ctx, run.ID, input, output); err != nil {
+					return err
+				}
+			}
+		}
+		steps, err := tx.ListAllSkillRunSteps(ctx)
+		if err != nil {
+			return err
+		}
+		for _, st := range steps {
+			if err := open(st.Detail, skillrun.StepLabel(st.RunID, st.Seq), st.RunID, func(v string) error {
+				st.Detail = v
+				return tx.SaveSkillRunStep(ctx, st)
 			}); err != nil {
 				return err
 			}
