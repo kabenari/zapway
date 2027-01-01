@@ -31,6 +31,7 @@ type Key struct {
 	// ServiceAccountID is set for a service account's key; UserID is then the
 	// same id.
 	ServiceAccountID string
+	PolicyID         string // its limit policy; "" = none
 	Metadata         json.RawMessage
 	Disabled         bool
 	ExpiresAt        time.Time // zero = never
@@ -195,6 +196,8 @@ type Snapshot struct {
 	keyShared map[string][]*SharedBudget
 	// keyMCP is each key\'s granted MCP servers.
 	keyMCP map[string][]*MCPServer
+	// guardrails are the switched-on guardrails by what they are aimed at.
+	guardrails map[guardrailTarget][]*Guardrail
 
 	// orgModels and orgAliases are the per-org listing indexes, sorted at build.
 	orgModels  map[string][]ModelRef

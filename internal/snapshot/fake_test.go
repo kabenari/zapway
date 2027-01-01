@@ -26,6 +26,8 @@ type fakeData struct {
 	budgets         []store.Budget
 	shared          []store.SharedBudget
 	attached        []store.SharedBudgetAttachment
+	guardrails      []store.Guardrail
+	targets         []store.GuardrailTarget
 }
 
 // fakeSource is an in-memory Source that counts calls, can fail them, and can
@@ -221,6 +223,24 @@ func (f *fakeSource) ListMCPServers(ctx context.Context) ([]store.MCPServer, err
 
 func (f *fakeSource) ListMCPGrants(ctx context.Context) ([]store.MCPGrant, error) {
 	return nil, f.enter(ctx, "ListMCPGrants")
+}
+
+func (f *fakeSource) ListGuardrails(ctx context.Context) ([]store.Guardrail, error) {
+	if err := f.enter(ctx, "ListGuardrails"); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.data.guardrails, nil
+}
+
+func (f *fakeSource) ListGuardrailTargets(ctx context.Context) ([]store.GuardrailTarget, error) {
+	if err := f.enter(ctx, "ListGuardrailTargets"); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.data.targets, nil
 }
 
 func filterOrg[T any](rows []T, orgID string, org func(T) string) []T {

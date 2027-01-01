@@ -144,6 +144,12 @@ var auditedOps = map[string]auditOp{
 	"deleteMCPServer":  {action: "mcp_server.delete", resource: "mcp_server", idParam: "id"},
 	"putKeyMCPServers": {action: "key.mcp_servers_set", resource: "key", idParam: "id"},
 
+	// Sample text and rules are never part of an event.
+	"createGuardrail": {action: "guardrail.create", resource: "guardrail"},
+	"updateGuardrail": {action: "guardrail.update", resource: "guardrail", idParam: "id"},
+	"deleteGuardrail": {action: "guardrail.delete", resource: "guardrail", idParam: "id"},
+	"tryGuardrail":    {action: "guardrail.try", resource: "org", noBody: true},
+
 	"createAlias": {action: "alias.create", resource: "alias"},
 	"updateAlias": {action: "alias.update", resource: "alias", idParam: "id"},
 	"deleteAlias": {action: "alias.delete", resource: "alias", idParam: "id"},
@@ -184,7 +190,7 @@ var auditSafeFields = func() map[string]bool {
 		period limit_usd budgets unlimited_budget budget_ids allowed_models rate_limits rpm tpm
 		policy_id budget_mode denied_models provider_budget_ids request_logging
 		allow deny required_metadata budget_enforcement default_output_reservation tracing zero_retention
-		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool`) {
+		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool template targets scope scope_id`) {
 		m[f] = true
 	}
 	return m

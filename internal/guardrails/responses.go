@@ -6,6 +6,8 @@ package guardrails
 import (
 	"slices"
 	"strings"
+
+	"github.com/zapway/zapway/internal/canonical"
 )
 
 // responsesMeta are the fields of a response object that are settings or
@@ -98,6 +100,11 @@ func (s *Stream) responsesEvent(name string, obj map[string]any, raw []byte) {
 	if v, ok := obj["summary_index"]; ok {
 		part = number(v)
 	}
+	if item, ok := obj["item"].(map[string]any); ok {
+		if t, _ := item["type"].(string); strings.HasSuffix(t, "_call") {
+			s.tools[0] = true
+		}
+	}
 	if rewrites(s.rules) {
 		delete(obj, "obfuscation")
 		if _, ok := obj["logprobs"]; ok {
@@ -138,6 +145,22 @@ func (s *Stream) responsesEvent(name string, obj map[string]any, raw []byte) {
 			s.model = m
 		}
 		s.created = resp["created_at"]
+		if typ == "response.completed" || typ == "response.incomplete" {
+			// The event repeats the reply; one that does not is judged by its deltas.
+			if out, _ := resp["output"].([]any); len(out) == 0 {
+				s.judge(0)
+			} else if !s.judged[0] {
+				s.judged[0] = true
+				w := &walker{rules: s.rules}
+				for _, reply := range replies(canonical.SurfaceResponses, resp) {
+					w.whole(reply)
+				}
+				s.took(w)
+			}
+			if s.terminated {
+				return
+			}
+		}
 		w := &walker{rules: s.rules}
 		w.response(resp)
 		if !s.took(w) {

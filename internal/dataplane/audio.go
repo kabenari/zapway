@@ -68,7 +68,9 @@ func (c *call) noCapture() {
 // spoken. It returns the text to use, and writes the error itself when ok is
 // false.
 func (c *call) guardText(text string) (string, bool) {
-	if !c.guard.HasOutput() {
+	// Not a model's whole reply: rules that judge one do not apply.
+	guard := c.guard.Fragments()
+	if !guard.HasOutput() {
 		return text, true
 	}
 	type message struct {
@@ -88,7 +90,7 @@ func (c *call) guardText(text string) (string, bool) {
 		c.reject(errGuardOutput)
 		return "", false
 	}
-	out, rep, err := c.guard.Output(canonical.SurfaceChatCompletions, raw)
+	out, rep, err := guard.Output(canonical.SurfaceChatCompletions, raw)
 	if err != nil {
 		c.note("output", "blocked")
 		c.reject(errGuardOutput)
@@ -616,7 +618,7 @@ func (c *call) transcriptionReply(l *router.Leaf, req *canonical.TranscriptionRe
 	// The provider's own body repeats the text in places the rules do not read,
 	// so it is used only when there are no output rules.
 	body := resp.Body
-	if c.guard.HasOutput() {
+	if c.guard.Fragments().HasOutput() {
 		body = nil
 	}
 	contentType := "application/json"

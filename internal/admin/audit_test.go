@@ -304,6 +304,17 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	do("approveTool", "POST", "/tools/"+tool+"/approve", map[string]any{"revision": 2}, 200)
 	do("rejectTool", "POST", "/tools/"+tool+"/reject", map[string]any{"revision": 2, "note": "private-note"}, 200)
 	do("deleteTool", "DELETE", "/tools/"+tool, nil, 204)
+	rules := []any{map[string]any{"type": "regex", "pattern": "SENTINEL-RULE", "action": "audit"}}
+	guard, e := do("createGuardrail", "POST", "/guardrails", map[string]any{"name": "mine", "template": "custom", "rules": rules}, 201)
+	if e.Detail.Changes["template"] != "custom" {
+		t.Errorf("createGuardrail event = %+v", e)
+	}
+	_, e = do("updateGuardrail", "PATCH", "/guardrails/"+guard, map[string]any{"enabled": true, "rules": rules}, 200)
+	if e.Detail.Changes["enabled"] != true {
+		t.Errorf("updateGuardrail event = %+v", e)
+	}
+	call("tryGuardrail", f.token, "POST", "/guardrails/try", map[string]any{"rules": rules, "direction": "input", "text": "SENTINEL-TRY"}, 200)
+	do("deleteGuardrail", "DELETE", "/guardrails/"+guard, nil, 204)
 
 	const skillText = "---\nname: triage\ndescription: d\n---\nSENTINEL-SKILL-BODY"
 	skill, _ := do("createSkill", "POST", "/skills", map[string]any{"skill_md": skillText}, 201)
@@ -402,7 +413,7 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	}
 	all := strings.Join(details, "\n") + f.logs.String()
 	for _, secret := range []string{pw1, pw2, pw3, upstream, rotated, mcpSecret, created.Key, session.Token, f.token,
-		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note", "SENTINEL-SKILL-BODY", "SENTINEL-ROW"} {
+		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note", "SENTINEL-SKILL-BODY", "SENTINEL-ROW", "SENTINEL-RULE", "SENTINEL-TRY"} {
 		if strings.Contains(all, secret) {
 			t.Errorf("audit detail or log holds %q", secret)
 		}

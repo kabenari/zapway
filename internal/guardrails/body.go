@@ -48,15 +48,14 @@ func (w *walker) check(s string, fixed bool) string {
 	}
 	if fixed {
 		for i := range w.rules {
-			if w.rules[i].Action == Redact {
-				w.rep.add(&w.rules[i], Block, 0)
-				break
+			if r := &w.rules[i]; r.Action == Redact && slices.ContainsFunc(r.find, func(f finder) bool { return len(f.spans(s)) > 0 }) {
+				w.rep.add(r, Block, 0)
 			}
 		}
 		return s
 	}
 	w.changed = true
-	return apply(s, 0, len(s), spans)
+	return apply(s, 0, len(s), spans, false)
 }
 
 // sizes applies the max_tokens rules to all the text seen.
@@ -265,6 +264,10 @@ func (s *Set) Output(surface canonical.Surface, body []byte) ([]byte, Report, er
 		return unreadable()
 	}
 	w := &walker{rules: s.out}
+	// Judged before any redaction, as a stream is.
+	for _, reply := range replies(surface, top) {
+		w.whole(reply)
+	}
 	var meta []string
 	switch surface {
 	case canonical.SurfaceChatCompletions:

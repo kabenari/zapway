@@ -89,6 +89,7 @@ func (c *call) noteReport(direction string, rep guardrails.Report, stopped strin
 	if rep.Failed {
 		c.note(direction, stopped)
 	}
+	c.hits.add(direction, rep)
 	for _, h := range rep.Hits {
 		verdict := stopped
 		switch h.Action {

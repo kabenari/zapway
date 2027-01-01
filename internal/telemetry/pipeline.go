@@ -157,6 +157,9 @@ type Pipeline struct {
 	ovMu     sync.Mutex
 	overflow *aggregator
 
+	guardMu   sync.Mutex
+	guardHits map[guardHitKey]int64
+
 	emitted, queued, overflowFolded atomic.Int64
 	bodiesDropped, lateEvents       atomic.Int64
 	tagSlicesDropped                atomic.Int64
@@ -178,6 +181,10 @@ type Pipeline struct {
 	finalErr  error           // written by the writer before done closes
 
 	// Owned by the writer goroutine.
+	guardW      GuardrailWriter // nil when the store keeps no guardrail counts
+	guardRetry  time.Time
+	guardPruned time.Time
+
 	agg      *aggregator
 	recent   []store.RecentRequest
 	recentW  RecentWriter // nil when the store keeps no recent requests
@@ -195,7 +202,9 @@ var _ Sink = (*Pipeline)(nil)
 func New(w RollupWriter, o Options) *Pipeline {
 	o = o.withDefaults()
 	recentW, _ := w.(RecentWriter)
+	guardW, _ := w.(GuardrailWriter)
 	return &Pipeline{
+		guardW:   guardW,
 		recentW:  recentW,
 		opts:     o,
 		w:        w,

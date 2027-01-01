@@ -61,7 +61,10 @@ const (
 // Effective policy. Limits combine to the strictest, so no scope can widen
 // another. It does no I/O and never fails: bodies are already parsed. With no
 // bodies it returns the open policy: everything allowed, nothing required.
-func Merge(bodies ...ScopedBody) *Effective {
+func Merge(bodies ...ScopedBody) *Effective { return merge(nil, bodies) }
+
+// merge is Merge with the rules of the named guardrails, which only add.
+func merge(named []guardrails.Rule, bodies []ScopedBody) *Effective {
 	e := &Effective{}
 	var rules []guardrails.Rule
 	for _, sb := range bodies {
@@ -105,7 +108,7 @@ func Merge(bodies ...ScopedBody) *Effective {
 		e.deny = append(e.deny, sb.Body.Deny...)
 		e.required = append(e.required, sb.Body.RequiredMetadata...)
 	}
-	e.guardrails = guardrails.NewSet(rules)
+	e.guardrails = guardrails.NewSet(append(rules, named...))
 	e.deny = sortedUnique(e.deny)
 	e.required = sortedUnique(e.required)
 	return e

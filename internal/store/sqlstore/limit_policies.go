@@ -102,7 +102,11 @@ func (s *Store) UpdateLimitPolicy(ctx context.Context, p store.LimitPolicy) (sto
 // DeleteLimitPolicy implements store.LimitPolicies.
 func (s *Store) DeleteLimitPolicy(ctx context.Context, id string) error {
 	return s.del(ctx, "delete limit policy", func(q *sqlcgen.Queries) (int64, error) {
-		return q.DeleteLimitPolicy(ctx, id)
+		n, err := q.DeleteLimitPolicy(ctx, id)
+		if err != nil || n == 0 {
+			return n, err
+		}
+		return n, q.DeleteGuardrailTargetsForScope(ctx, sqlcgen.DeleteGuardrailTargetsForScopeParams{Scope: string(store.GuardrailPolicy), ScopeID: id})
 	})
 }
 

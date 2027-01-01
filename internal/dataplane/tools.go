@@ -40,6 +40,7 @@ type ToolUse struct {
 	g       *Gateway
 	guard   *guardrails.Set
 	release func()
+	hits    hitSet
 }
 
 // BeginTool admits a tool call of a key: it must be usable, state its limits,
@@ -73,7 +74,10 @@ func (g *Gateway) BeginTool(keyID, metadata string) (*ToolUse, error) {
 }
 
 // Done ends the call.
-func (u *ToolUse) Done() { u.release() }
+func (u *ToolUse) Done() {
+	u.hits.count(u.g.chat.guardHits, "")
+	u.release()
+}
 
 // Arguments runs the input guardrails over a call's arguments, a JSON object,
 // and returns what may be sent to the server.
@@ -90,7 +94,8 @@ func (u *ToolUse) Result(ctx context.Context, raw json.RawMessage) (json.RawMess
 // check presents raw to the guardrails as the arguments of a chat tool call, so
 // they read it string by string and a redaction cannot break the document.
 func (u *ToolUse) check(ctx context.Context, raw json.RawMessage, output bool) (json.RawMessage, error) {
-	if (!output && !u.guard.HasInput()) || (output && !u.guard.HasOutput()) {
+	guard := u.guard.Fragments()
+	if (!output && !guard.HasInput()) || (output && !guard.HasOutput()) {
 		return raw, nil
 	}
 	message := map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{
@@ -106,9 +111,11 @@ func (u *ToolUse) check(ctx context.Context, raw json.RawMessage, output bool) (
 	}
 	var rep guardrails.Report
 	if output {
-		body, rep, err = u.guard.Output(canonical.SurfaceChatCompletions, body)
+		body, rep, err = guard.Output(canonical.SurfaceChatCompletions, body)
+		u.hits.add("output", rep)
 	} else {
-		body, rep, err = u.guard.Input(canonical.SurfaceChatCompletions, body)
+		body, rep, err = guard.Input(canonical.SurfaceChatCompletions, body)
+		u.hits.add("input", rep)
 	}
 	for _, hit := range rep.Hits {
 		u.g.chat.log.InfoContext(ctx, "guardrail", "trace_id", traceIDFrom(ctx), "direction", "mcp",

@@ -50,6 +50,8 @@ type chatHandler struct {
 	// affinity says which target holds a stored /v1/responses reply (D2).
 	affinity *affinity.Table
 	log      *slog.Logger
+	// guardHits counts the named guardrails that matched; nil counts nothing.
+	guardHits GuardrailCounter
 	// unpriced dedupes the "model has no price" warning, one per
 	// (provider type, upstream id). Its keys are bounded by the models in the
 	// config.
@@ -97,6 +99,7 @@ type call struct {
 	// thing they did, for the usage event.
 	guard   *guardrails.Set
 	verdict string
+	hits    hitSet // the named guardrails that matched
 	// stored is where this request's response will live, when the provider
 	// stores it; nil otherwise.
 	stored *affinity.Entry
@@ -129,6 +132,7 @@ func (c *call) finish() {
 	if c.release != nil {
 		defer c.release()
 	}
+	c.countGuard()
 	// A submission that was accepted is not a request yet: the run is.
 	if c.job != nil && c.job.silent() {
 		return
