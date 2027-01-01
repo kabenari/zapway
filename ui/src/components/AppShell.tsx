@@ -26,7 +26,7 @@ export function AppShell() {
   // Members see their own keys, key pages, skills, datasets and benchmarks; viewers have no pages yet.
   const member = user?.role === "member";
   if (user && user.role !== "admin" && !member) return <RoleNotice onSignOut={signOut} />;
-  if (member && !/^\/(keys|skills|datasets|benchmarks)(\/|$)/.test(path)) return <Navigate to="/keys" />;
+  if (member && !/^\/(keys|skills|skill-tools|datasets|benchmarks)(\/|$)/.test(path)) return <Navigate to="/keys" />;
 
   return (
     <div className="min-h-screen md:flex">

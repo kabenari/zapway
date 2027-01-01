@@ -270,6 +270,14 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	do("putKeyMCPServers", "PUT", "/keys/"+key+"/mcp-servers", map[string]any{"server_ids": []string{server}}, 200)
 	do("deleteMCPServer", "DELETE", "/mcp-servers/"+server, nil, 204)
 
+	toolBody := map[string]any{"name": "lookup", "kind": "web", "description": "d", "method": "GET",
+		"url": "https://tools.example.com/x", "secret": mcpSecret}
+	tool, _ := do("createTool", "POST", "/tools", toolBody, 201)
+	do("updateTool", "PUT", "/tools/"+tool, toolBody, 200)
+	do("approveTool", "POST", "/tools/"+tool+"/approve", map[string]any{"revision": 2}, 200)
+	do("rejectTool", "POST", "/tools/"+tool+"/reject", map[string]any{"revision": 2, "note": "private-note"}, 200)
+	do("deleteTool", "DELETE", "/tools/"+tool, nil, 204)
+
 	const skillText = "---\nname: triage\ndescription: d\n---\nSENTINEL-SKILL-BODY"
 	skill, _ := do("createSkill", "POST", "/skills", map[string]any{"skill_md": skillText}, 201)
 	do("createSkillVersion", "POST", "/skills/"+skill+"/versions", map[string]any{"skill_md": skillText}, 201)

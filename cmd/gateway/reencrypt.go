@@ -13,6 +13,7 @@ import (
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/store"
+	"github.com/zapway/zapway/internal/tools"
 )
 
 // runReencrypt is -reencrypt-credentials: it rewrites every provider credential
@@ -106,6 +107,32 @@ func reencryptCredentials(ctx context.Context, st store.Store, cipher *secrets.C
 			}
 			if _, err := tx.UpdateMCPServer(ctx, m); err != nil {
 				return fmt.Errorf("mcp server %s: %w", m.ID, err)
+			}
+			changed++
+		}
+		webTools, err := tx.ListAllTools(ctx)
+		if err != nil {
+			return err
+		}
+		for _, t := range webTools {
+			if t.Secret == "" {
+				continue
+			}
+			total++
+			label := tools.Label(t.ID, t.URL)
+			plain, err := cipher.Open(t.Secret, label)
+			if err != nil {
+				return fmt.Errorf("tool %s: %w", t.ID, err)
+			}
+			if v, err := secrets.CiphertextKeyVersion(t.Secret); err == nil && v == cipher.KeyVersion() {
+				continue
+			}
+			sealed, err := cipher.Seal(plain, label)
+			if err != nil {
+				return fmt.Errorf("tool %s: %w", t.ID, err)
+			}
+			if err := tx.SetToolSecret(ctx, t.ID, sealed); err != nil {
+				return fmt.Errorf("tool %s: %w", t.ID, err)
 			}
 			changed++
 		}

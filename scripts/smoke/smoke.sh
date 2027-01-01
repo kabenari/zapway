@@ -309,6 +309,16 @@ admin_smoke() {
     [[ "$HTTP_CODE" == 200 ]] && pass "skill write and export" || fail "skill export" "HTTP $HTTP_CODE"
     http DELETE "$A/skills/$id_s" "" "$AH"
   else fail "skill create" "HTTP $HTTP_CODE"; fi
+  # WI-68. A tool is proposed, approved and removed; a private address is refused.
+  http POST "$A/tools" '{"name":"smoke_tool","kind":"web","description":"Smoke test.","method":"GET","url":"http://169.254.169.254/x"}' "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "a tool cannot reach a private address" || fail "private tool address" "HTTP $HTTP_CODE"
+  http POST "$A/tools" '{"name":"smoke_tool","kind":"web","description":"Smoke test.","method":"GET","url":"https://example.com/x"}' "$AH"
+  if [[ "$HTTP_CODE" == 201 ]]; then
+    local id_tl; id_tl="$(jq -r '.id' <<<"$HTTP_BODY")"
+    http POST "$A/tools/$id_tl/approve" '{"revision":1}' "$AH"
+    [[ "$HTTP_CODE" == 200 && "$(jq -r '.status' <<<"$HTTP_BODY")" == approved ]] && pass "tool propose and approve" || fail "tool approve" "HTTP $HTTP_CODE: $(short_err)"
+    http DELETE "$A/tools/$id_tl" "" "$AH"
+  else fail "tool propose" "HTTP $HTTP_CODE: $(short_err)"; fi
   [[ -n "$id_k" ]] && http DELETE "$A/keys/$id_k" "" "$AH"
   [[ -n "$id_p" ]] && http DELETE "$A/providers/$id_p" "" "$AH"
   http POST "$A/auth/logout" "" "$AH"

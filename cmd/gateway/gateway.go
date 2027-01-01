@@ -19,6 +19,7 @@ import (
 // gateway owns the two listeners and their lifecycle.
 type gateway struct {
 	dp      *dataplane.Gateway
+	mcp     *mcp.Gateway
 	cfg     config
 	log     *slog.Logger
 	ready   *health.Readiness
@@ -56,9 +57,9 @@ func newGateway(cfg config, log *slog.Logger, deps dataplane.Deps, adm admin.Dep
 	if adm.Benchmarks == nil {
 		adm.Benchmarks = dp
 	}
-	tools := mcp.New(dp, deps.Options.Guard, deps.Logger) // /mcp and the playground
+	mcpGateway := mcp.New(dp, deps.Options.Guard, deps.Logger) // /mcp and the playground
 	if adm.MCP == nil {
-		adm.MCP = tools
+		adm.MCP = mcpGateway
 	}
 	if adm.PublicURL == "" {
 		adm.PublicURL = cfg.PublicURL
@@ -69,6 +70,7 @@ func newGateway(cfg config, log *slog.Logger, deps dataplane.Deps, adm admin.Dep
 		log:   log,
 		ready: ready,
 		dp:    dp,
+		mcp:   mcpGateway,
 		// No ReadTimeout or WriteTimeout on the data plane: streaming
 		// responses must not be cut by a server-wide write deadline.
 		data: &http.Server{

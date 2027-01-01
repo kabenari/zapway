@@ -19,6 +19,7 @@ import { KeyPage } from "@/pages/KeyPage";
 import { OverviewPage } from "@/pages/OverviewPage";
 import { MCPPage } from "@/pages/MCPPage";
 import { SkillsPage } from "@/pages/SkillsPage";
+import { ToolsPage } from "@/pages/ToolsPage";
 import { DatasetsPage } from "@/pages/DatasetsPage";
 import { BenchmarksPage } from "@/pages/BenchmarksPage";
 import { BenchmarkPage } from "@/pages/BenchmarkPage";
@@ -117,6 +118,7 @@ const playgroundRoute = createRoute({
   component: PlaygroundPage,
 });
 
+const toolsRoute = createRoute({ getParentRoute: () => appRoute, path: "/skill-tools", component: ToolsPage });
 const mcpRoute = createRoute({ getParentRoute: () => appRoute, path: "/mcp-servers", component: MCPPage });
 
 const skillsRoute = createRoute({ getParentRoute: () => appRoute, path: "/skills", component: SkillsPage });
@@ -134,7 +136,7 @@ const benchmarkRoute = createRoute({ getParentRoute: () => appRoute, path: "/ben
 const routeTree = rootRoute.addChildren([
   loginRoute,
   indexRoute,
-  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, securityRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute, mcpRoute, skillsRoute, datasetsRoute, benchmarksRoute, benchmarkRoute]),
+  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, securityRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute, mcpRoute, skillsRoute, toolsRoute, datasetsRoute, benchmarksRoute, benchmarkRoute]),
 ]);
 
 declare module "@tanstack/react-router" {

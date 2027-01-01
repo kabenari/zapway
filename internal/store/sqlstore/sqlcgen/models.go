@@ -388,6 +388,29 @@ type TeamMember struct {
 	CreatedAt int64
 }
 
+type Tool struct {
+	ID          string
+	OrgID       string
+	Name        string
+	Kind        string
+	Description string
+	InputSchema string
+	Method      string
+	Url         string
+	AuthHeader  string
+	Secret      string
+	McpServerID string
+	McpTool     string
+	Status      string
+	Note        string
+	ProposedBy  string
+	DecidedBy   string
+	Revision    int64
+	CreatedAt   int64
+	UpdatedAt   int64
+	DecidedAt   int64
+}
+
 type UsageRollup struct {
 	Granularity     string
 	BucketStart     int64
