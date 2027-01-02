@@ -69,8 +69,11 @@ type jobCall struct {
 	reserveOnly bool // stop after admission
 	replay      bool
 	judge       bool // an AI judge's question: no guardrail applies
-	timeout     time.Duration
-	source      string // "" = SourceJob
+	// forRoute marks the label call of smart routing: it takes the key's
+	// budget but none of its rate, token or parallel limits.
+	forRoute bool
+	timeout  time.Duration
+	source   string // "" = SourceJob
 
 	body []byte         // the request after input guardrails (reserveOnly)
 	held *policy.Ticket // the reservation (reserveOnly)
@@ -114,7 +117,7 @@ func (c *call) hold(tk *policy.Ticket) bool {
 	return true
 }
 
-func (c *call) budgetOnly() bool { return c.job != nil && c.job.replay }
+func (c *call) budgetOnly() bool { return c.job != nil && (c.job.replay || c.job.forRoute) }
 
 // jobTimeout gives a job's attempts longer than a waiting client gets.
 func (c *call) jobTimeout(plan *router.Plan) {

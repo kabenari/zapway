@@ -153,7 +153,7 @@ func (c *call) runDecision() {
 	rates, providers, _ := h.planPricing(plan)
 	plan, ok = c.admit(snap, key, req.Model, plan, in, policy.AdmitRequest{
 		Snap: snap, Key: key, Eff: eff, Rates: rates, Providers: providers,
-		NoOutput: true, InputTokens: estimated,
+		NoOutput: true, InputTokens: estimated, BudgetOnly: c.budgetOnly(),
 	})
 	if !ok {
 		return
@@ -166,6 +166,7 @@ func (c *call) runDecision() {
 		up.Model = l.Model.UpstreamID
 		var err error
 		resp, err = h.targets.get(snap, l.Provider).decider.Decide(ctx, &up)
+		c.attemptErr = err
 		c.maybeBilled = c.maybeBilled || !refusedUnbilled(err)
 		return err
 	}))

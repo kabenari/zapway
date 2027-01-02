@@ -102,6 +102,11 @@ func (s *Store) PruneRequestTypes(ctx context.Context, before time.Time) (int64,
 		if n, err = q.DeleteRequestLabelsBefore(ctx, before.UnixMilli()); err != nil {
 			return err
 		}
+		picks, err := q.DeleteRoutePicksBefore(ctx, before.UnixMilli())
+		if err != nil {
+			return err
+		}
+		n += picks
 		return q.DeleteRequestTypeSpendBefore(ctx, before.UTC().Format(time.DateOnly))
 	})
 	return n, err
@@ -137,4 +142,73 @@ func (s *Store) GetRequestTypeSpend(ctx context.Context, orgID, day string) (int
 		return 0, s.d.mapErr("get request type spend", err)
 	}
 	return n, nil
+}
+
+func routePickFrom(r sqlcgen.RoutePick) store.RoutePick {
+	return store.RoutePick{ID: r.ID, OrgID: r.OrgID, CreatedAt: fromMS(r.CreatedAt), TraceID: r.TraceID, ConfigID: r.ConfigID,
+		KeyID: r.KeyID, TeamID: r.TeamID, Reason: r.Reason, Kind: r.Kind, KindConfidence: r.KindConfidence,
+		Difficulty: r.Difficulty, DifficultyConfidence: r.DifficultyConfidence, Target: r.Target, Provider: r.Provider,
+		Model: r.Model, LabelModel: r.LabelModel, LabelCostNanoUSD: r.LabelCostNanousd, LabelMillis: r.LabelMs}
+}
+
+// AddRoutePick implements store.RequestTypes.
+func (s *Store) AddRoutePick(ctx context.Context, p store.RoutePick) error {
+	for field, x := range map[string]string{"org_id": p.OrgID, "config_id": p.ConfigID, "key_id": p.KeyID,
+		"reason": p.Reason, "target": p.Target} {
+		if err := required(field, x); err != nil {
+			return fmt.Errorf("add route pick: %w", err)
+		}
+	}
+	return s.write(ctx, "add route pick", false, func(q *sqlcgen.Queries) error {
+		return q.AddRoutePick(ctx, sqlcgen.AddRoutePickParams{ID: idOr(p.ID, store.PrefixRoutePick), OrgID: p.OrgID,
+			CreatedAt: tsOr(p.CreatedAt, s.now()), TraceID: p.TraceID, ConfigID: p.ConfigID, KeyID: p.KeyID, TeamID: p.TeamID,
+			Reason: p.Reason, Kind: cleanText(p.Kind), KindConfidence: p.KindConfidence, Difficulty: cleanText(p.Difficulty),
+			DifficultyConfidence: p.DifficultyConfidence, Target: cleanText(p.Target), Provider: cleanText(p.Provider),
+			Model: cleanText(p.Model), LabelModel: cleanText(p.LabelModel), LabelCostNanousd: p.LabelCostNanoUSD,
+			LabelMs: p.LabelMillis})
+	})
+}
+
+// ListRoutePicks implements store.RequestTypes.
+func (s *Store) ListRoutePicks(ctx context.Context, orgID, configID string, limit int) ([]store.RoutePick, error) {
+	all := int64(0)
+	if configID == "" {
+		all = 1
+	}
+	rows, err := s.r.ListRoutePicks(ctx, sqlcgen.ListRoutePicksParams{OrgID: orgID, ConfigID: configID, AnyConfig: all,
+		Max: int64(limit)})
+	return many(s.d, "list route picks", rows, err, routePickFrom)
+}
+
+// SummarizeRoutePicks implements store.RequestTypes. The 95th percentile is the
+// nearest rank.
+func (s *Store) SummarizeRoutePicks(ctx context.Context, orgID, configID string, from, to time.Time) (store.RoutePickSummary, error) {
+	var out store.RoutePickSummary
+	since, until := from.UnixMilli(), to.UnixMilli()
+	fail := func(err error) (store.RoutePickSummary, error) {
+		return store.RoutePickSummary{}, s.d.mapErr("summarize route picks", err)
+	}
+	groups, err := s.r.GroupRoutePicks(ctx, sqlcgen.GroupRoutePicksParams{OrgID: orgID, ConfigID: configID, Since: since, Until: until})
+	if err != nil {
+		return fail(err)
+	}
+	for _, g := range groups {
+		out.Groups = append(out.Groups, store.RoutePickGroup{Reason: g.Reason, Target: g.Target, Count: g.Picks,
+			LabelCostNanoUSD: g.CostNanousd})
+	}
+	delays, err := s.r.CountRoutePickDelays(ctx, sqlcgen.CountRoutePickDelaysParams{OrgID: orgID, ConfigID: configID, Since: since, Until: until})
+	if err != nil {
+		return fail(err)
+	}
+	if delays.Asked == 0 {
+		return out, nil
+	}
+	out.Asked, out.MeanLabelMillis = delays.Asked, delays.TotalMs/delays.Asked
+	out.P95LabelMillis, err = s.r.GetRoutePickDelayAt(ctx, sqlcgen.GetRoutePickDelayAtParams{OrgID: orgID, ConfigID: configID,
+		Since: since, Until: until, Skip: (delays.Asked*95+99)/100 - 1})
+	// A prune between the two reads leaves the percentile unknown, not wrong.
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fail(err)
+	}
+	return out, nil
 }

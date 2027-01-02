@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -598,4 +599,67 @@ func TestBenchmarkChangesNothing(t *testing.T) {
 	if runs, err := b.pgFx.st.ListBenchmarks(t.Context(), b.pgFx.orgID); err != nil || len(runs) != 0 {
 		t.Errorf("runs left = %d, %v", len(runs), err)
 	}
+}
+
+// A run of a smart config takes its models from the targets, asks for one label
+// a row as the key, and reports the three ways of choosing.
+func TestBenchmarkOfASmartConfig(t *testing.T) {
+	b := newBenchFx(t)
+	decider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"model":"up","answers":[{"type":"choice","name":"difficulty","choice":"simple","confidence":0.9},{"type":"choice","name":"kind","choice":"chat","confidence":0.9}],"usage":{"input_tokens":100,"output_tokens":10}}`)
+	}))
+	t.Cleanup(decider.Close)
+	prov := b.pgFx.must(b.pgFx.do("POST", apiBase+"/providers", map[string]any{"slug": "dec", "type": "openai", "base_url": decider.URL + "/v1"}), 201)
+	b.pgFx.must(b.pgFx.do("POST", apiBase+"/providers/"+prov+"/credentials", map[string]any{"secret": "sk-test-decider"}), 201)
+	b.pgFx.must(b.pgFx.do("POST", apiBase+"/models", map[string]any{"provider_id": prov, "name": "m",
+		"pricing_override": map[string]any{"input_per_mtok": 2, "output_per_mtok": 0}}), 201)
+	answers := []map[string]string{{"value": "simple", "description": "d"}, {"value": "hard", "description": "d"}}
+	kinds := []map[string]string{{"value": "chat", "description": "d"}, {"value": "code", "description": "d"}}
+	cfg := b.pgFx.must(b.pgFx.do("POST", apiBase+"/configs", map[string]any{"name": "smart", "body": map[string]any{
+		"strategy": map[string]any{"mode": "smart", "smart": map[string]any{
+			"decision": map[string]any{"model": "dec/m", "receivers": []string{"dec"}},
+			"share":    0, "default": "big",
+			"answers": map[string]any{"difficulty": answers, "kinds": kinds},
+			"table":   map[string]any{"chat": map[string]string{"simple": "small"}}}},
+		"targets": []any{map[string]any{"name": "small", "model": "pg/a", "max_input_tokens": 1000},
+			map[string]any{"name": "big", "model": "pg/b"}},
+	}}), 201)
+	b.publishUsage()
+
+	d := b.run(map[string]any{"smart_config_id": cfg, "models": []string{}})
+	got := d
+	if d.Status != "done" || len(d.Report.Models) != 2 {
+		t.Fatalf("run = %+v", d)
+	}
+	smart := got.Report.Smart
+	if smart == nil || smart.ComparedRows != rows || smart.Lines[0].Quality == nil || *smart.Lines[0].Quality != 1 || *smart.Lines[1].Quality != 0 {
+		t.Fatalf("smart = %+v", smart)
+	}
+	// Each row: pg/a's 10+2x5 tokens at 1 and 2 USD, and a label of 100 at 2.
+	if want := float64(rows*(20_000+200_000)) / 1e9; smart.Lines[0].CostUSD != want {
+		t.Errorf("smart cost %v, want %v", smart.Lines[0].CostUSD, want)
+	}
+	labels := 0
+	for _, ev := range b.usage.all {
+		if ev.Surface == "decisions" {
+			labels++
+		}
+	}
+	if labels != rows {
+		t.Errorf("%d label calls", labels)
+	}
+	// A run of chosen models is as before: no decision call, no smart report.
+	plain := b.run(map[string]any{})
+	after := 0
+	for _, ev := range b.usage.all {
+		if ev.Surface == "decisions" {
+			after++
+		}
+	}
+	if plain.Status != "done" || plain.Report.Smart != nil || after != labels {
+		t.Errorf("plain run = %s, %d decision calls", plain.Status, after-labels)
+	}
+	// A config of another mode is not one to test.
+	b.pgFx.must(b.pgFx.do("POST", apiBase+"/benchmarks", b.input(map[string]any{"smart_config_id": b.cfgID})), 400)
 }

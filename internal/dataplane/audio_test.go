@@ -62,6 +62,7 @@ func (e *env) addVendor(slug, typ, settings, override string, h http.HandlerFunc
 		v.paths = append(v.paths, r.URL.Path)
 		v.bodies = append(v.bodies, string(b))
 		v.mu.Unlock()
+		r.Body = io.NopCloser(bytes.NewReader(b))
 		h(w, r)
 	}))
 	e.t.Cleanup(srv.Close)

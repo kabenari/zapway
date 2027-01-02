@@ -1,7 +1,6 @@
 package benchmark
 
 import (
-	"math"
 	"slices"
 
 	"github.com/zapway/zapway/internal/datasets"
@@ -61,6 +60,8 @@ type Report struct {
 	JudgeCostUSD   float64       `json:"judge_cost_usd"`
 	UnconfirmedUSD float64       `json:"unconfirmed_usd"`
 	Rows           []RowReport   `json:"rows"`
+	// Smart is set for a run of a smart config.
+	Smart *SmartReport `json:"smart,omitempty"`
 }
 
 func usd(nano int64) float64 { return float64(nano) / 1e9 }
@@ -121,16 +122,20 @@ func BuildReport(s Settings, rows []datasets.Row, results []store.BenchmarkResul
 		}
 	}
 	out.CostUSD, out.JudgeCostUSD, out.UnconfirmedUSD = usd(cost), usd(judge), usd(unconfirmed)
-	compare(&out)
+	rowsCompared, scores := compare(&out)
+	if s.Smart != nil {
+		out.Smart = smartReport(s, rows, results, rowsCompared, scores)
+	}
 	return out
 }
 
 // compare scores the models over the rows all of them finished, a failed call
 // counting as 0, and names a winner only when its lead is clear.
-func compare(out *Report) {
-	scores := make([][]float64, len(out.Models))
+// It returns the rows compared and each model's score on them.
+func compare(out *Report) (compared []int, scores [][]float64) {
+	scores = make([][]float64, len(out.Models))
 rows:
-	for _, r := range out.Rows {
+	for at, r := range out.Rows {
 		row := make([]float64, len(r.Cells))
 		for m, c := range r.Cells {
 			switch {
@@ -145,6 +150,7 @@ rows:
 		if !slices.ContainsFunc(r.Cells, func(c Cell) bool { return c.Status == store.ResultDone }) {
 			continue
 		}
+		compared = append(compared, at)
 		for m, v := range row {
 			scores[m] = append(scores[m], v)
 		}
@@ -152,7 +158,7 @@ rows:
 	n := len(scores[0])
 	out.ComparedRows = n
 	if n == 0 {
-		return
+		return compared, scores
 	}
 	best := 0
 	means := make([]float64, len(scores))
@@ -167,23 +173,12 @@ rows:
 			best = m
 		}
 	}
-	if n < minRows {
-		return
-	}
-	for m, s := range scores {
-		if m == best {
-			continue
-		}
-		lead := means[best] - means[m]
-		var ss float64
-		for i := range s {
-			d := scores[best][i] - s[i] - lead
-			ss += d * d
-		}
-		if lead <= max(minLead, 1.96*math.Sqrt(ss/float64(n-1)/float64(n))) {
-			return
+	for m := range scores {
+		if m != best && !clearLead(scores[best], scores[m]) {
+			return compared, scores
 		}
 	}
 	out.Winner = out.Models[best].Model
 	out.Verdict = out.Winner + " scored higher"
+	return compared, scores
 }

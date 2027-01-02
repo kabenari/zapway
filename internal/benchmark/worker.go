@@ -15,9 +15,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/dataplane"
 	"github.com/zapway/zapway/internal/datasets"
 	"github.com/zapway/zapway/internal/pricing"
+	"github.com/zapway/zapway/internal/reqtypes/ask"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/internal/telemetry"
@@ -29,6 +31,9 @@ type Gateway interface {
 	RunAsKey(ctx context.Context, w http.ResponseWriter, r dataplane.JobRequest) (telemetry.Event, error)
 	BenchmarkKey(keyID, teamID string) error
 	BenchmarkPrice(keyID, teamID, model string) (pricing.Rates, error)
+	// LabelForBenchmark asks a decision model one /v1/decisions request as
+	// the key, with no time limit but timeout.
+	LabelForBenchmark(ctx context.Context, keyID, traceID string, body []byte, timeout time.Duration) (int, []byte, telemetry.Event, error)
 }
 
 // Store is what the worker reads and writes: benchmarks, and the rows of one
@@ -246,18 +251,23 @@ func (r *Runner) run(ctx, callCtx context.Context, b store.Benchmark) error {
 	run := &attempt{r: r, b: b, s: s, spent: spent, ctx: ctx, callCtx: callCtx, record: record, lost: &lost}
 	for i := range results {
 		c := results[i]
-		if c.Status != store.ResultPending || c.Row >= len(rows) || c.Model >= len(s.Models) {
+		if c.Status != store.ResultPending || c.Row >= len(rows) || c.Model >= s.columns() {
 			continue
 		}
 		var h halt
-		err := run.cell(rows[c.Row], c)
+		var err error
+		if c.Model == len(s.Models) {
+			err = run.label(rows[c.Row], c)
+		} else {
+			err = run.cell(rows[c.Row], c)
+		}
 		switch {
 		case errors.Is(err, errLeave):
 			return r.c.Store.ReleaseBenchmark(record, b.ID)
 		case errors.As(err, &h):
 			// A cap or budget stop is always partial; another reason with no
 			// answer at all is a failure.
-			status, err := r.outcome(record, b.ID)
+			status, err := r.outcome(record, b.ID, len(s.Models))
 			if err != nil {
 				return err
 			}
@@ -269,7 +279,7 @@ func (r *Runner) run(ctx, callCtx context.Context, b store.Benchmark) error {
 			return err
 		}
 	}
-	status, err := r.outcome(record, b.ID)
+	status, err := r.outcome(record, b.ID, len(s.Models))
 	if err != nil {
 		return err
 	}
@@ -285,7 +295,8 @@ func (r *Runner) run(ctx, callCtx context.Context, b store.Benchmark) error {
 
 // outcome is what a run that stopped here amounts to: failed without a single
 // answer, partial with cells missing, else done.
-func (r *Runner) outcome(ctx context.Context, id string) (store.BenchmarkStatus, error) {
+// A label's result is not a model's answer.
+func (r *Runner) outcome(ctx context.Context, id string, models int) (store.BenchmarkStatus, error) {
 	results, err := r.c.Store.ListBenchmarkResults(ctx, id)
 	if err != nil {
 		return "", err
@@ -294,7 +305,7 @@ func (r *Runner) outcome(ctx context.Context, id string) (store.BenchmarkStatus,
 	for _, c := range results {
 		switch c.Status {
 		case store.ResultDone:
-			answered = true
+			answered = answered || c.Model < models
 		case store.ResultError:
 		default:
 			missing = true
@@ -548,4 +559,88 @@ func (a *attempt) judge(row datasets.Row, answer string, rates pricing.Rates, c 
 		return unscored("judge_unreadable")
 	}
 	return unscored("")
+}
+
+// label asks what a row is, once per decision model until one answers, and
+// records it as the row's last result. A row the local rules keep in is not
+// sent, as a live request would not be.
+func (a *attempt) label(row datasets.Row, c store.BenchmarkResult) error {
+	if a.ctx.Err() != nil || a.lost.Load() {
+		return errLeave
+	}
+	running, err := a.r.c.Store.ExtendBenchmarkLease(a.record, a.b.ID, a.r.c.Now().Add(a.r.c.Lease))
+	if err != nil {
+		return err
+	}
+	if !running {
+		return errLeave
+	}
+	text, send := a.s.labelText(row)
+	sm := a.s.Smart
+	var models []string
+	var worst int64
+	for _, m := range []string{sm.Model, sm.Backup} {
+		if !send || m == "" {
+			continue
+		}
+		rates, err := a.r.c.Gateway.BenchmarkPrice(a.b.KeyID, a.b.TeamID, m)
+		var no *dataplane.BenchmarkRefusal
+		if errors.As(err, &no) {
+			return halt{no.Code}
+		}
+		if err != nil {
+			return err
+		}
+		models = append(models, m)
+		worst += cost(rates, a.s.labelBound(row), labelOutput)
+	}
+	if a.spent+worst > a.b.CostCapNano {
+		return halt{"cost_cap"}
+	}
+	won, err := a.r.c.Store.StartBenchmarkResult(a.record, a.b.ID, c.Row, c.Model, worst)
+	if err != nil || !won {
+		return err
+	}
+	got := label{Private: !send}
+	c.Status, c.ReservedNano, c.ErrorCode = store.ResultDone, 0, ""
+	for _, m := range models {
+		body, err := ask.Body(m, text, sm.Answers)
+		if err != nil {
+			return err
+		}
+		status, reply, ev, err := a.r.c.Gateway.LabelForBenchmark(a.callCtx, a.b.KeyID, rand.Text(), body, a.r.c.Timeout)
+		if err != nil {
+			return err
+		}
+		c.CostNano += ev.CostNanoUSD
+		a.spent += ev.CostNanoUSD
+		c.LatencyMilli += int(ev.Latency.Milliseconds())
+		c.PromptTokens += ev.Usage.PromptTokens
+		c.CompletionTokens += ev.Usage.CompletionTokens
+		var resp canonical.DecisionResponse
+		if status == http.StatusOK && json.Unmarshal(reply, &resp) == nil && len(resp.Answers) == 2 {
+			var ok1, ok2 bool
+			got.Difficulty, got.DifficultyConfidence, ok1 = ask.Read(resp.Answers[0], sm.Answers.Difficulty)
+			got.Kind, got.KindConfidence, ok2 = ask.Read(resp.Answers[1], sm.Answers.Kinds)
+			if ok1 && ok2 {
+				c.Status, c.ErrorCode = store.ResultDone, ""
+				break
+			}
+		}
+		if a.callCtx.Err() != nil {
+			return errLeave
+		}
+		c.Status, c.ErrorCode, got = store.ResultError, ev.ErrorKind, label{}
+		if c.ErrorCode == "" {
+			c.ErrorCode = "failed"
+		}
+	}
+	plain, err := json.Marshal(got)
+	if err != nil {
+		return err
+	}
+	if c.Answer, err = a.r.c.Cipher.Seal(plain, Label(a.b.ID, c.Row, c.Model)); err != nil {
+		return err
+	}
+	return a.r.c.Store.SaveBenchmarkResult(a.record, c)
 }

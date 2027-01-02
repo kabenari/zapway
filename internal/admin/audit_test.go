@@ -89,6 +89,10 @@ func (stubBenchmarks) BenchmarkPrice(string, string, string) (pricing.Rates, err
 	return pricing.NewRates(1, 1), nil
 }
 
+func (stubBenchmarks) LabelForBenchmark(context.Context, string, string, []byte, time.Duration) (int, []byte, telemetry.Event, error) {
+	return http.StatusOK, nil, telemetry.Event{}, nil
+}
+
 // stubRuns accepts any run of any key in the store.
 type stubRuns struct {
 	stubBenchmarks

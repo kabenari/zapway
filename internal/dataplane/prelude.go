@@ -58,7 +58,7 @@ func (c *call) authPolicy() (snap *snapshot.Snapshot, key *snapshot.Key, eff *po
 		c.reject(errJobZeroRetention)
 		return nil, nil, nil, false
 	}
-	if !c.acquire(key, eff) {
+	if (c.job == nil || !c.job.forRoute) && !c.acquire(key, eff) {
 		return nil, nil, nil, false
 	}
 	c.startCapture(eff)

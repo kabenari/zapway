@@ -91,6 +91,48 @@ function Summary({ run }: { run: BenchmarkDetail }) {
   );
 }
 
+const lines: Record<string, string> = {
+  smart: "Smart routing",
+  default: "Default model only",
+  random_at_same_cost: "Random picks at the same cost",
+};
+
+/** SmartLines sets smart routing beside the default and beside random picks. */
+function SmartLines({ smart }: { smart: NonNullable<BenchmarkDetail["report"]["smart"]> }) {
+  return (
+    <section aria-label="Smart routing" className="space-y-2">
+      <h2 className="text-lg font-semibold">Smart routing</h2>
+      <p className="text-sm">
+        {smart.verdict === "no clear winner" ? "No clear winner." : `${smart.verdict.charAt(0).toUpperCase()}${smart.verdict.slice(1)}.`}{" "}
+        Compared on {smart.compared_rows} rows.
+      </p>
+      <Table aria-label="Smart routing compared">
+        <THead>
+          <TR>
+            <TH>Choice</TH>
+            <TH>Quality</TH>
+            <TH>Cost</TH>
+            <TH>Latency (average)</TH>
+          </TR>
+        </THead>
+        <TBody>
+          {smart.lines.map((l) => {
+            const missing = l.name === "random_at_same_cost" && !smart.random_reachable;
+            return (
+              <TR key={l.name}>
+                <TD>{lines[l.name] ?? l.name}</TD>
+                <TD>{missing ? "no random mix costs that much" : percent(l.quality)}</TD>
+                <TD>{missing ? "-" : money(l.cost_usd)}</TD>
+                <TD>{missing ? "-" : `${l.latency_avg_ms} ms`}</TD>
+              </TR>
+            );
+          })}
+        </TBody>
+      </Table>
+    </section>
+  );
+}
+
 function Rows({ run }: { run: BenchmarkDetail }) {
   const [page, setPage] = useState(0);
   const rows = run.report.rows;
@@ -197,6 +239,7 @@ export function BenchmarkPage() {
             </span>
           </p>
           <Summary run={data} />
+          {data.report.smart && <SmartLines smart={data.report.smart} />}
           <Rows run={data} />
         </>
       )}

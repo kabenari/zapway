@@ -61,7 +61,43 @@ type RequestLabel struct {
 	LabelCostNanoUSD, LabelMillis int64
 }
 
-// RequestTypes stores request type labelling. The request path never calls it.
+// PrefixRoutePick starts the id of a route pick.
+const PrefixRoutePick = "rtpk"
+
+// RoutePick is how a smart config routed one request (WI-88). It holds no text.
+type RoutePick struct {
+	ID, OrgID                     string
+	CreatedAt                     time.Time
+	TraceID, ConfigID             string
+	KeyID, TeamID                 string
+	Reason                        string
+	Kind                          string
+	KindConfidence                float64
+	Difficulty                    string
+	DifficultyConfidence          float64
+	Target, Provider, Model       string
+	LabelModel                    string
+	LabelCostNanoUSD, LabelMillis int64 // millis is the delay the label added
+}
+
+// RoutePickGroup is the picks of one reason and target.
+type RoutePickGroup struct {
+	Reason, Target   string
+	Count            int64
+	LabelCostNanoUSD int64
+}
+
+// RoutePickSummary totals the picks of a config over a range. The delay figures
+// are of the requests that asked a decision model.
+type RoutePickSummary struct {
+	Groups          []RoutePickGroup
+	Asked           int64
+	MeanLabelMillis int64
+	P95LabelMillis  int64
+}
+
+// RequestTypes stores request type labelling and smart routing's picks. The
+// request path never calls it.
 type RequestTypes interface {
 	// PutRequestTypeSettings saves an org's settings and signals a change.
 	PutRequestTypeSettings(ctx context.Context, s RequestTypeSettings) (RequestTypeSettings, error)
@@ -72,7 +108,8 @@ type RequestTypes interface {
 	// ListRequestLabels returns up to limit of an org's labels created before
 	// until, oldest first, after the label (afterAt, afterID).
 	ListRequestLabels(ctx context.Context, orgID string, afterAt time.Time, afterID string, until time.Time, limit int) ([]RequestLabel, error)
-	// PruneRequestTypes removes labels and spend days older than before.
+	// PruneRequestTypes removes labels, route picks and spend days older than
+	// before.
 	PruneRequestTypes(ctx context.Context, before time.Time) (int64, error)
 
 	// ReserveRequestTypeSpend adds nano to the org's spend of day (YYYY-MM-DD,
@@ -81,4 +118,12 @@ type RequestTypes interface {
 	// SettleRequestTypeSpend corrects a reservation by delta.
 	SettleRequestTypeSpend(ctx context.Context, orgID, day string, delta int64) error
 	GetRequestTypeSpend(ctx context.Context, orgID, day string) (int64, error)
+
+	AddRoutePick(ctx context.Context, p RoutePick) error
+	// ListRoutePicks returns up to limit of an org's picks, newest first, of one
+	// config or, with configID empty, of all.
+	ListRoutePicks(ctx context.Context, orgID, configID string, limit int) ([]RoutePick, error)
+	// SummarizeRoutePicks totals a config's picks created from from up to, not
+	// including, to.
+	SummarizeRoutePicks(ctx context.Context, orgID, configID string, from, to time.Time) (RoutePickSummary, error)
 }

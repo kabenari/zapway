@@ -8,11 +8,13 @@ import {
 } from "@/api/benchmarkQueries";
 import { useDatasets } from "@/api/datasetQueries";
 import { usePlaygroundKeys, usePlaygroundSlugs } from "@/api/playground";
+import { useConfigs } from "@/api/wi24Queries";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { textarea } from "@/components/fields";
 import { Step } from "@/components/SidePanel";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
+import { smartConfigs } from "@/lib/smartConfig";
 
 const dollars = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`;
 
@@ -56,6 +58,8 @@ export function NewBenchmark({ suggested, onDone }: { suggested: string[]; onDon
   const [cap, setCap] = useState("");
   const [estimated, setEstimated] = useState("");
 
+  const configs = smartConfigs(useConfigs().data ?? []);
+  const [smart, setSmart] = useState("");
   const options = slugs.data ?? [];
   const missing = slugs.data ? suggested.filter((s) => !slugs.data.includes(s)) : [];
   const rules: BenchmarkRule[] = [
@@ -66,7 +70,8 @@ export function NewBenchmark({ suggested, onDone }: { suggested: string[]; onDon
   const body: BenchmarkRequest = {
     dataset_id: dataset,
     key_id: key,
-    models: models.filter((m) => m !== "" && options.includes(m)),
+    models: smart ? [] : models.filter((m) => m !== "" && options.includes(m)),
+    ...(smart ? { smart_config_id: smart } : {}),
     max_output_tokens: Number(maxOutput) || 0,
     scorer,
     ...(scorer === "exact" ? { ignore_case: ignoreCase } : {}),
@@ -100,9 +105,26 @@ export function NewBenchmark({ suggested, onDone }: { suggested: string[]; onDon
             ))}
           </Select>
         </label>
-        {(["Current model", "Compare with", "And with", "And also with"] as const).map((label, i) => (
-          <Pick key={label} label={label} value={models[i] ?? ""} options={options} onChange={(v) => setModels(models.map((m, j) => (j === i ? v : m)))} />
-        ))}
+        {configs.length > 0 && (
+          <label className="flex flex-col gap-1 text-sm">
+            Test a smart routing config (optional)
+            <Select value={smart} onChange={(e) => setSmart(e.target.value)}>
+              <option value="">No, choose models</option>
+              {configs.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
+        {smart ? (
+          <p className="text-sm text-muted">The first model of each of its targets is tested, and every row is also read by its decision model.</p>
+        ) : (
+          (["Current model", "Compare with", "And with", "And also with"] as const).map((label, i) => (
+            <Pick key={label} label={label} value={models[i] ?? ""} options={options} onChange={(v) => setModels(models.map((m, j) => (j === i ? v : m)))} />
+          ))
+        )}
         {missing.length > 0 && <p className="text-sm text-warning">Not set up on this gateway, so left out: {missing.join(", ")}. Add it under Models to compare it.</p>}
       </Step>
       <Step n={2} title="Who pays and how to score">
@@ -162,7 +184,7 @@ export function NewBenchmark({ suggested, onDone }: { suggested: string[]; onDon
         )}
       </Step>
       <ErrorNotice error={estimate.error} />
-      <Button type="submit" variant="outline" disabled={estimate.isPending || dataset === "" || key === "" || body.models.length < 2}>
+      <Button type="submit" variant="outline" disabled={estimate.isPending || dataset === "" || key === "" || (!smart && body.models.length < 2)}>
         Estimate cost
       </Button>
       {fresh && (

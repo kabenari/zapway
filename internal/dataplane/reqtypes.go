@@ -8,6 +8,7 @@ package dataplane
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -78,23 +79,38 @@ func (c *call) offerLabel() {
 // billed the call: none was sent, or every try was refused. Async jobs cannot
 // reach it.
 func (g *Gateway) DecideAsKey(ctx context.Context, keyID string, body []byte) (status int, reply []byte, ev telemetry.Event, unbilled bool, err error) {
-	h := g.chat
-	trace := newTraceID()
-	hr, err := http.NewRequestWithContext(context.WithValue(ctx, ctxTraceID, trace), http.MethodPost, "/v1/decisions", bytes.NewReader(body))
+	c, rec, err := g.chat.decision(ctx, &jobCall{keyID: keyID, source: SourceRequestTypes, judge: true}, newTraceID(), body, nil)
 	if err != nil {
 		return 0, nil, telemetry.Event{}, true, err
 	}
+	return rec.status, rec.body.Bytes(), c.ev, !c.maybeBilled, nil
+}
+
+// decision runs one in-process /v1/decisions call as j's key. tags are the
+// metadata of the request it is asked about, if any.
+func (h *chatHandler) decision(ctx context.Context, j *jobCall, trace string, body []byte, tags map[string]string) (*call, *judgeReply, error) {
+	hr, err := http.NewRequestWithContext(context.WithValue(ctx, ctxTraceID, trace), http.MethodPost, "/v1/decisions", bytes.NewReader(body))
+	if err != nil {
+		return nil, nil, err
+	}
 	hr.Header = http.Header{}
+	if len(tags) > 0 {
+		raw, err := json.Marshal(tags)
+		if err != nil {
+			return nil, nil, err
+		}
+		hr.Header.Set(headerMetadata, string(raw))
+	}
 	rec := &judgeReply{header: http.Header{}}
 	c := h.newCall(rec, hr, canonical.SurfaceDecisions)
 	// judge: no guardrail applies, as for an AI judge's question.
-	c.job, c.source = &jobCall{keyID: keyID, source: SourceRequestTypes, judge: true}, SourceRequestTypes
+	c.job, c.source = j, j.source
 	c.ev.TraceID, c.ri = trace, &reqInfo{}
 	func() {
 		defer c.finish()
 		c.runDecision()
 	}()
-	return rec.status, rec.body.Bytes(), c.ev, !c.maybeBilled, nil
+	return c, rec, nil
 }
 
 // refusedUnbilled reports whether a failed try cannot have been billed: the

@@ -109,6 +109,10 @@ type Result struct {
 	// RouteReason says why the first headroom pick chose as it did: one of the
 	// Route constants, or "" when no headroom group ran.
 	RouteReason string
+	// Smart is true when a smart group served; SmartTarget is then the index of
+	// its target in the config.
+	Smart       bool
+	SmartTarget int
 }
 
 // errSkipped means nothing under a node was attempted (every leaf was
@@ -183,6 +187,8 @@ func (rn *run) exec(n *rnode) (bool, error) {
 		return rn.roundRobin(n)
 	case strategyHeadroom:
 		return rn.headroom(n)
+	case strategySmart:
+		return rn.smart(n)
 	default: // single and fallback walk children in order
 		return rn.fallback(n)
 	}

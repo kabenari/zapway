@@ -63,6 +63,88 @@ func (q *Queries) AddRequestLabel(ctx context.Context, arg AddRequestLabelParams
 	return err
 }
 
+const addRoutePick = `-- name: AddRoutePick :exec
+INSERT INTO route_picks (id, org_id, created_at, trace_id, config_id, key_id, team_id, reason, kind, kind_confidence,
+    difficulty, difficulty_confidence, target, provider, model, label_model, label_cost_nanousd, label_ms)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type AddRoutePickParams struct {
+	ID                   string
+	OrgID                string
+	CreatedAt            int64
+	TraceID              string
+	ConfigID             string
+	KeyID                string
+	TeamID               string
+	Reason               string
+	Kind                 string
+	KindConfidence       float64
+	Difficulty           string
+	DifficultyConfidence float64
+	Target               string
+	Provider             string
+	Model                string
+	LabelModel           string
+	LabelCostNanousd     int64
+	LabelMs              int64
+}
+
+func (q *Queries) AddRoutePick(ctx context.Context, arg AddRoutePickParams) error {
+	_, err := q.db.ExecContext(ctx, addRoutePick,
+		arg.ID,
+		arg.OrgID,
+		arg.CreatedAt,
+		arg.TraceID,
+		arg.ConfigID,
+		arg.KeyID,
+		arg.TeamID,
+		arg.Reason,
+		arg.Kind,
+		arg.KindConfidence,
+		arg.Difficulty,
+		arg.DifficultyConfidence,
+		arg.Target,
+		arg.Provider,
+		arg.Model,
+		arg.LabelModel,
+		arg.LabelCostNanousd,
+		arg.LabelMs,
+	)
+	return err
+}
+
+const countRoutePickDelays = `-- name: CountRoutePickDelays :one
+SELECT CAST(COUNT(*) AS BIGINT) AS asked, CAST(COALESCE(SUM(label_ms), 0) AS BIGINT) AS total_ms
+FROM route_picks
+WHERE org_id = ?1 AND config_id = ?2
+    AND created_at >= ?3 AND created_at < ?4 AND label_model <> ''
+`
+
+type CountRoutePickDelaysParams struct {
+	OrgID    string
+	ConfigID string
+	Since    int64
+	Until    int64
+}
+
+type CountRoutePickDelaysRow struct {
+	Asked   int64
+	TotalMs int64
+}
+
+func (q *Queries) CountRoutePickDelays(ctx context.Context, arg CountRoutePickDelaysParams) (CountRoutePickDelaysRow, error) {
+	row := q.db.QueryRowContext(ctx, countRoutePickDelays,
+		arg.OrgID,
+		arg.ConfigID,
+		arg.Since,
+		arg.Until,
+	)
+	var i CountRoutePickDelaysRow
+	err := row.Scan(&i.Asked, &i.TotalMs)
+	return i, err
+}
+
 const deleteRequestLabelsBefore = `-- name: DeleteRequestLabelsBefore :execrows
 DELETE FROM request_labels WHERE created_at < ?
 `
@@ -82,6 +164,18 @@ DELETE FROM request_type_spend WHERE day < ?
 func (q *Queries) DeleteRequestTypeSpendBefore(ctx context.Context, day string) error {
 	_, err := q.db.ExecContext(ctx, deleteRequestTypeSpendBefore, day)
 	return err
+}
+
+const deleteRoutePicksBefore = `-- name: DeleteRoutePicksBefore :execrows
+DELETE FROM route_picks WHERE created_at < ?
+`
+
+func (q *Queries) DeleteRoutePicksBefore(ctx context.Context, createdAt int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteRoutePicksBefore, createdAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const getRequestTypeSettings = `-- name: GetRequestTypeSettings :one
@@ -122,6 +216,91 @@ func (q *Queries) GetRequestTypeSpend(ctx context.Context, arg GetRequestTypeSpe
 	var nano int64
 	err := row.Scan(&nano)
 	return nano, err
+}
+
+const getRoutePickDelayAt = `-- name: GetRoutePickDelayAt :one
+SELECT label_ms FROM route_picks
+WHERE org_id = ?1 AND config_id = ?2
+    AND created_at >= ?3 AND created_at < ?4 AND label_model <> ''
+ORDER BY label_ms
+LIMIT 1 OFFSET ?5
+`
+
+type GetRoutePickDelayAtParams struct {
+	OrgID    string
+	ConfigID string
+	Since    int64
+	Until    int64
+	Skip     int64
+}
+
+func (q *Queries) GetRoutePickDelayAt(ctx context.Context, arg GetRoutePickDelayAtParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getRoutePickDelayAt,
+		arg.OrgID,
+		arg.ConfigID,
+		arg.Since,
+		arg.Until,
+		arg.Skip,
+	)
+	var label_ms int64
+	err := row.Scan(&label_ms)
+	return label_ms, err
+}
+
+const groupRoutePicks = `-- name: GroupRoutePicks :many
+SELECT reason, target, CAST(COUNT(*) AS BIGINT) AS picks, CAST(SUM(label_cost_nanousd) AS BIGINT) AS cost_nanousd
+FROM route_picks
+WHERE org_id = ?1 AND config_id = ?2
+    AND created_at >= ?3 AND created_at < ?4
+GROUP BY reason, target
+ORDER BY reason, target
+`
+
+type GroupRoutePicksParams struct {
+	OrgID    string
+	ConfigID string
+	Since    int64
+	Until    int64
+}
+
+type GroupRoutePicksRow struct {
+	Reason      string
+	Target      string
+	Picks       int64
+	CostNanousd int64
+}
+
+func (q *Queries) GroupRoutePicks(ctx context.Context, arg GroupRoutePicksParams) ([]GroupRoutePicksRow, error) {
+	rows, err := q.db.QueryContext(ctx, groupRoutePicks,
+		arg.OrgID,
+		arg.ConfigID,
+		arg.Since,
+		arg.Until,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GroupRoutePicksRow
+	for rows.Next() {
+		var i GroupRoutePicksRow
+		if err := rows.Scan(
+			&i.Reason,
+			&i.Target,
+			&i.Picks,
+			&i.CostNanousd,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listRequestLabels = `-- name: ListRequestLabels :many
@@ -215,6 +394,67 @@ func (q *Queries) ListRequestTypeSettings(ctx context.Context) ([]RequestTypeSet
 			&i.Answers,
 			&i.Compare,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRoutePicks = `-- name: ListRoutePicks :many
+SELECT id, org_id, created_at, trace_id, config_id, key_id, team_id, reason, kind, kind_confidence, difficulty, difficulty_confidence, target, provider, model, label_model, label_cost_nanousd, label_ms FROM route_picks
+WHERE org_id = ?1 AND (config_id = ?2 OR CAST(?3 AS BIGINT) = 1)
+ORDER BY created_at DESC, id DESC
+LIMIT ?4
+`
+
+type ListRoutePicksParams struct {
+	OrgID     string
+	ConfigID  string
+	AnyConfig int64
+	Max       int64
+}
+
+func (q *Queries) ListRoutePicks(ctx context.Context, arg ListRoutePicksParams) ([]RoutePick, error) {
+	rows, err := q.db.QueryContext(ctx, listRoutePicks,
+		arg.OrgID,
+		arg.ConfigID,
+		arg.AnyConfig,
+		arg.Max,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RoutePick
+	for rows.Next() {
+		var i RoutePick
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.CreatedAt,
+			&i.TraceID,
+			&i.ConfigID,
+			&i.KeyID,
+			&i.TeamID,
+			&i.Reason,
+			&i.Kind,
+			&i.KindConfidence,
+			&i.Difficulty,
+			&i.DifficultyConfidence,
+			&i.Target,
+			&i.Provider,
+			&i.Model,
+			&i.LabelModel,
+			&i.LabelCostNanousd,
+			&i.LabelMs,
 		); err != nil {
 			return nil, err
 		}

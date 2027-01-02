@@ -20,6 +20,7 @@ import { useModelSlugs } from "@/api/wi24Queries";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { PageHeader } from "@/components/PageHeader";
+import { RouteByType, TableTargets } from "@/components/RouteByType";
 import { RoutingAnimation } from "@/components/RoutingAnimation";
 import { Step } from "@/components/SidePanel";
 import { Badge } from "@/components/ui/badge";
@@ -80,6 +81,7 @@ export function SmartRoutingPage() {
             </>
           )}
           {s.configured && <Results />}
+          <RouteByType saved={s} />
         </>
       )}
     </div>
@@ -296,6 +298,7 @@ function TryBox() {
         Label it
       </Button>
       <ErrorNotice error={run.error} />
+      {r && !r.private && <TableTargets kind={r.kind} difficulty={r.difficulty} />}
       {r &&
         (r.private ? (
           <p role="status" className="text-sm">

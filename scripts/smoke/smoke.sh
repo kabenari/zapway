@@ -329,6 +329,27 @@ admin_wi87() {
   [[ "$HTTP_CODE" == 400 || "$HTTP_CODE" == 409 ]] && pass "a bad request type setup is refused" || fail "a bad request type setup is refused" "HTTP $HTTP_CODE"
 }
 
+# WI-88: a smart config with the share off, so nothing is sent anywhere. The
+# models and the decision model are made up; the config is deleted again. Reads
+# AH and A from admin_smoke.
+admin_wi88() { # provider slug
+  local b id
+  b="$(jq -nc --arg n "smoke-smart-$$" --arg m "$1/smoke-model" --arg p "$1" '{name:$n, body:{
+    strategy:{mode:"smart", smart:{decision:{model:$m, receivers:[$p]}, share:0, default:"small",
+      answers:{difficulty:[{value:"simple",description:"d"},{value:"hard",description:"d"}], kinds:[{value:"chat",description:"d"},{value:"code",description:"d"}]},
+      table:{chat:{hard:"big"}}}},
+    targets:[{name:"small",model:$m},{name:"big",model:$m}]}}')"
+  http POST "$A/configs" "$b" "$AH"
+  id="$(jq -r '.id // empty' <<<"$HTTP_BODY" 2>/dev/null)"
+  [[ "$HTTP_CODE" == 201 ]] && pass "smart config is created" || fail "smart config is created" "HTTP $HTTP_CODE: $(short_err)"
+  http GET "$A/request-types/picks?config_id=$id&limit=5" "" "$AH"
+  jq -e '.data | type == "array"' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "route picks listed" || fail "route picks listed" "HTTP $HTTP_CODE: $(short_err)"
+  http GET "$A/request-types/picks/summary?config_id=$id" "" "$AH"
+  jq -e '.requests >= 0 and .dropped >= 0' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "route pick summary listed" || fail "route pick summary listed" "HTTP $HTTP_CODE: $(short_err)"
+  [[ -n "$id" ]] && http DELETE "$A/configs/$id" "" "$AH"
+  [[ "$HTTP_CODE" == 204 ]] && pass "smart config deleted" || fail "smart config deleted" "HTTP $HTTP_CODE"
+}
+
 # WI-10: drives the admin API end to end. Everything it creates is deleted at the
 # end. The data plane picks up admin writes after the next snapshot publish, so
 # the data-plane calls retry for up to 5 seconds (20 x 250ms).
@@ -375,6 +396,7 @@ admin_smoke() {
   [[ -n "$id_p" ]] && admin_wi77
   [[ -n "$id_p" ]] && admin_wi84
   [[ -n "$id_p" ]] && admin_wi86
+  [[ -n "$id_p" ]] && admin_wi88 "$slug"
 
   # WI-23: group sums must add up to the totals, whatever traffic the gateway has.
   http GET "$A/analytics/usage?group_by=team,model&limit=1000" "" "$AH"

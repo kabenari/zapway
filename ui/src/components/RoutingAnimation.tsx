@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { type RoutePick, useNewestPicks } from "@/api/routePicks";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { reasons } from "@/lib/smartConfig";
 
 const steps = [
   "A request comes in, for example “Translate hello”.",
@@ -21,12 +23,71 @@ function Box({ x, y, w, label, className }: { x: number; y: number; w: number; l
   );
 }
 
+const STEP_MS = 4000;
+
+const still = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+const typeOf = (p: RoutePick) => (p.kind ? `${p.kind}, ${p.difficulty}` : (reasons[p.reason] ?? p.reason));
+const modelOf = (p: RoutePick) => (p.model ? `${p.provider}/${p.model}` : "");
+const spent = (p: RoutePick) => {
+  if (p.reason === "slow") return `${p.label_ms} ms, cost not counted`;
+  return p.label_model ? `${p.label_ms} ms, $${Number(p.label_cost_usd.toPrecision(2))}` : "no delay, no cost";
+};
+
+/** Real plays the newest routed requests, one at a time. It never has their text. */
+function Real({ picks, paused, onPause }: { picks: RoutePick[]; paused: boolean; onPause: () => void }) {
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    if (paused || still()) return;
+    const t = setInterval(() => setAt((i) => i + 1), STEP_MS);
+    return () => clearInterval(t);
+  }, [paused]);
+  const p = picks[at % picks.length] as RoutePick;
+  return (
+    <figure className="card space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <Badge>Your requests</Badge>
+        <Button variant="outline" size="sm" className="motion-reduce:hidden" aria-pressed={paused} onClick={onPause}>
+          {paused ? "Play" : "Pause"}
+        </Button>
+      </div>
+      <svg viewBox="0 0 640 120" className="routing w-full" data-paused={paused} role="img" aria-label="Your newest routed requests">
+        <path d="M230 55 H290 M350 55 H440" fill="none" className="stroke-line-strong" strokeDasharray="4 4" />
+        <circle cx="320" cy="55" r="30" className="fill-accent-soft stroke-accent" />
+        <text x="320" y="59" textAnchor="middle" className="fill-accent-ink text-xs">
+          decides
+        </text>
+        <g key={`${p.trace_id} ${p.created_at} ${at}`} className="routing-real">
+          <Box x={0} y={38} w={230} label={typeOf(p)} />
+          <Box x={440} y={38} w={190} label={modelOf(p) || p.target} />
+          <text x="320" y="108" textAnchor="middle" className="fill-muted text-xs">
+            {spent(p)}
+          </text>
+        </g>
+      </svg>
+      <figcaption>
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
+          {picks.map((x, i) => (
+            <li key={`${x.trace_id} ${x.created_at} ${i}`}>
+              {typeOf(x)}: went to {x.target}
+              {x.model && ` (${modelOf(x)})`}, {spent(x)}.
+            </li>
+          ))}
+        </ol>
+      </figcaption>
+    </figure>
+  );
+}
+
 /**
- * RoutingAnimation shows the idea of smart routing with made-up requests. It
- * is CSS and SVG only; with reduced motion it is a still picture.
+ * RoutingAnimation shows the newest routed requests of smart configs, and with
+ * none the idea of smart routing with made-up ones. It is CSS and SVG only;
+ * with reduced motion it is a still picture.
  */
 export function RoutingAnimation() {
+  const picks = useNewestPicks().data ?? [];
   const [paused, setPaused] = useState(false);
+  if (picks.length > 0) return <Real picks={picks} paused={paused} onPause={() => setPaused(!paused)} />;
   return (
     <figure className="card space-y-3">
       <div className="flex items-center justify-between gap-3">

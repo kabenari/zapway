@@ -60,6 +60,8 @@ type chatHandler struct {
 	// labeller takes the requests to label; nil labels none. rand picks them.
 	labeller Labeller
 	rand     func(n int) int
+	// smart is what smart routing keeps between requests.
+	smart *smartState
 	// unpriced dedupes the "model has no price" warning, one per
 	// (provider type, upstream id). Its keys are bounded by the models in the
 	// config.
@@ -128,6 +130,12 @@ type call struct {
 	serviceAccountID string
 	// saver answers a headroom config's saver question.
 	saver saverState
+	// rawBody is a chat request as received, after input guardrails; smart is
+	// the routing of a smart config, nil for any other request.
+	rawBody []byte
+	smart   *smartCall
+	// attemptErr is how the latest decision try ended.
+	attemptErr error
 }
 
 // serve handles one chat completion request: authenticate, decode, resolve a
@@ -186,6 +194,7 @@ func (c *call) finish() {
 	c.attachTrace()
 	c.h.usage.Emit(c.ev)
 	c.offerLabel()
+	c.offerPick()
 }
 
 // reject writes a gateway-originated error and records it.
@@ -232,6 +241,7 @@ func (c *call) run() {
 		return
 	}
 	c.pickForLabel(snap, key, eff, raw)
+	c.rawBody = raw
 	req, apiErr := decodeChat(raw)
 	if apiErr != nil {
 		c.reject(*apiErr)
@@ -252,6 +262,11 @@ func (c *call) run() {
 // end here, so they cannot drift.
 func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Effective, req *canonical.ChatRequest, tags map[string]string) {
 	in := c.routeInput(snap, key, eff, tags, req.Stream, c.h.checkLeaf(snap, provider.CapChat, req.Stream))
+	smart := c.smartRoute(snap, key, req.Model, in)
+	if smart != nil {
+		// Every target at first: admission is priced at the dearest.
+		in.Smart = smart.AllTargets()
+	}
 	plan, err := c.h.router.Resolve(snap, key, req.Model, in)
 	if err != nil {
 		c.routeFailed(err, key.OrgID, req.Model)
@@ -293,7 +308,16 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 		c.clamp = n
 		c.w.Header().Add(headerWarning, "max_tokens_clamped")
 	}
+	if smart != nil {
+		body := c.smartChatBody(req)
+		if plan, err = c.routeSmart(snap, key, eff, req.Model, in, plan, smart, smartRequest{surface: canonical.SurfaceChatCompletions,
+			body: body, promptBytes: promptBytes + toolBytes(body), tags: tags}); err != nil {
+			c.routeFailed(err, key.OrgID, req.Model)
+			return
+		}
+	}
 	if !req.Stream && c.serveCachedChat(snap, key, eff, plan, req) {
+		c.smartServed(nil)
 		return
 	}
 
@@ -322,6 +346,9 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 	c.jobTimeout(plan)
 	res, err := c.h.router.Run(c.r.Context(), plan, c.watched(plan, c.limited(snap, nil, attempt)))
 	c.routed(res)
+	if err == nil {
+		c.smartServed(res)
+	}
 	if err != nil {
 		if _, ok := routeError(err, req.Model); ok {
 			c.routeFailed(err, key.OrgID, req.Model)

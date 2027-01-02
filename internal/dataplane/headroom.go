@@ -16,7 +16,8 @@ import (
 func (c *call) routeInput(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Effective, tags map[string]string,
 	stream bool, check func(*router.Leaf) router.Reason) router.Input {
 	c.saver = saverState{c: c, snap: snap, key: key, eff: eff}
-	return router.Input{Tags: tags, Stream: stream, Deny: eff, Check: check, Saver: &c.saver}
+	return router.Input{Tags: tags, Stream: stream, Deny: eff, Check: check, Saver: &c.saver,
+		Direct: c.source == SourceRequestTypes}
 }
 
 // saverState answers router.Saver for one request. The first answer stands, so

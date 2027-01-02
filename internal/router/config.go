@@ -27,6 +27,7 @@ const (
 	strategyLB       = "loadbalance"
 	strategyRR       = "roundrobin"
 	strategyHeadroom = "headroom"
+	strategySmart    = "smart"
 )
 
 // Backoff names.
@@ -78,6 +79,7 @@ type node struct {
 	retry    retryPolicy
 	timeout  time.Duration // 0: use the router default
 	saver    *saver        // headroom groups; nil when there is none
+	smart    *Smart        // smart groups; kids are its targets
 }
 
 // saver is the cheaper model a headroom group moves to when the caller's
@@ -111,6 +113,7 @@ type wireStrategy struct {
 	Mode          string     `json:"mode"`
 	OnStatusCodes []int      `json:"on_status_codes"`
 	Saver         *wireSaver `json:"saver"`
+	Smart         *wireSmart `json:"smart"`
 }
 
 type wireSaver struct {
@@ -142,9 +145,27 @@ type wireNode struct {
 	StreamIdleTimeoutMS *int64        `json:"stream_idle_timeout_ms"`
 	Conditions          *[]wireCond   `json:"conditions"`
 	Cache               *wireCache    `json:"cache"`
+	// Of a smart config's targets only.
+	Name           string `json:"name"`
+	Tools          *bool  `json:"tools"`
+	Images         *bool  `json:"images"`
+	MaxInputTokens *int   `json:"max_input_tokens"`
 }
 
-type parser struct{ nodes int }
+type parser struct {
+	nodes      int
+	underSmart bool // parsing below a smart target
+}
+
+// where says what a node is to the one above it.
+type where int
+
+const (
+	atRoot   where = iota // the config root
+	atThen                // the "then" of a condition
+	atTarget              // a target of a group
+	atSmart               // a target of a smart group
+)
 
 // Parse decodes and validates a config body. The error wraps ErrInvalidConfig,
 // is a *ConfigError and never echoes body content.
@@ -196,7 +217,7 @@ func Parse(raw json.RawMessage) (*Config, error) {
 
 	hasBody := w.Model != "" || w.Targets != nil || w.Strategy != nil
 	if hasBody {
-		c.root, err = p.node(&w, "", 1, rootRetry, rootTimeout, true)
+		c.root, err = p.node(&w, "", 1, rootRetry, rootTimeout, atRoot)
 		if err != nil {
 			return nil, err
 		}
@@ -215,7 +236,7 @@ func Parse(raw json.RawMessage) (*Config, error) {
 			if wc.Then == nil {
 				return nil, bad(path+".then", "missing")
 			}
-			then, err := p.node(wc.Then, path+".then", 2, rootRetry, rootTimeout, false)
+			then, err := p.node(wc.Then, path+".then", 2, rootRetry, rootTimeout, atThen)
 			if err != nil {
 				return nil, err
 			}
@@ -310,17 +331,20 @@ func join(path, field string) string {
 	return path + "." + field
 }
 
-// node validates one wire node. rootNode is true for the config root, which
-// alone may carry conditions and the total and idle timeouts.
-func (p *parser) node(w *wireNode, path string, depth int, inRetry retryPolicy, inTimeout time.Duration, rootNode bool) (*node, error) {
+// node validates one wire node. Only the config root may carry conditions and
+// the total and idle timeouts; only it and a condition's "then" may be smart.
+func (p *parser) node(w *wireNode, path string, depth int, inRetry retryPolicy, inTimeout time.Duration, at where) (*node, error) {
 	if depth > maxDepth {
 		return nil, bad(path, "nested too deep")
 	}
 	if p.nodes++; p.nodes > maxNodes {
 		return nil, bad(path, "too many nodes")
 	}
-	if !rootNode && (w.Conditions != nil || w.Cache != nil || w.TotalTimeoutMS != nil || w.StreamIdleTimeoutMS != nil) {
+	if at != atRoot && (w.Conditions != nil || w.Cache != nil || w.TotalTimeoutMS != nil || w.StreamIdleTimeoutMS != nil) {
 		return nil, bad(path, "conditions, cache and root timeouts are allowed only at the root")
+	}
+	if at != atSmart && (w.Tools != nil || w.Images != nil || w.MaxInputTokens != nil) {
+		return nil, bad(path, "tools, images and max_input_tokens belong to a smart target")
 	}
 	n := &node{weight: 1}
 	if w.Weight != nil {
@@ -346,17 +370,27 @@ func (p *parser) node(w *wireNode, path string, depth int, inRetry retryPolicy, 
 	}
 	switch mode {
 	case "", strategySingle, strategyFallback, strategyLB, strategyRR, strategyHeadroom:
+	case strategySmart:
+		if at != atRoot && at != atThen {
+			return nil, bad(join(path, "strategy.mode"), "smart is allowed at the root and in a condition only")
+		}
 	default:
 		return nil, bad(join(path, "strategy.mode"), "unknown mode")
 	}
 	if len(n.onStatus) > 0 && mode != strategyFallback {
 		return nil, bad(join(path, "strategy.on_status_codes"), "applies to fallback only")
 	}
+	if w.Strategy != nil && w.Strategy.Smart != nil && mode != strategySmart {
+		return nil, bad(join(path, "strategy.smart"), "applies to smart only")
+	}
 	if w.Strategy != nil && w.Strategy.Saver != nil {
 		s, sp := w.Strategy.Saver, join(path, "strategy.saver")
 		switch {
 		case mode != strategyHeadroom || w.Targets == nil:
 			return nil, bad(sp, "applies to headroom only")
+		case p.underSmart:
+			// A saver could move a conversation to a weaker model.
+			return nil, bad(sp, "not allowed under a smart target")
 		case s.AtPercent < 1 || s.AtPercent > 99:
 			return nil, bad(sp+".at_percent", "must be 1 to 99")
 		}
@@ -367,6 +401,9 @@ func (p *parser) node(w *wireNode, path string, depth int, inRetry retryPolicy, 
 			leaf: &node{slug: s.Model, mode: strategySingle, weight: 1, retry: n.retry, timeout: n.timeout}}
 	}
 
+	if mode == strategySmart && w.Targets == nil {
+		return nil, bad(join(path, "targets"), "smart takes 2 to 4 targets")
+	}
 	switch {
 	case w.Model != "" && w.Targets != nil:
 		return nil, bad(path, "a node is a model or a group, not both")
@@ -393,10 +430,24 @@ func (p *parser) node(w *wireNode, path string, depth int, inRetry retryPolicy, 
 			return nil, bad(join(path, "strategy.mode"), "single allows one target")
 		}
 		n.mode = mode
+		next := atTarget
+		if mode == strategySmart {
+			var err error
+			var ws *wireSmart
+			if w.Strategy != nil {
+				ws = w.Strategy.Smart
+			}
+			if n.smart, err = parseSmart(ws, kids, path); err != nil {
+				return nil, err
+			}
+			next = atSmart
+			p.underSmart = true // smart nodes do not nest
+			defer func() { p.underSmart = false }()
+		}
 		positive := false
 		for i := range kids {
 			kp := fmt.Sprintf("%s[%d]", join(path, "targets"), i)
-			k, err := p.node(&kids[i], kp, depth+1, n.retry, n.timeout, false)
+			k, err := p.node(&kids[i], kp, depth+1, n.retry, n.timeout, next)
 			if err != nil {
 				return nil, err
 			}

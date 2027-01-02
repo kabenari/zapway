@@ -6,15 +6,18 @@
 //
 // A config is a JSON tree. A node is a leaf ("model": "provider/model") or a
 // group ("targets" plus "strategy"). The strategy mode is single, fallback,
-// loadbalance, roundrobin or headroom. Headroom targets are plain models; its
-// strategy may name a "saver" ({"at_percent", "model"}) used once the caller's
-// budget use reaches that share. The root may also carry "conditions" (an
-// ordered list of {if, then}; the first match replaces the root's own strategy
-// and targets),
-// "total_timeout_ms" and "stream_idle_timeout_ms". Any node may set "retry"
-// and "request_timeout_ms"; both inherit downward and a child's retry replaces
-// its parent's as a whole. The root may carry "cache" ({"mode": "simple", "ttl_s",
-// "scope"}). "guardrails" and unknown keys are ignored.
+// loadbalance, roundrobin, headroom or smart. Headroom targets are plain
+// models; its strategy may name a "saver" ({"at_percent", "model"}) used once
+// the caller's budget use reaches that share. A smart group, at the root or
+// in a condition, names 2 to 4 targets (weakest first), each a model or a
+// group of another mode, and is narrowed to Input.Smart. No node under a
+// smart target may name a saver. The root may also carry "conditions" (an
+// ordered list of {if, then}; the first match replaces the root's own
+// strategy and targets), "total_timeout_ms" and "stream_idle_timeout_ms". Any
+// node may set "retry" and "request_timeout_ms"; both inherit downward and a
+// child's retry replaces its parent's as a whole. The root may carry "cache"
+// ({"mode": "simple", "ttl_s", "scope"}). "guardrails" and unknown keys are
+// ignored.
 //
 // # Resolution order
 //

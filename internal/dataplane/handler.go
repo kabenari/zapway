@@ -106,11 +106,13 @@ type Deps struct {
 	// Labeller takes the requests picked for request type labelling; nil
 	// labels none.
 	Labeller Labeller
+	// Picks takes how smart configs routed requests; nil records none.
+	Picks PickSink
 	// Headroom is what headroom configs pick by (WI-86). nil builds one from
 	// the admitter and the reply headers, with no commitments.
 	Headroom *headroom.Tracker
-	// Rand picks the share of requests labelled, as math/rand/v2.IntN; tests
-	// only.
+	// Rand picks the share of requests labelled and of conversations routed by a
+	// smart config, as math/rand/v2.IntN; tests only.
 	Rand    func(n int) int
 	Logger  *slog.Logger
 	Options Options
@@ -208,6 +210,8 @@ func New(d Deps) *Gateway {
 		guardHits: d.GuardrailHits,
 		labeller:  d.Labeller,
 		rand:      d.Rand,
+		smart: &smartState{convs: newConversations(d.Now), picks: d.Picks, slots: make(chan struct{}, maxLabelCalls),
+			health: router.NewBreaker(router.BreakerOptions{Now: d.Now, Logger: d.Logger})},
 	}
 	chat.targets.watch = d.Headroom.Transport
 

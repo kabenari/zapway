@@ -53,6 +53,11 @@ type Input struct {
 	Check func(*Leaf) Reason
 	// Saver decides for a headroom config with a saver model; nil: no saver.
 	Saver Saver
+	// Smart narrows a smart plan to these targets; nil: its default only.
+	Smart *SmartPick
+	// Direct routes the request by its slug alone, past the key's config and
+	// any alias: a label call is never routed.
+	Direct bool
 }
 
 // Saver decides, per request, whether a saver model replaces the targets.
@@ -76,6 +81,8 @@ type rnode struct {
 	leaf  *Leaf
 	kids  []*rnode
 	saver bool // a headroom group narrowed to its saver model
+	// target is the index of a smart group's kid in its config.
+	target int
 }
 
 // Plan is the resolved route for one request: a tree of usable leaves. It is
@@ -216,6 +223,7 @@ type planBuilder struct {
 	in       Input
 	health   Health
 	headroom bool
+	strict   bool // inside a smart group
 	counts   map[Reason]int
 	seen     map[string]struct{}
 	leaves   []*Leaf
@@ -235,7 +243,7 @@ func (b *planBuilder) build(n *bnode) *rnode {
 		switch {
 		case l.Model == nil || l.Provider == nil:
 			reason = ReasonNotFound
-		case b.in.Deny != nil && b.in.Deny.TargetDenied(l.Slug):
+		case b.denied(l.Slug):
 			reason = ReasonDenied
 		case b.in.Check != nil:
 			reason = b.in.Check(l)
@@ -252,6 +260,9 @@ func (b *planBuilder) build(n *bnode) *rnode {
 			b.leaves = append(b.leaves, l)
 		}
 		return &rnode{n: n.n, leaf: l}
+	}
+	if n.n.mode == strategySmart {
+		return b.smartNode(n)
 	}
 	out := &rnode{n: n.n}
 	if n.n.mode == strategyHeadroom {
@@ -294,14 +305,14 @@ var singleNode = &node{mode: strategySingle, weight: 1, retry: retryPolicy{backo
 // slug. It reads only snap. A *NoTargetError means no target can serve; an
 // error wrapping ErrInvalidConfig means a stored config is unusable.
 func (r *Router) Resolve(snap *snapshot.Snapshot, key *snapshot.Key, requested string, in Input) (*Plan, error) {
-	if key.ConfigID != "" {
+	if key.ConfigID != "" && !in.Direct {
 		row, ok := snap.Config(key.ConfigID)
 		if !ok || row.OrgID != key.OrgID {
 			return nil, fmt.Errorf("key config %s: %w", key.ConfigID, &ConfigError{Reason: "config not found for this org"})
 		}
 		return r.fromConfig(snap, row, ViaKey, requested, in)
 	}
-	if a, ok := snap.Alias(key.OrgID, requested); ok {
+	if a, ok := snap.Alias(key.OrgID, requested); ok && !in.Direct {
 		row, ok := snap.Config(a.ConfigID)
 		if !ok || row.OrgID != key.OrgID {
 			return nil, fmt.Errorf("alias config %s: %w", a.ConfigID, &ConfigError{Reason: "config not found for this org"})
@@ -326,14 +337,7 @@ func (r *Router) fromConfig(snap *snapshot.Snapshot, row *snapshot.Config, via V
 	if err != nil {
 		return nil, fmt.Errorf("config %s: %w", row.ID, err)
 	}
-	root, matched := c.root, -1
-	view := reqView{tags: in.Tags, model: requested, stream: in.Stream}
-	for i := range c.cfg.conds {
-		if c.cfg.conds[i].match(view) {
-			root, matched = c.conds[i], i
-			break
-		}
-	}
+	root, matched := c.match(reqView{tags: in.Tags, model: requested, stream: in.Stream})
 	if root == nil {
 		return nil, newNoTarget(via, map[Reason]int{ReasonNoMatch: 1})
 	}

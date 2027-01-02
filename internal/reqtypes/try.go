@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/pricing"
+	"github.com/zapway/zapway/internal/reqtypes/ask"
 	"github.com/zapway/zapway/internal/store"
 )
 
@@ -26,19 +26,10 @@ func askerOf(s store.RequestTypeSettings) asker {
 	return asker{orgID: s.OrgID, payKey: s.PayKeyID, answers: s.Answers, capNano: s.DailyCapNanoUSD}
 }
 
-// typed is what is sent for a text an admin typed; false when it is private.
-func typed(text string) (string, bool) {
-	if text == "" || found(text) {
-		return "", false
-	}
-	out := compose(canonical.ContentView{Messages: []canonical.ViewMessage{{Role: canonical.RoleUser, Parts: []string{text}}}})
-	return out, out != ""
-}
-
 // Try labels one typed text with the main model and stores nothing. private
 // means the local rules stopped it and nothing was sent.
 func (w *Worker) Try(ctx context.Context, s store.RequestTypeSettings, text string) (got Answer, private bool, err error) {
-	send, ok := typed(text)
+	send, ok := ask.Typed(text)
 	if !ok {
 		return Answer{}, true, nil
 	}
@@ -117,7 +108,7 @@ func (w *Worker) Accuracy(ctx context.Context, s store.RequestTypeSettings, rows
 				got, private, err = Answer{}, false, ErrNoAnswer
 			}
 		}()
-		send, ok := typed(text)
+		send, ok := ask.Typed(text)
 		if !ok {
 			return Answer{}, true, nil
 		}

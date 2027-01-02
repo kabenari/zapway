@@ -200,6 +200,7 @@ var suite = []testCase{
 	{"guardrails keep their targets and counts", guardrailStore},
 	{"alerts are published, claimed and resolved once", alertStore},
 	{"request types, their labels and the daily cap", requestTypeStore},
+	{"route picks are listed, totalled and pruned", routePickStore},
 	{"delete org removes its policy and budgets", scopeCleanupOrg},
 	{"delete org with children fails and keeps its policy", deleteOrgWithChildren},
 

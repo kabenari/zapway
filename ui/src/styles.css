@@ -176,8 +176,14 @@
   .routing-third, .routing-shield { animation-name: routing-third; }
   .routing-dot-private { animation-name: routing-dot-private; }
   .routing-default { animation-name: routing-default; }
+  .routing .routing-real { animation-name: routing-real; animation-duration: 4s; }
+  .routing .routing-real * { animation: none; }
 }
 
+@keyframes routing-real {
+  0% { opacity: 0; }
+  12%, 100% { opacity: 1; }
+}
 @keyframes routing-first {
   0% { opacity: 0; transform: translateX(-60px); }
   10%, 100% { opacity: 1; transform: none; }
