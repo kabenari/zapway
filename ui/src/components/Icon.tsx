@@ -5,6 +5,8 @@ const paths = {
   logs: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   audit: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5",
   security: "M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6zM9 12l2 2 4-4",
+  alerts: "M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4",
+  settings: "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4",
   providers: "M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01",
   models: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",
   configs: "M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4",

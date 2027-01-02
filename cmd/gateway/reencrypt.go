@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/zapway/zapway/internal/admin"
+	"github.com/zapway/zapway/internal/alerts"
 	"github.com/zapway/zapway/internal/benchmark"
 	"github.com/zapway/zapway/internal/datasets"
 	"github.com/zapway/zapway/internal/guardcheck"
@@ -166,6 +167,32 @@ func reencryptCredentials(ctx context.Context, st store.Store, cipher *secrets.C
 			// as long as it lives.
 			if err := tx.SaveTOTP(ctx, f.UserID, sealed, f.TOTPEnabled); err != nil {
 				return fmt.Errorf("two-step login of user %s: %w", f.UserID, err)
+			}
+			changed++
+		}
+		// Alert channel secrets.
+		channels, err := tx.ListAlertChannels(ctx)
+		if err != nil {
+			return err
+		}
+		for _, c := range channels {
+			if c.Secret == "" {
+				continue
+			}
+			total++
+			label := alerts.SecretLabel(c.ID)
+			plain, err := cipher.Open(c.Secret, label)
+			if err != nil {
+				return fmt.Errorf("alert channel %s: %w", c.ID, err)
+			}
+			if v, err := secrets.CiphertextKeyVersion(c.Secret); err == nil && v == cipher.KeyVersion() {
+				continue
+			}
+			if c.Secret, err = cipher.Seal(plain, label); err != nil {
+				return fmt.Errorf("alert channel %s: %w", c.ID, err)
+			}
+			if _, err := tx.UpdateAlertChannel(ctx, c); err != nil {
+				return fmt.Errorf("alert channel %s: %w", c.ID, err)
 			}
 			changed++
 		}

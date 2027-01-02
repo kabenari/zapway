@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/zapway/zapway/internal/alerts"
 	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/benchmark"
 	"github.com/zapway/zapway/internal/clientaddr"
@@ -20,6 +21,7 @@ import (
 	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/secrets"
+	"github.com/zapway/zapway/internal/settings"
 	"github.com/zapway/zapway/internal/skillrun"
 	"github.com/zapway/zapway/internal/skilltrigger"
 	"github.com/zapway/zapway/internal/store"
@@ -72,6 +74,16 @@ type Deps struct {
 	Security SecurityChecks
 	// ModelWatch says whether this deployment runs the model watch.
 	ModelWatch bool
+	// Alerts checks, saves and tries alert channels; nil makes one over Store,
+	// Cipher and Guard that sends nothing by itself.
+	Alerts *alerts.Hub
+	// Settings are the changeable instance settings; nil reads Store with none
+	// fixed by the server.
+	Settings *settings.Settings
+	// Retention previews request log deletion; nil means there is no log.
+	Retention LogRetention
+	// ServerSettings lists what only the server sets.
+	ServerSettings []ServerSetting
 	// Sleep waits out a login delay; tests only. Nil means a real timer.
 	Sleep func(context.Context, time.Duration) error
 	// Guard decides which provider addresses are accepted and dialled. Nil
@@ -136,6 +148,10 @@ type api struct {
 	logs          LogReader
 	security      SecurityChecks
 	modelWatch    bool
+	alerts        *alerts.Hub
+	settings      *settings.Settings
+	retention     LogRetention
+	serverOnly    []ServerSetting
 	checks        *guardcheck.Runner
 
 	selfTarget  SelfTestTarget
@@ -233,6 +249,13 @@ func newAPI(d Deps) *api {
 	if a.background = d.Background; a.background == nil {
 		a.background = func(f func()) { go f() }
 	}
+	if a.alerts = d.Alerts; a.alerts == nil {
+		a.alerts = alerts.NewHub(alerts.HubOptions{Store: d.Store, Cipher: d.Cipher, Guard: a.guard, Logger: a.log})
+	}
+	if a.settings = d.Settings; a.settings == nil {
+		a.settings = settings.New(d.Store, nil, a.log)
+	}
+	a.retention, a.serverOnly = d.Retention, d.ServerSettings
 	return a
 }
 

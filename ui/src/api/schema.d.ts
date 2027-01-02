@@ -755,6 +755,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/alert-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Alert channels, then those set on the server */
+        get: operations["listAlertChannels"];
+        put?: never;
+        /**
+         * Add an alert channel
+         * @description Secrets are stored encrypted and never returned. A webhook channel answers once with its signing_secret.
+         */
+        post: operations["createAlertChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-channels/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One alert channel */
+        get: operations["getAlertChannel"];
+        put?: never;
+        post?: never;
+        /** Delete an alert channel; its history stays */
+        delete: operations["deleteAlertChannel"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an alert channel
+         * @description A field left out is kept. Changing the mail server needs the password again, and the PagerDuty region the routing key. A webhook URL on a new host gets a new signing secret.
+         */
+        patch: operations["updateAlertChannel"];
+        trace?: never;
+    };
+    "/alert-channels/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test message now
+         * @description The error is one of a fixed set of phrases. A PagerDuty test is resolved at once.
+         */
+        post: operations["testAlertChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-channels/{id}/signing-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a webhook channel a new signing secret */
+        post: operations["rotateAlertSigningSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Alert deliveries, newest first */
+        get: operations["listAlertHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Instance settings and where each comes from */
+        get: operations["getSettings"];
+        /**
+         * Save instance settings
+         * @description A setting given by flag or environment answers 409 conflict. A retention that would delete logs answers 409 confirm_required unless confirm_delete is true.
+         */
+        put: operations["putSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/log-retention/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a retention of days would delete now */
+        get: operations["previewLogRetention"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/model-watch": {
         parameters: {
             query?: never;
@@ -4254,6 +4395,142 @@ export interface components {
                 error: string;
             }[];
         };
+        AlertChannel: {
+            id: string;
+            name: string;
+            type: string;
+            kinds: ("budget" | "model_watch" | "security_finding" | "skill_run" | "provider_down" | "error_rate" | "policy_request" | "benchmark_finished")[];
+            team_ids: string[];
+            enabled: boolean;
+            /** @description set on the server and read-only */
+            server: boolean;
+            host?: string;
+            region?: string;
+            address?: string;
+            username?: string;
+            from?: string;
+            to?: string[];
+            /** @description names of the stored secrets */
+            secrets_set: string[];
+            last_result: components["schemas"]["AlertResult"] | null;
+            /** @description only in the answer that made it */
+            signing_secret?: string;
+        };
+        AlertResult: {
+            status: string;
+            error: string;
+            /** Format: date-time */
+            time: string;
+        };
+        AlertChannelList: {
+            data: components["schemas"]["AlertChannel"][];
+        };
+        AlertChannelCreate: {
+            /** @enum {string} */
+            type: "slack" | "email" | "pagerduty" | "teams" | "webhook";
+            name: string;
+            kinds: ("budget" | "model_watch" | "security_finding" | "skill_run" | "provider_down" | "error_rate" | "policy_request" | "benchmark_finished")[];
+            team_ids?: string[];
+            enabled?: boolean;
+            /** @description slack, teams and webhook */
+            url?: string;
+            /**
+             * @description pagerduty
+             * @enum {string}
+             */
+            region?: "us" | "eu";
+            /** @description pagerduty */
+            routing_key?: string;
+            /** @description email server, host:port */
+            address?: string;
+            username?: string;
+            password?: string;
+            from?: string;
+            to?: string[];
+        };
+        AlertChannelChange: {
+            name?: string;
+            kinds?: ("budget" | "model_watch" | "security_finding" | "skill_run" | "provider_down" | "error_rate" | "policy_request" | "benchmark_finished")[];
+            team_ids?: string[];
+            enabled?: boolean;
+            /** @description slack, teams and webhook */
+            url?: string;
+            /**
+             * @description pagerduty
+             * @enum {string}
+             */
+            region?: "us" | "eu";
+            /** @description pagerduty */
+            routing_key?: string;
+            /** @description email server, host:port */
+            address?: string;
+            username?: string;
+            password?: string;
+            from?: string;
+            to?: string[];
+        };
+        AlertTest: {
+            ok: boolean;
+            error: string;
+        };
+        AlertDelivery: {
+            id: string;
+            event_id: string;
+            kind: string;
+            title: string;
+            /** @enum {string} */
+            phase: "fired" | "resolved";
+            channel_id: string;
+            channel_name: string;
+            channel_type: string;
+            /** @enum {string} */
+            status: "pending" | "sent" | "failed";
+            attempts: number;
+            /** Format: date-time */
+            next_at: string | null;
+            error: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            sent_at: string | null;
+        };
+        AlertHistoryList: {
+            data: components["schemas"]["AlertDelivery"][];
+            next_after: string | null;
+        };
+        SwitchSetting: {
+            value: boolean;
+            /** @enum {string} */
+            source: "server" | "saved" | "default";
+        };
+        Settings: {
+            security_checks: components["schemas"]["SwitchSetting"];
+            model_watch: components["schemas"]["SwitchSetting"];
+            log_retention: {
+                days: number;
+                /** @enum {string} */
+                source: "server" | "saved" | "default";
+                /** @description false without a request log */
+                available: boolean;
+            };
+            server_only: {
+                name: string;
+                env: string;
+                set: boolean;
+            }[];
+        };
+        SettingsUpdate: {
+            security_checks?: boolean;
+            model_watch?: boolean;
+            log_retention_days?: number;
+            confirm_delete?: boolean;
+        };
+        RetentionPreview: {
+            days: number;
+            rows: number;
+            /** Format: date-time */
+            oldest_kept: string | null;
+        };
         ModelWatch: {
             /** @description false when this deployment runs no model watch */
             enabled: boolean;
@@ -6219,6 +6496,303 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Advisories"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listAlertChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannelList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertChannelCreate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannel"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannel"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertChannelChange"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannel"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    testAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertTest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    rotateAlertSigningSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannel"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listAlertHistory: {
+        parameters: {
+            query?: {
+                status?: "pending" | "sent" | "failed";
+                channel_id?: string;
+                kind?: string;
+                limit?: number;
+                /** @description next_after of the page before */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertHistoryList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    previewLogRetention: {
+        parameters: {
+            query: {
+                days: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPreview"];
                 };
             };
             400: components["responses"]["Error"];

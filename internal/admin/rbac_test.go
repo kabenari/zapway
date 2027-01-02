@@ -93,6 +93,9 @@ var roleMatrix = map[string]string{
 	"listSecurityFindings": "av", "updateSecurityFinding": "a",
 	"getAdvisories": "av", "putAdvisories": "a",
 	"getModelWatch": "av", "putModelFeed": "a",
+	"listAlertChannels": "av", "createAlertChannel": "a", "getAlertChannel": "av", "updateAlertChannel": "a",
+	"deleteAlertChannel": "a", "testAlertChannel": "a", "rotateAlertSigningSecret": "a", "listAlertHistory": "av",
+	"getSettings": "av", "putSettings": "a", "previewLogRetention": "av",
 
 	"listSkills": "amv", "createSkill": "am", "importSkill": "am", "getSkill": "amv", "deleteSkill": "am",
 	"createSkillVersion": "am", "submitSkillVersion": "am", "approveSkillVersion": "a", "rejectSkillVersion": "a",

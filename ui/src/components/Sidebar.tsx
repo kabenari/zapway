@@ -17,6 +17,8 @@ const groups = [
       { to: "/logs", label: "Logs", icon: "logs" },
       { to: "/audit", label: "Audit", icon: "audit" },
       { to: "/security", label: "Security", icon: "security" },
+      { to: "/alerts", label: "Alerts", icon: "alerts" },
+      { to: "/settings", label: "Settings", icon: "settings" },
     ],
   },
   {

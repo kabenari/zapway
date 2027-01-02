@@ -41,6 +41,24 @@ export const openaiCompat: ProviderManifest = {
   ],
 };
 
+export function alertChannel(
+  over: Partial<components["schemas"]["AlertChannel"]> = {},
+): components["schemas"]["AlertChannel"] {
+  return {
+    id: "alch_1",
+    name: "ops",
+    type: "slack",
+    server: false,
+    enabled: true,
+    kinds: ["provider_down"],
+    team_ids: [],
+    secrets_set: ["url"],
+    host: "hooks.example.com",
+    last_result: null,
+    ...over,
+  };
+}
+
 export function provider(over: Partial<Provider> = {}): Provider {
   return {
     id: "prov_1",
@@ -103,6 +121,9 @@ export interface FakeState {
   guardrails: components["schemas"]["NamedGuardrail"][];
   policyRequests: components["schemas"]["PolicyRequest"][];
   session: boolean;
+  alertChannels: components["schemas"]["AlertChannel"][];
+  alertHistory: components["schemas"]["AlertDelivery"][];
+  settings: components["schemas"]["Settings"];
   user: User;
   types: ProviderManifest[];
   providers: Provider[];
@@ -197,6 +218,14 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     sharedBudgets: [],
     limitPolicies: [],
     guardrails: [],
+    alertChannels: [],
+    alertHistory: [],
+    settings: {
+      security_checks: { value: true, source: "default" },
+      model_watch: { value: false, source: "server" },
+      log_retention: { days: 7, source: "default", available: true },
+      server_only: [{ name: "Master key", env: "GW_MASTER_KEY", set: true }],
+    },
     policyRequests: [],
     dataPlaneUrl: "https://gw.example.test",
     succeeded: 0,
@@ -587,6 +616,39 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     }
     if (/^\/keys\/[^/]+\/guardrails$/.test(path)) {
       return json(200, { data: state.guardrails.map((g) => ({ id: g.id, name: g.name, enabled: g.enabled, scope: "org", source: "Acme" })) });
+    }
+    if (path === "/alert-channels" && req.method === "GET") return json(200, { data: state.alertChannels });
+    if (path === "/alert-channels") {
+      const b = body as components["schemas"]["AlertChannelCreate"];
+      const c = alertChannel({ id: "alch_new", name: b.name, type: b.type, kinds: b.kinds, team_ids: b.team_ids ?? [] });
+      state.alertChannels.push(c);
+      return json(201, { ...c, ...(b.type === "webhook" ? { signing_secret: "whsec_fake_once" } : {}) });
+    }
+    if (/^\/alert-channels\/[^/]+\/test$/.test(path)) return json(200, { ok: false, error: "answered with status 404" });
+    if (/^\/alert-channels\/[^/]+\/signing-secret$/.test(path)) {
+      return json(200, { ...state.alertChannels[0], signing_secret: "whsec_fake_new" });
+    }
+    if ((m = path.match(/^\/alert-channels\/([^/]+)$/))) {
+      const c = state.alertChannels.find((x) => x.id === m?.[1]);
+      if (!c) return json(404, errBody("not_found", "Channel not found."));
+      if (req.method === "DELETE") {
+        state.alertChannels = state.alertChannels.filter((x) => x !== c);
+        return new Response(null, { status: 204 });
+      }
+      Object.assign(c, body);
+      return json(200, c);
+    }
+    if (path === "/alert-history") return json(200, { data: state.alertHistory, next_after: null });
+    if (path === "/settings/log-retention/preview") return json(200, { days: 2, rows: 40, oldest_kept: "2026-05-29T00:00:00Z" });
+    if (path === "/settings") {
+      if (req.method === "PUT") {
+        const b = body as components["schemas"]["SettingsUpdate"];
+        const s = state.settings;
+        if (b.security_checks !== undefined) s.security_checks = { value: b.security_checks, source: "saved" };
+        if (b.model_watch !== undefined) s.model_watch = { value: b.model_watch, source: "saved" };
+        if (b.log_retention_days !== undefined) s.log_retention = { ...s.log_retention, days: b.log_retention_days, source: "saved" };
+      }
+      return json(200, state.settings);
     }
     if (req.method === "GET" && ["/analytics/budgets", "/users", "/teams", "/mcp-servers", "/skills", "/service-accounts"].includes(path)) {
       return json(200, { data: [] });

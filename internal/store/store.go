@@ -318,6 +318,7 @@ type Store interface {
 	Policies
 	Budgets
 	BudgetAlerts
+	Alerts
 	ResponseAffinities
 	Settings
 	Audit

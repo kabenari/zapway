@@ -31,7 +31,7 @@ const base = { providers: [provider()], credentials: [cred], models: [model] };
 describe("ProviderDetailPage", () => {
   it("asks for every secret again when the host changes", async () => {
     const { user, fake } = await renderApp("/providers/prov_1", { state: base });
-    await user.click(await screen.findByText("Settings"));
+    await user.click(await screen.findByText("Settings", { selector: "summary" }));
     const form = screen.getByRole("form", { name: "Provider settings" });
     expect(within(form).queryByLabelText("API key")).not.toBeInTheDocument();
     const url = within(form).getByLabelText("Base URL");

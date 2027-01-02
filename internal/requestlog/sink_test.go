@@ -227,3 +227,38 @@ func TestSinkOpenErrorsHideTheDSN(t *testing.T) {
 		}
 	}
 }
+
+// A shorter retention says what it would delete, then deletes it.
+func TestShorterRetention(t *testing.T) {
+	dsn := pgtest.DSN(t)
+	c := &clock{t: time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)}
+	s := open(t, dsn, c)
+	if err := s.SetRetention(t.Context(), 30*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	// One request a day for five days.
+	for i := range 5 {
+		if err := s.WriteTraces(t.Context(), []telemetry.Event{event("o", fmt.Sprint("t", i), c.Now())}); err != nil {
+			t.Fatal(err)
+		}
+		c.add(24 * time.Hour)
+	}
+	c.add(-24 * time.Hour) // now is the fifth day
+	got, err := s.Preview(t.Context(), 48*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Days 1 and 2 are older than two days as a whole.
+	if got.Days != 2 || got.Rows != 2 || got.OldestKept.Format(time.DateOnly) != "2026-03-03" {
+		t.Fatalf("preview = %+v", got)
+	}
+	if n := count(t, dsn, "SELECT count(*) FROM request_logs"); n != 5 {
+		t.Fatalf("preview deleted: %d rows", n)
+	}
+	if err := s.SetRetention(t.Context(), 48*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, dsn, "SELECT count(*) FROM request_logs"); n != 3 {
+		t.Fatalf("%d rows left, want 3", n)
+	}
+}

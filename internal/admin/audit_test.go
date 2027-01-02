@@ -381,6 +381,21 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 		t.Errorf("putModelFeed event = %+v", e)
 	}
 
+	// Alert channels: what is secret is recorded by name only.
+	channel, e := do("createAlertChannel", "POST", "/alert-channels", map[string]any{"type": "webhook", "name": "hook",
+		"kinds": []string{"budget"}, "url": "https://alerts.invalid/SENTINEL-HOOK-PATH"}, 201)
+	if e.ResourceID != channel {
+		t.Errorf("createAlertChannel event = %+v", e)
+	}
+	do("updateAlertChannel", "PATCH", "/alert-channels/"+channel, map[string]any{"url": "https://alerts.invalid/SENTINEL-HOOK-TWO"}, 200)
+	do("testAlertChannel", "POST", "/alert-channels/"+channel+"/test", nil, 200)
+	do("rotateAlertSigningSecret", "POST", "/alert-channels/"+channel+"/signing-secret", nil, 200)
+	do("deleteAlertChannel", "DELETE", "/alert-channels/"+channel, nil, 204)
+	_, e = do("putSettings", "PUT", "/settings", map[string]any{"model_watch": false}, 200)
+	if e.Detail.Changes["model_watch"] != false {
+		t.Errorf("putSettings event = %+v", e)
+	}
+
 	// Logins: the user, a wrong password, and an email that matches nobody.
 	login := f.login("bo@example.com", pw2, nil, "")
 	f.must(login, 200)
@@ -471,7 +486,7 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	}
 	all := strings.Join(details, "\n") + f.logs.String()
 	for _, secret := range []string{pw1, pw2, pw3, upstream, rotated, mcpSecret, created.Key, session.Token, f.token,
-		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note", "SENTINEL-SKILL-BODY", "SENTINEL-ROW", "SENTINEL-RULE", "SENTINEL-TRY"} {
+		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note", "SENTINEL-SKILL-BODY", "SENTINEL-ROW", "SENTINEL-RULE", "SENTINEL-TRY", "SENTINEL-HOOK", "whsec_"} {
 		if strings.Contains(all, secret) {
 			t.Errorf("audit detail or log holds %q", secret)
 		}

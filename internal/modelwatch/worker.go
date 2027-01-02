@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/zapway/zapway/internal/alerts"
+	gwsettings "github.com/zapway/zapway/internal/settings"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/pkg/provider"
 )
@@ -23,7 +24,6 @@ const (
 	retryEvery    = time.Hour
 	listTimeout   = 30 * time.Second
 	feedTimeout   = time.Minute
-	sendTimeout   = 10 * time.Second
 	releaseBudget = 5 * time.Second
 )
 
@@ -35,15 +35,18 @@ type Lister func(ctx context.Context, p store.Provider) ([]provider.ModelInfo, e
 // Options configure New. Deps.Store and List are required.
 type Options struct {
 	Deps
-	List    Lister
-	Senders []alerts.Sender
+	List Lister
+	// Alerts takes the new problems; nil publishes none.
+	Alerts alerts.Publisher
 	// Transport downloads the public feed; nil means http.DefaultTransport.
 	Transport http.RoundTripper
 	Interval  time.Duration // default 1m
-	Logger    *slog.Logger  // default discard
+	// Enabled is asked before each scan; nil means always.
+	Enabled func(ctx context.Context) bool
+	Logger  *slog.Logger // default discard
 }
 
-// Worker refreshes the lists and sends new problems.
+// Worker refreshes the lists and publishes new problems.
 type Worker struct {
 	o      Options
 	mu     sync.Mutex // serialises Scan
@@ -71,18 +74,11 @@ func (w *Worker) Start(ctx context.Context) {
 	w.done = make(chan struct{})
 	go func() {
 		defer close(w.done)
-		t := time.NewTicker(w.o.Interval)
-		defer t.Stop()
-		for {
+		gwsettings.Every(ctx, w.o.Interval, gwsettings.Poll, w.o.Enabled, func() {
 			if err := w.Scan(ctx); err != nil && ctx.Err() == nil {
 				w.o.Logger.Warn("model watch failed", "error", err)
 			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-			}
-		}
+		})
 	}()
 }
 
@@ -94,7 +90,7 @@ func (w *Worker) Stop() {
 	}
 }
 
-// Scan reads the lists that are due, then sends the problems not yet sent.
+// Scan reads the lists that are due, then publishes the problems not yet sent.
 func (w *Worker) Scan(ctx context.Context) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -133,8 +129,7 @@ func (w *Worker) Scan(ctx context.Context) error {
 			errs = append(errs, w.o.Store.DeleteModelListing(ctx, source))
 		}
 	}
-	// Without a channel nothing is claimed, so a channel added later gets all.
-	if len(w.o.Senders) > 0 {
+	if w.o.Alerts != nil {
 		for _, org := range orgs {
 			errs = append(errs, w.notify(ctx, org.ID))
 		}
@@ -243,36 +238,38 @@ func (w *Worker) notify(ctx context.Context, orgID string) error {
 	if err != nil {
 		return err
 	}
+	// Without a channel nothing is claimed, so a channel added later gets all.
+	wanted, err := w.o.Alerts.Wants(ctx, orgID, "", alerts.KindModelWatch)
+	if err != nil {
+		return err
+	}
 	var errs []error
 	for _, p := range report.Problems {
 		if ctx.Err() != nil {
 			break
 		}
-		ok, err := w.o.Store.ClaimModelAlert(ctx, p.key, p.Stage)
-		if err != nil {
-			errs = append(errs, err)
-			continue
+		key := "model:" + p.key + ":" + p.Stage
+		ok := false
+		if wanted {
+			if ok, err = w.o.Store.ClaimModelAlert(ctx, p.key, p.Stage); err != nil {
+				errs = append(errs, err)
+				continue
+			}
 		}
 		if !ok {
+			// The problem is still there.
+			errs = append(errs, w.o.Alerts.Seen(ctx, orgID, key))
 			continue
 		}
 		m := message{Type: "model_alert", Text: text(p), OrgID: p.OrgID, Kind: p.Kind, Models: p.Models, UpstreamID: p.UpstreamID}
 		if !p.ShutdownAt.IsZero() {
 			m.ShutdownDate = p.ShutdownAt.Format(time.DateOnly)
 		}
-		a := alerts.Alert{Type: m.Type, Text: m.Text, OrgID: m.OrgID, Name: "model " + clean(p.UpstreamID) + " " + strings.ReplaceAll(p.Kind, "_", " "), Data: m}
-		sent := false
-		for _, s := range w.o.Senders {
-			sctx, cancel := context.WithTimeout(ctx, sendTimeout)
-			err := s.Send(sctx, a)
-			cancel()
-			if err != nil {
-				w.o.Logger.Warn("model alert not delivered", "channel", s.Name(), "kind", p.Kind, "error", err)
-				continue
-			}
-			sent = true
-		}
-		if !sent {
+		err := w.o.Alerts.Publish(ctx, alerts.Event{Key: key, Kind: alerts.KindModelWatch, OrgID: p.OrgID,
+			Title: "model " + clean(p.UpstreamID) + " " + strings.ReplaceAll(p.Kind, "_", " "), Text: m.Text,
+			Severity: alerts.SeverityWarning, Lasting: true, Body: m})
+		if err != nil {
+			errs = append(errs, err)
 			// Also after a shutdown: a claim that was never sent must not stay.
 			rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseBudget)
 			if err := w.o.Store.ReleaseModelAlert(rctx, p.key, p.Stage); err != nil {

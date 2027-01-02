@@ -34,6 +34,8 @@ import { ProviderDetailPage } from "@/pages/ProviderDetailPage";
 import { ProvidersPage } from "@/pages/ProvidersPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "@/pages/ResetPages";
 import { SecurityPage } from "@/pages/SecurityPage";
+import { AlertsPage } from "@/pages/AlertsPage";
+import { SettingsPage } from "@/pages/SettingsPage";
 import { ServiceAccountPage } from "@/pages/ServiceAccountPage";
 import { TeamDetailPage } from "@/pages/TeamDetailPage";
 import { TeamsPage } from "@/pages/TeamsPage";
@@ -87,6 +89,8 @@ const analyticsRoute = createRoute({ getParentRoute: () => appRoute, path: "/ana
 const logsRoute = createRoute({ getParentRoute: () => appRoute, path: "/logs", component: LogsPage });
 const auditRoute = createRoute({ getParentRoute: () => appRoute, path: "/audit", component: AuditPage });
 const securityRoute = createRoute({ getParentRoute: () => appRoute, path: "/security", component: SecurityPage });
+const alertsRoute = createRoute({ getParentRoute: () => appRoute, path: "/alerts", component: AlertsPage });
+const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsPage });
 const providersRoute = createRoute({ getParentRoute: () => appRoute, path: "/providers", component: ProvidersPage });
 const providerRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -142,7 +146,9 @@ const benchmarkRoute = createRoute({ getParentRoute: () => appRoute, path: "/ben
 const routeTree = rootRoute.addChildren([
   loginRoute, forgotRoute, resetRoute,
   indexRoute,
-  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, securityRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute, mcpRoute, skillsRoute, toolsRoute, datasetsRoute, benchmarksRoute, benchmarkRoute, guardrailsRoute]),
+  appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, securityRoute,
+    alertsRoute,
+    settingsRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute, mcpRoute, skillsRoute, toolsRoute, datasetsRoute, benchmarksRoute, benchmarkRoute, guardrailsRoute]),
 ]);
 
 declare module "@tanstack/react-router" {

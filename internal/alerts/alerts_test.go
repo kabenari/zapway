@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -18,11 +19,12 @@ import (
 
 type recorder struct {
 	mu   sync.Mutex
+	name string
 	got  []Alert
 	fail bool
 }
 
-func (r *recorder) Name() string { return "recorder" }
+func (r *recorder) Name() string { return cmp.Or(r.name, "recorder") }
 
 func (r *recorder) Send(_ context.Context, a Alert) error {
 	r.mu.Lock()
@@ -57,6 +59,9 @@ type fixture struct {
 	now  time.Time
 	rec  *recorder
 	opts Options
+	// server are the channels set on the server; hub sends to them.
+	server []Sender
+	hub    *Hub
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -73,8 +78,19 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f.key = k
-	f.opts = Options{Store: st, Senders: []Sender{f.rec}, Now: func() time.Time { return f.now }}
+	f.opts = Options{Store: st, Now: func() time.Time { return f.now }}
+	f.serve(f.rec)
 	return f
+}
+
+// serve makes a hub with these channels set on the server.
+func (f *fixture) serve(s ...Sender) {
+	f.server = s
+	f.hub = NewHub(HubOptions{Store: f.st, Server: s, Now: f.opts.Now, Logger: f.opts.Logger})
+	if f.opts.Now == nil {
+		f.hub.o.Now = func() time.Time { return f.now }
+	}
+	f.opts.Hub = f.hub
 }
 
 func must(t *testing.T) func(store.Org, error) store.Org {
@@ -105,6 +121,7 @@ func (f *fixture) scan(al *Alerter) []Alert {
 	if err := al.Scan(f.t.Context()); err != nil {
 		f.t.Fatal(err)
 	}
+	dispatch(f.t, f.hub)
 	return f.rec.take()
 }
 
@@ -208,11 +225,12 @@ func TestFailedDeliveryIsRetried(t *testing.T) {
 	f.rec.fail = true
 	wantThresholds(t, f.scan(al))
 	f.rec.fail = false
+	f.now = f.now.Add(10 * time.Second) // the first retry
 	wantThresholds(t, f.scan(al), 50)
 
 	// One channel up is enough: nothing is sent twice for the sake of the other.
-	down := &recorder{fail: true}
-	f.opts.Senders = []Sender{down, f.rec}
+	down := &recorder{name: "down", fail: true}
+	f.serve(down, f.rec)
 	f.spend(store.ScopeKey, f.key.ID, store.PeriodDaily, 8*usd, tomorrow)
 	al = New(f.opts)
 	wantThresholds(t, f.scan(al), 80)
@@ -264,6 +282,8 @@ func TestStartStop(t *testing.T) {
 	f.opts.Interval = time.Millisecond
 	al := New(f.opts)
 	al.Start(t.Context())
+	f.hub.Start(t.Context())
+	defer f.hub.Stop()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		f.rec.mu.Lock()
@@ -276,4 +296,19 @@ func TestStartStop(t *testing.T) {
 	}
 	al.Stop()
 	wantThresholds(t, f.rec.take(), 50)
+}
+
+// With no channel, nothing is claimed, so a channel added later is still told.
+func TestNothingClaimedWithoutAChannel(t *testing.T) {
+	f := newFixture(t)
+	f.spend(store.ScopeKey, f.key.ID, store.PeriodDaily, 5*usd, tomorrow)
+	f.serve()
+	wantThresholds(t, f.scan(New(f.opts)))
+	f.serve(f.server...)
+	rec := &recorder{name: "slack"}
+	f.serve(rec)
+	wantThresholds(t, f.scan(New(f.opts)))
+	if got := rec.got; len(got) != 1 || got[0].Threshold != 50 {
+		t.Fatalf("sent %+v, want the 50%% alert", got)
+	}
 }

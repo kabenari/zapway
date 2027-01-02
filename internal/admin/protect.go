@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/zapway/zapway/internal/security"
+	"github.com/zapway/zapway/internal/settings"
 	"github.com/zapway/zapway/internal/store"
 )
 
@@ -39,6 +40,11 @@ func toKeyProtection(k store.VirtualKey, p store.KeyProtection) keyProtection {
 		WouldPauseAt: timeOrNil(p.WouldPauseAt), Reason: p.Reason}
 }
 
+// securityOn reports whether the security checks, and so auto-protect, run.
+func (a *api) securityOn(ctx context.Context) bool {
+	return a.security != nil && a.settings.On(ctx, settings.SecurityChecks)
+}
+
 func (a *api) setting(ctx context.Context, key, fallback string) (string, error) {
 	v, err := a.st.GetSetting(ctx, key)
 	if errors.Is(err, store.ErrNotFound) {
@@ -51,7 +57,7 @@ func (a *api) setting(ctx context.Context, key, fallback string) (string, error)
 }
 
 func (a *api) protectionStatus(ctx context.Context) (protectionStatus, error) {
-	out := protectionStatus{Available: a.security != nil, Keys: []keyProtection{}}
+	out := protectionStatus{Available: a.securityOn(ctx), Keys: []keyProtection{}}
 	var err error
 	if out.Mode, err = a.setting(ctx, store.SettingProtectMode, store.ProtectOff); err != nil {
 		return out, err
@@ -114,8 +120,8 @@ func (a *api) putProtection(w http.ResponseWriter, r *http.Request) error {
 	switch req.Mode {
 	case store.ProtectOff:
 	case store.ProtectRecord, store.ProtectOn:
-		if a.security == nil {
-			return conflict("security_checks_off", "auto-protect runs with the security checks, which are turned off (GW_SECURITY_CHECKS)")
+		if !a.securityOn(r.Context()) {
+			return conflict("security_checks_off", "auto-protect runs with the security checks, which are turned off (Settings page or GW_SECURITY_CHECKS)")
 		}
 	default:
 		return badRequest("mode must be off, record or on")

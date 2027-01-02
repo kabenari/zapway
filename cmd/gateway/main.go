@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -25,10 +26,13 @@ import (
 	_ "github.com/zapway/zapway/internal/guardcheck/services/all" // registers the outside guardrail services
 	"github.com/zapway/zapway/internal/jobs"
 	"github.com/zapway/zapway/internal/modelwatch"
+	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/policy"
 	"github.com/zapway/zapway/internal/requestlog"
+	"github.com/zapway/zapway/internal/router"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/security"
+	"github.com/zapway/zapway/internal/settings"
 	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/telemetry"
 	"github.com/zapway/zapway/pkg/provider"
@@ -208,10 +212,21 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	// The request log is the pipeline's only destination for bodies. Without
 	// one they are stripped on arrival and never held. Its Close is registered
 	// before the pipeline's drain, so it runs after it.
+	// Settings an admin may change while the gateway runs. A value given on the
+	// server wins.
+	conf := settings.New(st, serverSettings(cfg), log)
+
 	pipeOpts := telemetry.Options{QueueSize: cfg.UsageQueueSize, Logger: log}
 	var logs admin.LogReader
+	var retention admin.LogRetention // stays untyped nil without a request log
 	if !cfg.LogDatabaseURL.IsZero() {
-		sink, err := requestlog.Open(octx, requestlog.Options{DSN: cfg.LogDatabaseURL.Reveal(), Retention: cfg.LogRetention, Logger: log})
+		// The saved retention is read first: opening drops what is expired.
+		keep, err := conf.Retention(octx)
+		if err != nil {
+			log.Error("request log retention could not be read", "error", err)
+			return 1
+		}
+		sink, err := requestlog.Open(octx, requestlog.Options{DSN: cfg.LogDatabaseURL.Reveal(), Retention: keep, Logger: log})
 		if err != nil {
 			log.Error("request log failed to open", "error", err)
 			return 1
@@ -221,8 +236,27 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 				log.Error("request log failed to close", "error", err)
 			}
 		}()
-		pipeOpts.Traces, logs = sink, sink
-		log.Info("request log opened", "retention_days", int(cfg.LogRetention/(24*time.Hour)))
+		pipeOpts.Traces, logs, retention = sink, sink, sink
+		log.Info("request log opened", "retention_days", int(keep/(24*time.Hour)))
+		// Every replica follows a changed retention.
+		rctx, stop := context.WithCancel(context.WithoutCancel(ctx))
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			settings.Every(rctx, settings.Poll, settings.Poll, nil, func() {
+				keep, err := conf.Retention(rctx)
+				if err == nil {
+					err = sink.SetRetention(rctx, keep)
+				}
+				if err != nil && rctx.Err() == nil {
+					log.Warn("request log retention not applied", "error", err)
+				}
+			})
+		}()
+		defer func() {
+			stop()
+			<-done
+		}()
 	}
 	pipe := telemetry.New(st, pipeOpts)
 	pipe.Start(context.WithoutCancel(ctx))
@@ -264,48 +298,55 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		}
 	}()
 
+	// Alerts are events in an outbox that every replica sends from, to the
+	// channels saved in the database and those set on the server. Deferred before
+	// the producers, so it stops after them.
+	hub := alerts.NewHub(alerts.HubOptions{Store: st, Cipher: cipher, Guard: cfg.Guard, Server: alertSenders(cfg), Logger: log,
+		// The problems of a stopped model watch stay open.
+		Active: func(ctx context.Context, kind string) bool {
+			return kind != alerts.KindModelWatch || conf.On(ctx, settings.ModelWatch)
+		}})
+	hub.Start(context.WithoutCancel(ctx))
+	defer hub.Stop()
+
 	// Budget alerts read the spend the flusher writes, on their own goroutine.
 	// Deferred after the admitter and the store, so it stops before both.
-	if cfg.Alerts != nil {
-		al := alerts.New(alerts.Options{Store: st, Senders: cfg.Alerts.senders, Refusals: adm, Logger: log})
-		al.Start(context.WithoutCancel(ctx))
-		defer al.Stop()
-		log.Info("budget alerts enabled", "channels", len(cfg.Alerts.senders))
-	}
+	al := alerts.New(alerts.Options{Store: st, Hub: hub, Refusals: adm, Logger: log})
+	al.Start(context.WithoutCancel(ctx))
+	defer al.Stop()
+
+	// The watch raises the other alerts from what is stored and from the circuit
+	// breaker, which the request path keeps in memory.
+	breaker := router.NewBreaker(router.BreakerOptions{Logger: log})
+	watcher := alerts.NewWatcher(alerts.WatcherOptions{Store: st, Hub: hub, Circuits: breaker, Logger: log})
+	watcher.Start(context.WithoutCancel(ctx))
+	defer watcher.Stop()
 
 	// Security checks read stored usage and settings on their own goroutine,
 	// beside the request path. Deferred after the store and the snapshot
-	// manager, so they stop before both.
-	var checks admin.SecurityChecks // stays untyped nil when off
-	var wrongKeys wrongKeySources   // set once the data plane exists
+	// manager, so they stop before both. An admin may turn them on and off.
+	var wrongKeys wrongKeySources // set once the data plane exists
 	var addresses addressSource
-	if !cfg.SecurityChecksOff {
-		// An advisory archive is larger than a small /tmp, so it is read beside
-		// the database.
-		worker := security.New(security.Options{Store: st, Snapshots: mgr.Holder(), Logger: log,
-			Version: version, TempDir: filepath.Dir(cfg.DBPath), Alerts: alertSenders(cfg), WrongKeys: wrongKeys.list,
-			Addresses: addresses.drain, Mailer: alerts.MailerOf(alertSenders(cfg))})
-		worker.Start(context.WithoutCancel(ctx))
-		defer worker.Stop()
-		checks = worker
-	}
+	// An advisory archive is larger than a small /tmp, so it is read beside the
+	// database.
+	checks := security.New(security.Options{Store: st, Snapshots: mgr.Holder(), Logger: log,
+		Version: version, TempDir: filepath.Dir(cfg.DBPath), Alerts: hub, WrongKeys: wrongKeys.list,
+		Addresses: addresses.drain, Mailer: alerts.MailerOf(alertSenders(cfg)),
+		Enabled: func(ctx context.Context) bool { return conf.On(ctx, settings.SecurityChecks) }})
+	checks.Start(context.WithoutCancel(ctx))
+	defer checks.Stop()
 
 	// The model watch lists each provider's models on its own goroutine, beside
 	// the request path, and changes no model.
-	if !cfg.ModelWatchOff {
-		opts := modelwatch.Options{
-			Deps: modelwatch.Deps{Store: st, Pricing: catalogue},
-			List: admin.NewModelLister(admin.Deps{Store: st, Cipher: cipher, Providers: provider.Default(),
-				Guard: cfg.Guard, Logger: log}),
-			Logger: log,
-		}
-		if cfg.Alerts != nil {
-			opts.Senders = cfg.Alerts.senders
-		}
-		watch := modelwatch.New(opts)
-		watch.Start(context.WithoutCancel(ctx))
-		defer watch.Stop()
-	}
+	watch := modelwatch.New(modelwatch.Options{
+		Deps: modelwatch.Deps{Store: st, Pricing: catalogue},
+		List: admin.NewModelLister(admin.Deps{Store: st, Cipher: cipher, Providers: provider.Default(),
+			Guard: cfg.Guard, Logger: log}),
+		Logger: log, Alerts: hub,
+		Enabled: func(ctx context.Context) bool { return conf.On(ctx, settings.ModelWatch) },
+	})
+	watch.Start(context.WithoutCancel(ctx))
+	defer watch.Stop()
 
 	// Metrics and traces are read off the same events as usage, in front of the
 	// pipeline. Spans are flushed after g.shutdown has drained the listeners.
@@ -338,10 +379,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	}
 
 	var mailer admin.Mailer // stays untyped nil without SMTP
-	if cfg.Alerts != nil {
-		if m := alerts.MailerOf(cfg.Alerts.senders); m != nil {
-			mailer = m
-		}
+	if m := alerts.MailerOf(alertSenders(cfg)); m != nil {
+		mailer = m
 	}
 	g := newGateway(cfg, log, dataplane.Deps{
 		Snapshots: mgr.Holder(),
@@ -350,6 +389,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		Pricing:   catalogue,
 		Admitter:  adm,
 		Affinity:  responses,
+		Health:    breaker,
 		// The pipeline writes the counts with the usage rollups.
 		GuardrailHits: pipe,
 		Logger:        log,
@@ -375,7 +415,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		AdminURL:  cfg.AdminURL,
 		Mailer:    mailer,
 
-		ModelWatch: !cfg.ModelWatchOff,
+		ModelWatch:     true,
+		Settings:       conf,
+		Retention:      retention,
+		Alerts:         hub,
+		ServerSettings: serverOnly(cfg),
 	})
 	wrongKeys.set(g.dp.WrongKeys())
 	addresses.p.Store(g.dp.Addresses())
@@ -391,9 +435,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	}
 	queue.Start(context.WithoutCancel(ctx))
 	bench.Start(context.WithoutCancel(ctx))
-	if cfg.Alerts != nil {
-		g.triggers.SetSenders(cfg.Alerts.senders)
-	}
+	g.triggers.SetAlerts(hub)
 	g.skills.Start(context.WithoutCancel(ctx))
 	g.triggers.Start(context.WithoutCancel(ctx))
 	log.Info("gateway started",
@@ -430,4 +472,31 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	stopping.Wait()
 	log.Info("gateway stopped")
 	return code
+}
+
+// serverSettings are the changeable settings the server fixed by flag or
+// environment.
+func serverSettings(cfg config) map[string]string {
+	out := map[string]string{}
+	if cfg.SecurityChecksSet {
+		out[settings.SecurityChecks] = settings.Switch(!cfg.SecurityChecksOff)
+	}
+	if cfg.ModelWatchSet {
+		out[settings.ModelWatch] = settings.Switch(!cfg.ModelWatchOff)
+	}
+	if cfg.LogRetentionSet {
+		out[settings.LogRetention] = strconv.Itoa(int(cfg.LogRetention / (24 * time.Hour)))
+	}
+	return out
+}
+
+// serverOnly lists what only the server sets, and whether it is set, never the
+// values.
+func serverOnly(cfg config) []admin.ServerSetting {
+	return []admin.ServerSetting{
+		{Name: "Data and admin ports", Env: "GW_DATA_ADDR, GW_ADMIN_ADDR", Set: cfg.DataAddr != defaultDataAddr || cfg.AdminAddr != defaultAdminAddr},
+		{Name: "Database", Env: "GW_DATABASE_URL, GW_DB_PATH", Set: !cfg.DatabaseURL.IsZero() || cfg.DBPath != defaultDBPath},
+		{Name: "Master key", Env: "GW_MASTER_KEY", Set: cfg.MasterKey.IsSet()},
+		{Name: "Allowed private hosts", Env: netguard.EnvAllowedHosts, Set: cfg.Guard != nil},
+	}
 }

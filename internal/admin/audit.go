@@ -151,6 +151,13 @@ var auditedOps = map[string]auditOp{
 	"deleteSkillTrigger":  {action: "skill_trigger.delete", resource: "skill_trigger", idParam: "trigger_id"},
 	"putKeySkillsAllowed": {action: "key.skills_allowed", resource: "virtual_key", idParam: "id"},
 
+	"createAlertChannel":       {action: "alert_channel.create", resource: "alert_channel"},
+	"updateAlertChannel":       {action: "alert_channel.update", resource: "alert_channel", idParam: "id"},
+	"deleteAlertChannel":       {action: "alert_channel.delete", resource: "alert_channel", idParam: "id"},
+	"testAlertChannel":         {action: "alert_channel.test", resource: "alert_channel", idParam: "id"},
+	"rotateAlertSigningSecret": {action: "alert_channel.rotate_secret", resource: "alert_channel", idParam: "id"},
+	"putSettings":              {action: "settings.update", resource: "org"},
+
 	// Dataset bodies are prompt text: never part of an event.
 	"createDataset":        {action: "dataset.create", resource: "dataset", noBody: true},
 	"createDatasetVersion": {action: "dataset.edit", resource: "dataset", idParam: "id", noBody: true},
@@ -212,7 +219,8 @@ var auditSafeFields = func() map[string]bool {
 		period limit_usd budgets unlimited_budget budget_ids allowed_models rate_limits rpm tpm
 		policy_id budget_mode denied_models provider_budget_ids request_logging
 		allow deny required_metadata budget_enforcement default_output_reservation tracing zero_retention
-		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool template targets scope scope_id budget_usd budget_period sources require_two_step mode exempt confirm `) {
+		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool template targets scope scope_id budget_usd budget_period sources require_two_step mode exempt confirm
+		kinds team_ids security_checks model_watch log_retention_days confirm_delete `) {
 		m[f] = true
 	}
 	return m

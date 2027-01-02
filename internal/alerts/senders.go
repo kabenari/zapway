@@ -1,13 +1,10 @@
 package alerts
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"mime"
 	"net"
 	"net/http"
@@ -71,11 +68,7 @@ func FromEnv(getenv func(string) string, guard *netguard.Guard) ([]Sender, error
 			return nil, fmt.Errorf("%s: %w", h.env, err)
 		}
 		if client == nil {
-			client = &http.Client{
-				Transport: guard.Transport(sendTimeout),
-				// A redirect would hand the message to a host nobody typed in.
-				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-			}
+			client = guardedClient(guard)
 		}
 		out = append(out, &httpSender{name: h.name, url: secrets.NewSecret(raw), client: client, body: h.body})
 	}
@@ -126,26 +119,7 @@ func (s *httpSender) Send(ctx context.Context, a Alert) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url.Reveal(), bytes.NewReader(b))
-	if err != nil {
-		return errors.New("request could not be built")
-	}
-	req.Header.Set("Content-Type", "application/json")
-	res, err := s.client.Do(req)
-	if err != nil {
-		// url.Error repeats the URL, which holds the token.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return err
-	}
-	defer func() { _ = res.Body.Close() }()
-	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4<<10))
-	if res.StatusCode < 200 || res.StatusCode > 299 {
-		return fmt.Errorf("status %d", res.StatusCode)
-	}
-	return nil
+	return post(ctx, s.client, s.url.Reveal(), b, nil)
 }
 
 // slackEscape keeps a name from being read as Slack markup such as <!channel>.
@@ -239,10 +213,10 @@ func (s *smtpSender) deliver(ctx context.Context, rcpts []*mail.Address, subject
 	}
 	if s.user != "" {
 		if !secure {
-			return errors.New("the server offers no TLS, so the password was not sent")
+			return errNoTLS
 		}
 		if err := c.Auth(smtp.PlainAuth("", s.user, s.pass.Reveal(), s.host)); err != nil {
-			return err
+			return fmt.Errorf("%w: %w", errLogin, err)
 		}
 	}
 	if err := c.Mail(s.from.Address); err != nil {

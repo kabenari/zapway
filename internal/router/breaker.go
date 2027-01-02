@@ -1,7 +1,9 @@
 package router
 
 import (
+	"cmp"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -36,6 +38,8 @@ type Breaker struct {
 	mu sync.Mutex
 	// circuits holds only deployments with recent failures.
 	circuits map[deployment]*circuit
+	// answered is when each provider last answered, for Down.
+	answered map[string]time.Time
 }
 
 type circuit struct {
@@ -44,6 +48,9 @@ type circuit struct {
 	// probeAt is zero while the circuit is closed; otherwise the earliest time
 	// of the next probe.
 	probeAt time.Time
+	// openedAt, orgID, provider and model describe an open circuit for Down.
+	openedAt               time.Time
+	orgID, provider, model string
 }
 
 var _ Health = (*Breaker)(nil)
@@ -56,7 +63,7 @@ func NewBreaker(o BreakerOptions) *Breaker {
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &Breaker{now: o.Now, log: o.Logger, circuits: map[deployment]*circuit{}}
+	return &Breaker{now: o.Now, log: o.Logger, circuits: map[deployment]*circuit{}, answered: map[string]time.Time{}}
 }
 
 // Allow implements Health. It claims nothing.
@@ -99,6 +106,9 @@ func (b *Breaker) Report(l *Leaf, err error) {
 	b.mu.Lock()
 	c := b.circuits[d]
 	open := c != nil && !c.probeAt.IsZero()
+	if err == nil {
+		b.answered[d.providerID] = b.now()
+	}
 	if err == nil || kind == gwerr.KindQuota {
 		if err == nil || open {
 			delete(b.circuits, d)
@@ -119,8 +129,53 @@ func (b *Breaker) Report(l *Leaf, err error) {
 	if open || opened {
 		c.probeAt = now.Add(breakerOpen)
 	}
+	if opened {
+		c.openedAt, c.orgID, c.provider, c.model = now, l.Provider.OrgID, l.Provider.Slug, l.Model.UpstreamID
+	}
 	b.mu.Unlock()
 	if opened {
 		b.log.Warn("circuit opened", "target", l.Slug, "kind", string(kind))
 	}
+}
+
+// DownProvider is a provider with open circuits that has not answered since the
+// latest of them opened.
+type DownProvider struct {
+	OrgID, ProviderID, Slug string
+	Models                  []string // upstream ids with an open circuit, sorted
+	Since                   time.Time
+}
+
+// Down lists the providers that look down to this process. It only reads.
+func (b *Breaker) Down() []DownProvider {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	byID := map[string]*DownProvider{}
+	latest := map[string]time.Time{}
+	for d, c := range b.circuits {
+		if c.probeAt.IsZero() {
+			continue
+		}
+		p := byID[d.providerID]
+		if p == nil {
+			p = &DownProvider{OrgID: c.orgID, ProviderID: d.providerID, Slug: c.provider, Since: c.openedAt}
+			byID[d.providerID] = p
+		}
+		p.Models = append(p.Models, c.model)
+		if c.openedAt.Before(p.Since) {
+			p.Since = c.openedAt
+		}
+		if c.openedAt.After(latest[d.providerID]) {
+			latest[d.providerID] = c.openedAt
+		}
+	}
+	var out []DownProvider
+	for id, p := range byID {
+		if !b.answered[id].After(latest[id]) {
+			slices.Sort(p.Models)
+			out = append(out, *p)
+		}
+	}
+	slices.SortFunc(out, func(a, b DownProvider) int { return cmp.Compare(a.ProviderID, b.ProviderID) })
+	return out
 }

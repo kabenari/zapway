@@ -49,6 +49,8 @@ tags:
   - name: logs
   - name: audit
   - name: security
+  - name: alerts
+  - name: settings
   - name: gitops
 paths:
   /openapi.yaml:
@@ -1290,6 +1292,216 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Advisories"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /alert-channels:
+    get:
+      operationId: listAlertChannels
+      x-roles: [admin, viewer]
+      tags: [alerts]
+      summary: Alert channels, then those set on the server
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AlertChannelList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createAlertChannel
+      x-roles: [admin]
+      tags: [alerts]
+      summary: Add an alert channel
+      description: >-
+        Secrets are stored encrypted and never returned. A webhook channel answers once with its signing_secret.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AlertChannelCreate"}
+      responses:
+        "201":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AlertChannel"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /alert-channels/{id}:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getAlertChannel
+      x-roles: [admin, viewer]
+      tags: [alerts]
+      summary: One alert channel
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AlertChannel"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    patch:
+      operationId: updateAlertChannel
+      x-roles: [admin]
+      tags: [alerts]
+      summary: Change an alert channel
+      description: >-
+        A field left out is kept. Changing the mail server needs the password again, and the PagerDuty region the routing key. A webhook URL on a new host gets a new signing secret.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AlertChannelChange"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AlertChannel"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteAlertChannel
+      x-roles: [admin]
+      tags: [alerts]
+      summary: Delete an alert channel; its history stays
+      responses:
+        "204":
+          description: OK.
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /alert-channels/{id}/test:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      operationId: testAlertChannel
+      x-roles: [admin]
+      tags: [alerts]
+      summary: Send a test message now
+      description: >-
+        The error is one of a fixed set of phrases. A PagerDuty test is resolved at once.
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AlertTest"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /alert-channels/{id}/signing-secret:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      operationId: rotateAlertSigningSecret
+      x-roles: [admin]
+      tags: [alerts]
+      summary: Make a webhook channel a new signing secret
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AlertChannel"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /alert-history:
+    get:
+      operationId: listAlertHistory
+      x-roles: [admin, viewer]
+      tags: [alerts]
+      summary: Alert deliveries, newest first
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, sent, failed]}}
+        - {name: channel_id, in: query, schema: {type: string}}
+        - {name: kind, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 1000, default: 100}}
+        - {name: cursor, in: query, description: next_after of the page before, schema: {type: string}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AlertHistoryList"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /settings:
+    get:
+      operationId: getSettings
+      x-roles: [admin, viewer]
+      tags: [settings]
+      summary: Instance settings and where each comes from
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Settings"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putSettings
+      x-roles: [admin]
+      tags: [settings]
+      summary: Save instance settings
+      description: >-
+        A setting given by flag or environment answers 409 conflict. A retention that would delete logs answers 409 confirm_required unless confirm_delete is true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SettingsUpdate"}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Settings"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /settings/log-retention/preview:
+    get:
+      operationId: previewLogRetention
+      x-roles: [admin, viewer]
+      tags: [settings]
+      summary: What a retention of days would delete now
+      parameters:
+        - {name: days, in: query, required: true, schema: {type: integer, minimum: 1, maximum: 365}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RetentionPreview"}
         "400": {$ref: "#/components/responses/Error"}
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
@@ -6258,6 +6470,131 @@ components:
               fetched_at: {type: [string, "null"], format: date-time, description: age of the copy in use}
               attempted_at: {type: [string, "null"], format: date-time}
               error: {type: string}
+    AlertChannel:
+      type: object
+      required: [id, name, type, kinds, team_ids, enabled, server, secrets_set, last_result]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        type: {type: string}
+        kinds: {type: array, items: {type: string, enum: [budget, model_watch, security_finding, skill_run, provider_down, error_rate, policy_request, benchmark_finished]}}
+        team_ids: {type: array, items: {type: string}}
+        enabled: {type: boolean}
+        server: {type: boolean, description: set on the server and read-only}
+        host: {type: string}
+        region: {type: string}
+        address: {type: string}
+        username: {type: string}
+        from: {type: string}
+        to: {type: array, items: {type: string}}
+        secrets_set: {type: array, items: {type: string}, description: names of the stored secrets}
+        last_result: {oneOf: [{$ref: "#/components/schemas/AlertResult"}, {type: "null"}]}
+        signing_secret: {type: string, description: only in the answer that made it}
+    AlertResult:
+      type: object
+      required: [status, error, time]
+      properties:
+        status: {type: string}
+        error: {type: string}
+        time: {type: string, format: date-time}
+    AlertChannelList:
+      type: object
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/AlertChannel"}}
+    AlertChannelCreate:
+      type: object
+      required: [type, name, kinds]
+      additionalProperties: false
+      properties:
+        type: {type: string, enum: [slack, email, pagerduty, teams, webhook]}
+        name: {type: string}
+        kinds: {type: array, items: {type: string, enum: [budget, model_watch, security_finding, skill_run, provider_down, error_rate, policy_request, benchmark_finished]}}
+        team_ids: {type: array, items: {type: string}}
+        enabled: {type: boolean}
+        url: {type: string, writeOnly: true, description: 'slack, teams and webhook'}
+        region: {type: string, enum: [us, eu], description: pagerduty}
+        routing_key: {type: string, writeOnly: true, description: pagerduty}
+        address: {type: string, description: 'email server, host:port'}
+        username: {type: string}
+        password: {type: string, writeOnly: true}
+        from: {type: string}
+        to: {type: array, items: {type: string}}
+    AlertChannelChange:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string}
+        kinds: {type: array, items: {type: string, enum: [budget, model_watch, security_finding, skill_run, provider_down, error_rate, policy_request, benchmark_finished]}}
+        team_ids: {type: array, items: {type: string}}
+        enabled: {type: boolean}
+        url: {type: string, writeOnly: true, description: 'slack, teams and webhook'}
+        region: {type: string, enum: [us, eu], description: pagerduty}
+        routing_key: {type: string, writeOnly: true, description: pagerduty}
+        address: {type: string, description: 'email server, host:port'}
+        username: {type: string}
+        password: {type: string, writeOnly: true}
+        from: {type: string}
+        to: {type: array, items: {type: string}}
+    AlertTest:
+      type: object
+      required: [ok, error]
+      properties:
+        ok: {type: boolean}
+        error: {type: string}
+    AlertDelivery:
+      type: object
+      required: [id, event_id, kind, title, phase, channel_id, channel_name, channel_type, status, attempts, next_at, error, created_at, sent_at]
+      properties:
+        id: {type: string}
+        event_id: {type: string}
+        kind: {type: string}
+        title: {type: string}
+        phase: {type: string, enum: [fired, resolved]}
+        channel_id: {type: string}
+        channel_name: {type: string}
+        channel_type: {type: string}
+        status: {type: string, enum: [pending, sent, failed]}
+        attempts: {type: integer}
+        next_at: {type: [string, "null"], format: date-time}
+        error: {type: string}
+        created_at: {type: string, format: date-time}
+        sent_at: {type: [string, "null"], format: date-time}
+    AlertHistoryList:
+      type: object
+      required: [data, next_after]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/AlertDelivery"}}
+        next_after: {type: [string, "null"]}
+    SwitchSetting:
+      type: object
+      required: [value, source]
+      properties:
+        value: {type: boolean}
+        source: {type: string, enum: [server, saved, default]}
+    Settings:
+      type: object
+      required: [security_checks, model_watch, log_retention, server_only]
+      properties:
+        security_checks: {$ref: "#/components/schemas/SwitchSetting"}
+        model_watch: {$ref: "#/components/schemas/SwitchSetting"}
+        log_retention: {type: object, required: [days, source, available], properties: {days: {type: integer}, source: {type: string, enum: [server, saved, default]}, available: {type: boolean, description: false without a request log}}}
+        server_only: {type: array, items: {type: object, required: [name, env, set], properties: {name: {type: string}, env: {type: string}, set: {type: boolean}}}}
+    SettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        security_checks: {type: boolean}
+        model_watch: {type: boolean}
+        log_retention_days: {type: integer, minimum: 1, maximum: 365}
+        confirm_delete: {type: boolean}
+    RetentionPreview:
+      type: object
+      required: [days, rows, oldest_kept]
+      properties:
+        days: {type: integer}
+        rows: {type: integer}
+        oldest_kept: {type: [string, "null"], format: date-time}
     ModelWatch:
       type: object
       required: [enabled, feed, problems, providers]

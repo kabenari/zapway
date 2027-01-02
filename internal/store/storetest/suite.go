@@ -197,6 +197,7 @@ var suite = []testCase{
 	{"datasets keep immutable versions and cascade on delete", datasetStore},
 	{"benchmark cells start once and go with their dataset", benchmarkStore},
 	{"guardrails keep their targets and counts", guardrailStore},
+	{"alerts are published, claimed and resolved once", alertStore},
 	{"delete org removes its policy and budgets", scopeCleanupOrg},
 	{"delete org with children fails and keeps its policy", deleteOrgWithChildren},
 

@@ -280,6 +280,29 @@ admin_wi83() {
   jq -e '(.checks | length) == 8 and (.not_checked | length) > 0' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "security self-test" || fail "security self-test" "HTTP $HTTP_CODE: $(short_err)"
 }
 
+# WI-85: alert channels and settings. Nothing is sent: the Test button is not
+# pressed. Needs GW_MASTER_KEY on the gateway. Reads AH and A from admin_smoke.
+admin_wi85() {
+  local b id
+  b="$(jq -nc --arg n "smoke-$$" '{type:"webhook", name:$n, kinds:["provider_down"], url:"https://hooks.example.com/smoke-alert-path"}')"
+  http POST "$A/alert-channels" "$b" "$AH"
+  id="$(jq -r '.id // empty' <<<"$HTTP_BODY" 2>/dev/null)"
+  [[ "$HTTP_CODE" == 201 && "$(jq -r .host <<<"$HTTP_BODY")" == hooks.example.com ]] && pass "alert channel is created" \
+    || fail "alert channel is created" "HTTP $HTTP_CODE: $(short_err)"
+  http GET "$A/alert-channels" "" "$AH"
+  [[ "$HTTP_CODE" == 200 && "$HTTP_BODY" != *smoke-alert-path* && "$HTTP_BODY" != *whsec_* ]] && pass "channel secrets are not returned" \
+    || fail "channel secrets are not returned" "HTTP $HTTP_CODE"
+  [[ -n "$id" ]] && http DELETE "$A/alert-channels/$id" "" "$AH"
+  [[ "$HTTP_CODE" == 204 ]] && pass "alert channel deleted" || fail "alert channel deleted" "HTTP $HTTP_CODE"
+  http POST "$A/alert-channels" "${b/hooks.example.com/10.0.0.1}" "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "channel with a private address is refused" || fail "channel with a private address is refused" "HTTP $HTTP_CODE"
+  http GET "$A/alert-history" "" "$AH"
+  jq -e '.data | type == "array"' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "alert history listed" || fail "alert history listed" "HTTP $HTTP_CODE: $(short_err)"
+  http GET "$A/settings" "" "$AH"
+  jq -e '(.security_checks.value | type == "boolean") and .log_retention.days > 0' <<<"$HTTP_BODY" >/dev/null 2>&1 \
+    && pass "settings listed" || fail "settings listed" "HTTP $HTTP_CODE: $(short_err)"
+}
+
 # WI-10: drives the admin API end to end. Everything it creates is deleted at the
 # end. The data plane picks up admin writes after the next snapshot publish, so
 # the data-plane calls retry for up to 5 seconds (20 x 250ms).
@@ -321,6 +344,7 @@ admin_smoke() {
   admin_wi82
   admin_wi83
   admin_wi76
+  admin_wi85
   [[ -n "$id_p" ]] && admin_wi77
   [[ -n "$id_p" ]] && admin_wi84
 

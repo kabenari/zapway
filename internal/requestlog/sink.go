@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -56,7 +57,7 @@ type Options struct {
 // Sink writes and reads the request log. It is safe for concurrent use.
 type Sink struct {
 	db        *sql.DB
-	retention time.Duration
+	retention atomic.Int64 // a time.Duration
 	log       *slog.Logger
 	now       func() time.Time
 
@@ -91,7 +92,8 @@ func Open(ctx context.Context, o Options) (*Sink, error) {
 	db.SetMaxOpenConns(maxConns)
 	db.SetMaxIdleConns(maxConns / 2)
 	db.SetConnMaxIdleTime(5 * time.Minute)
-	s := &Sink{db: db, retention: o.Retention, log: o.Logger, now: o.Clock, days: map[string]bool{}, stopped: make(chan struct{})}
+	s := &Sink{db: db, log: o.Logger, now: o.Clock, days: map[string]bool{}, stopped: make(chan struct{})}
+	s.retention.Store(int64(o.Retention))
 	if err := migrate(ctx, db, o.Logger); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("requestlog: migrate: %w", err)
@@ -135,7 +137,52 @@ func (s *Sink) loop(ctx context.Context) {
 }
 
 // cutoff is the oldest request time still kept.
-func (s *Sink) cutoff() time.Time { return s.now().UTC().Add(-s.retention) }
+func (s *Sink) cutoff() time.Time { return s.now().UTC().Add(-s.Retention()) }
+
+// Retention is how long rows are kept.
+func (s *Sink) Retention() time.Duration { return time.Duration(s.retention.Load()) }
+
+// SetRetention changes how long rows are kept and, when that is a change,
+// drops what is now expired.
+func (s *Sink) SetRetention(ctx context.Context, d time.Duration) error {
+	if d <= 0 || time.Duration(s.retention.Swap(int64(d))) == d {
+		return nil
+	}
+	return s.Maintain(ctx)
+}
+
+// Removal is what keeping the request log for less time would delete.
+type Removal struct {
+	Days int   // whole days
+	Rows int64 // requests
+	// OldestKept is the first day that would stay.
+	OldestKept time.Time
+}
+
+// Preview says what a retention of d would delete now.
+func (s *Sink) Preview(ctx context.Context, d time.Duration) (Removal, error) {
+	// A day goes once all of it is older than the retention.
+	first := s.now().UTC().Add(-d).Truncate(day)
+	out := Removal{OldestKept: s.now().UTC().Truncate(day)}
+	err := s.ddl(ctx, "preview retention", func(tx *sql.Tx) error {
+		names, err := partitions(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			on, err := time.Parse(dayLayout, strings.TrimPrefix(name, partitionPrefix))
+			switch {
+			case err != nil:
+			case on.Before(first):
+				out.Days++
+			case on.Before(out.OldestKept):
+				out.OldestKept = on
+			}
+		}
+		return tx.QueryRowContext(ctx, "SELECT count(*) FROM request_logs WHERE ts < $1", first).Scan(&out.Rows)
+	})
+	return out, err
+}
 
 // Maintain creates today's and tomorrow's partitions and drops every partition
 // whose whole day is older than the retention period. It runs on Open and

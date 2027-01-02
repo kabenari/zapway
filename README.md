@@ -411,7 +411,8 @@ while a key uses it, nor a provider while a budget names it.
 
 Every budget (key, service account, team, organisation, shared and provider) can
 raise an alert at 50%, 80% and 100% of its limit, once per threshold per period.
-Alerts are on when at least one channel is set, through the environment only:
+Alerts go to the channels added on the **Alerts** page (see below), and to the
+channels set through the environment:
 
 | Variable | Channel |
 |---|---|
@@ -425,10 +426,38 @@ A private or loopback webhook or mail server must be listed in
 `GW_ALLOWED_PRIVATE_HOSTS`. Budgets are checked every 10 seconds, away from the
 request path. When several thresholds are crossed at once, one alert names the
 highest. Strict enforcement refuses requests before spend reaches the limit, so
-a budget that is at least 80% spent and refuses one counts as 100%. An alert is
-retried while every channel fails; once one channel has it, it is not repeated.
+a budget that is at least 80% spent and refuses one counts as 100%. A channel
+that fails is retried on its own for a day; the others are not sent it again.
 A `total` budget alerts once per threshold ever, also after its limit is raised.
 When first turned on, budgets already past a threshold alert once.
+
+#### Alert channels
+
+Admins add channels on the **Alerts** page (`/api/v1/alert-channels`): Slack,
+email, PagerDuty, Microsoft Teams, or a webhook of your own. No restart is
+needed. Each channel picks what it gets: budget thresholds, model watch
+problems, security findings, finished skill runs and benchmarks, a provider
+that is down, many server errors, and policy requests. PagerDuty takes only the
+alerts that can end, and closes the incident when they do. A channel may name
+teams: a team's alerts then go only to the channels that name it. The channels
+from `GW_ALERT_*` are listed there too, read only, and get budget, model watch,
+skill run and security finding alerts as before.
+
+- Saving a channel needs `GW_MASTER_KEY`. Web addresses, keys and passwords are
+  stored encrypted and never shown again. Use **Test** to see the real answer.
+- Private and loopback addresses are refused unless listed in
+  `GW_ALLOWED_PRIVATE_HOSTS`; only those may use plain `http`.
+- A webhook gets JSON signed in the Standard Webhooks way (`webhook-id`,
+  `webhook-timestamp`, `webhook-signature`). The signing secret is shown once.
+- A failed delivery is retried with growing waits for a day. The History tab
+  shows each attempt and is kept for 90 days.
+
+#### Settings
+
+The **Settings** page turns the security checks and the model watch on or off and
+sets how long request logs are kept, without a restart. A value set by a flag or
+environment variable on the server wins and is shown as locked. Keeping logs for
+fewer days asks for confirmation, because it deletes rows.
 
 #### Service accounts
 
@@ -688,7 +717,8 @@ Logging in:
   `zapway_auth_failures_total`; 100 an hour from one address is a security
   finding.
 - **Security findings** of medium or high severity are sent once to the alert
-  channels set for budget alerts.
+  channels set on the server and to those added on the Alerts page for security
+  findings.
 
 ### Auto-protect and the emergency stop
 
