@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/snapshot"
 )
 
@@ -116,3 +117,22 @@ func (e *BlockedError) Error() string { return "dataplane: " + e.Code }
 
 // Addresses are the caller networks noted for auto-protect.
 func (g *Gateway) Addresses() *Addresses { return g.chat.addresses }
+
+// Snapshot is the config the data plane is serving from.
+func (g *Gateway) Snapshot() *snapshot.Snapshot { return g.chat.snaps.Current() }
+
+// ModelPrice is the price of a provider/model name for the key's org; false
+// when the model is not set up or has no price.
+func (g *Gateway) ModelPrice(keyID, model string) (pricing.Rates, bool) {
+	snap := g.chat.snaps.Current()
+	key, ok := snap.KeyByID(keyID)
+	if !ok {
+		return pricing.Rates{}, false
+	}
+	m, p, ok := snap.Model(key.OrgID, model)
+	if !ok {
+		return pricing.Rates{}, false
+	}
+	rates, _ := g.chat.pricing.Resolve(p.Type, m.UpstreamID, m.Pricing)
+	return rates, rates.Priced()
+}

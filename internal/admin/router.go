@@ -61,6 +61,9 @@ func (a *api) routes() []route {
 	return []route{
 		{http.MethodGet, "/openapi.yaml", "getOpenAPI", accPublic, a.getOpenAPI},
 		{http.MethodPost, "/auth/login", "login", accPublic, a.login},
+		{http.MethodPost, "/security/self-test", "runSelfTest", accAdmin, a.runSelfTest},
+		{http.MethodGet, "/security/self-test/prompts", "estimatePromptTest", accAdmin, a.getPromptEstimate},
+		{http.MethodPost, "/security/self-test/prompts", "runPromptTest", accAdmin, a.runPromptTest},
 		{http.MethodGet, "/protection", "getProtection", accRead, a.writeProtection},
 		{http.MethodPut, "/protection", "putProtection", accAdmin, a.putProtection},
 		{http.MethodGet, "/keys/{id}/protection", "getKeyProtection", accAll, a.getKeyProtection},

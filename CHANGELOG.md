@@ -16,6 +16,7 @@ Until 1.0, a minor release may change behaviour.
   A webhook that receives budget alerts now receives these too, with
   `"type": "security_finding"`.
 - Common passwords are refused when a password is set.
+- Security self-test on the Security page and as `gwctl selftest`.
 - Auto-protect, off by default, which pauses a key whose use looks stolen, and
   an emergency stop for all model traffic.
 - MCP gateway: register remote MCP servers, give keys access to them, and reach

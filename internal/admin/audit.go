@@ -56,6 +56,9 @@ var auditedOps = map[string]auditOp{
 	"putSignInSettings":    {action: "security.sign_in_set", resource: "org"},
 	"putKeyAllowedSources": {action: "key.allowed_sources_set", resource: "key", idParam: "id"},
 
+	"runSelfTest":   {action: "security.self_test_run", resource: "org"},
+	"runPromptTest": {action: "security.prompt_test_run", resource: "org"},
+
 	"putProtection":    {action: "security.auto_protect_set", resource: "org"},
 	"putKeyProtection": {action: "key.auto_protect_set", resource: "key", idParam: "id"},
 	"resumeKey":        {action: "key.resumed", resource: "key", idParam: "id"},
@@ -209,7 +212,7 @@ var auditSafeFields = func() map[string]bool {
 		period limit_usd budgets unlimited_budget budget_ids allowed_models rate_limits rpm tpm
 		policy_id budget_mode denied_models provider_budget_ids request_logging
 		allow deny required_metadata budget_enforcement default_output_reservation tracing zero_retention
-		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool template targets scope scope_id budget_usd budget_period sources require_two_step mode exempt confirm`) {
+		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool template targets scope scope_id budget_usd budget_period sources require_two_step mode exempt confirm `) {
 		m[f] = true
 	}
 	return m

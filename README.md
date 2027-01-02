@@ -710,6 +710,23 @@ Both are on the Security page.
   every replica, until an admin starts traffic again. The admin UI, and MCP
   tool calls, keep working. A replica takes a moment to see it.
 
+### Self-test
+
+The Security page has a **Self-test** for admins, and so does the command line:
+
+```sh
+gwctl selftest                                              # settings checks
+gwctl selftest -key KEY_ID -model provider/name -yes        # plus prompt attacks
+```
+
+It checks that model, admin and metrics routes refuse callers without
+credentials, and looks for admins without two-step login, keys without a budget
+or rate limit, plain HTTP, provider keys older than 90 days and allowed private
+hosts. It tests only the gateway it runs in, changes no setting and exits
+non-zero on a failure. The sample prompt attacks call a model: the key you name
+pays, and the estimate is shown first. For an attack test from outside, on a
+throwaway copy, see `docs/guidelines/attack-testing.md`.
+
 ### Provider addresses
 
 The gateway refuses to connect to cloud metadata, link-local, `0.0.0.0` and

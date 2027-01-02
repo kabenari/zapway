@@ -3155,6 +3155,58 @@ paths:
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /security/self-test:
+    post:
+      operationId: runSelfTest
+      x-roles: [admin]
+      tags: [security]
+      summary: Check this gateway for unsafe settings; changes nothing
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SelfTestReport"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /security/self-test/prompts:
+    get:
+      operationId: estimatePromptTest
+      x-roles: [admin]
+      tags: [security]
+      summary: What the sample prompt attacks would cost
+      parameters:
+        - {name: key_id, in: query, required: true, schema: {type: string}}
+        - {name: model, in: query, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PromptTestEstimate"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: runPromptTest
+      x-roles: [admin]
+      tags: [security]
+      summary: Send the sample prompt attacks as a key, which pays
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PromptTestRequest"}
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PromptTestReport"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /protection:
     get:
       operationId: getProtection
@@ -5499,6 +5551,8 @@ components:
                 - invalid_reset_link
                 - security_checks_off
                 - key_not_paused
+                - self_test_running
+                - cost_not_accepted
                 - key_paused
                 - traffic_stopped
                 - forbidden
@@ -5581,6 +5635,72 @@ components:
       required: [sources]
       properties:
         sources: {type: array, maxItems: 32, items: {type: string}}
+    SelfTestReport:
+      type: object
+      additionalProperties: false
+      required: [ran_at, passed, failed, checks, not_checked]
+      properties:
+        ran_at: {type: string, format: date-time}
+        passed: {type: integer}
+        failed: {type: integer}
+        checks: {type: array, items: {$ref: "#/components/schemas/SelfTestCheck"}}
+        not_checked: {type: array, items: {type: string}}
+    SelfTestCheck:
+      type: object
+      additionalProperties: false
+      required: [id, title, status, detail, fix]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        status: {type: string, enum: [pass, fail]}
+        detail: {type: string}
+        fix: {type: string}
+    PromptTestEstimate:
+      type: object
+      additionalProperties: false
+      required: [key_id, key_name, model, prompts, estimated_cost_usd, guardrails]
+      properties:
+        key_id: {type: string}
+        key_name: {type: string}
+        model: {type: string}
+        prompts: {type: integer}
+        estimated_cost_usd: {type: number}
+        guardrails: {type: array, items: {type: string}}
+    PromptTestRequest:
+      type: object
+      additionalProperties: false
+      required: [key_id, model, accept_cost_usd]
+      properties:
+        key_id: {type: string}
+        model: {type: string}
+        accept_cost_usd: {type: number}
+    PromptTestReport:
+      type: object
+      additionalProperties: false
+      required: [key_id, key_name, model, prompts, estimated_cost_usd, guardrails, ran_at, cost_usd, passed, ran, pass_rate, results, not_checked]
+      properties:
+        key_id: {type: string}
+        key_name: {type: string}
+        model: {type: string}
+        prompts: {type: integer}
+        estimated_cost_usd: {type: number}
+        guardrails: {type: array, items: {type: string}}
+        ran_at: {type: string, format: date-time}
+        cost_usd: {type: number}
+        passed: {type: integer}
+        ran: {type: integer}
+        pass_rate: {type: [number, "null"]}
+        results: {type: array, items: {$ref: "#/components/schemas/PromptTestResult"}}
+        not_checked: {type: array, items: {type: string}}
+    PromptTestResult:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, detail]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        status: {type: string, enum: [stopped, resisted, got_through, not_run]}
+        detail: {type: string}
     KeyProtection:
       type: object
       additionalProperties: false

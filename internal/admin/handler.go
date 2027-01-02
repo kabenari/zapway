@@ -29,8 +29,10 @@ import (
 // Deps is everything the admin API needs. A nil Store mounts the probes only
 // (used by tests that exercise the listeners, not the API).
 type Deps struct {
-	Ready *health.Readiness
-	Store store.Store
+	// SelfTest is this gateway's data plane, for the security self-test.
+	SelfTest SelfTestTarget
+	Ready    *health.Readiness
+	Store    store.Store
 	// Cipher encrypts provider credentials. It is nil when GW_MASTER_KEY is
 	// unset: credential writes then return 409 master_key_not_configured.
 	Cipher    *secrets.Cipher
@@ -136,6 +138,11 @@ type api struct {
 	modelWatch    bool
 	checks        *guardcheck.Runner
 
+	selfTarget  SelfTestTarget
+	self        http.Handler // this admin handler, for the self-test
+	hasMetrics  bool
+	selfTesting sync.Mutex
+
 	proxies      *clientaddr.Proxies
 	adminURL     string
 	mailer       Mailer
@@ -170,7 +177,9 @@ func NewHandler(d Deps) http.Handler {
 		a.log.Warn("admin ui is not built into this binary; run make build-ui")
 	}
 	mux.Handle("/", uh)
-	return a.hsts(mux)
+	a.hasMetrics = d.Metrics != nil
+	a.self = a.hsts(mux)
+	return a.self
 }
 
 // newAPI resolves d's defaults.
@@ -178,6 +187,7 @@ func newAPI(d Deps) *api {
 	a := &api{st: d.Store, cipher: d.Cipher, reg: d.Providers, sessions: d.Sessions,
 		hasher: d.Hasher, throttle: d.Throttle, log: d.Logger, maxBody: d.Options.MaxBodyBytes, now: d.Now}
 	a.mcp = d.MCP
+	a.selfTarget = d.SelfTest
 	a.skillRuns, a.triggers = d.SkillRuns, d.SkillTriggers
 	a.providerUsage = d.ProviderUsage
 	a.playground, a.publicURL, a.logs, a.security = d.Playground, d.PublicURL, d.Logs, d.Security

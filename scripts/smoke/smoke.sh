@@ -274,6 +274,12 @@ admin_wi82() {
   [[ "$HTTP_CODE" == 400 ]] && pass "unconfirmed stop refused" || fail "unconfirmed stop refused" "HTTP $HTTP_CODE"
 }
 
+# WI-83: the self-test only reads. The prompt attacks cost money and are not run.
+admin_wi83() {
+  http POST "$A/security/self-test" "" "$AH"
+  jq -e '(.checks | length) == 8 and (.not_checked | length) > 0' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "security self-test" || fail "security self-test" "HTTP $HTTP_CODE: $(short_err)"
+}
+
 # WI-10: drives the admin API end to end. Everything it creates is deleted at the
 # end. The data plane picks up admin writes after the next snapshot publish, so
 # the data-plane calls retry for up to 5 seconds (20 x 250ms).
@@ -313,6 +319,7 @@ admin_smoke() {
   admin_wi48
   admin_wi81
   admin_wi82
+  admin_wi83
   admin_wi76
   [[ -n "$id_p" ]] && admin_wi77
   [[ -n "$id_p" ]] && admin_wi84

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type Finding, type FindingFilter, useFindings, useSetFindingStatus } from "@/api/security";
 import { AdvisorySettings } from "@/components/AdvisorySettings";
 import { Protection } from "@/components/Protection";
+import { SelfTest } from "@/components/SelfTest";
 import { SignInSettings } from "@/components/SignInSettings";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { Badge } from "@/components/ui/badge";
@@ -114,6 +115,7 @@ export function SecurityPage() {
         </Table>
       )}
       <Protection />
+      <SelfTest />
       <SignInSettings />
       <AdvisorySettings />
     </section>

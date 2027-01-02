@@ -1,7 +1,8 @@
 // Command gwctl applies a YAML bundle to a zapway gateway through
-// POST /api/v1/apply.
+// POST /api/v1/apply, and runs the gateway's security self-test.
 //
 //	gwctl apply -f bundle.yaml [-server URL] [-dry-run]
+//	gwctl selftest [-server URL] [-key ID -model provider/name [-yes]]
 //
 // It authenticates with GWCTL_TOKEN, or GWCTL_EMAIL and GWCTL_PASSWORD (plus
 // GWCTL_CODE for a user with two-step login). A
@@ -24,7 +25,6 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
-	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -32,7 +32,8 @@ import (
 const (
 	defaultServer = "http://127.0.0.1:8081"
 	maxBundle     = 1 << 20
-	usage         = "usage: gwctl apply -f bundle.yaml [-server URL] [-dry-run] [-insecure-http]"
+	usage         = "usage: gwctl apply -f bundle.yaml [-server URL] [-dry-run] [-insecure-http]\n" +
+		"       gwctl selftest [-server URL] [-insecure-http] [-key ID -model provider/name [-yes]]"
 )
 
 func main() {
@@ -48,6 +49,9 @@ func main() {
 type lookup func(string) (string, bool)
 
 func run(ctx context.Context, args []string, env lookup, stdin io.Reader, stdout io.Writer) error {
+	if len(args) > 0 && args[0] == "selftest" {
+		return selfTest(ctx, args[1:], env, stdout)
+	}
 	if len(args) == 0 || args[0] != "apply" {
 		return errors.New(usage)
 	}
@@ -84,19 +88,11 @@ func run(ctx context.Context, args []string, env lookup, stdin io.Reader, stdout
 		return err
 	}
 
-	c := &client{base: base, http: &http.Client{
-		Timeout: 2 * time.Minute,
-		// A redirect would send the secrets in the body somewhere else.
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}
-	if t, ok := env("GWCTL_TOKEN"); ok && t != "" {
-		c.token = t
-	} else {
-		if err := c.login(ctx, env); err != nil {
-			return err
-		}
-		defer func() { _ = c.post(context.WithoutCancel(ctx), "/api/v1/auth/logout", nil, nil) }()
+	c, logout, err := connect(ctx, base, env)
+	if err != nil {
+		return err
 	}
+	defer logout()
 
 	var res struct {
 		Changes []struct{ Kind, Name, Action string } `json:"changes"`
@@ -119,6 +115,24 @@ func run(ctx context.Context, args []string, env lookup, stdin io.Reader, stdout
 	fmt.Fprintf(&out, "%d change(s)%s\n", len(res.Changes), suffix)
 	_, err = io.WriteString(stdout, out.String())
 	return err
+}
+
+// connect signs in with GWCTL_TOKEN, or with a password, and returns how to
+// end the session it started.
+func connect(ctx context.Context, base string, env lookup) (*client, func(), error) {
+	c := &client{base: base, http: &http.Client{
+		Timeout: promptTimeout,
+		// A redirect would send the secrets in the body somewhere else.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+	if t, ok := env("GWCTL_TOKEN"); ok && t != "" {
+		c.token = t
+		return c, func() {}, nil
+	}
+	if err := c.login(ctx, env); err != nil {
+		return nil, nil, err
+	}
+	return c, func() { _ = c.post(context.WithoutCancel(ctx), "/api/v1/auth/logout", nil, nil) }, nil
 }
 
 // checkServer refuses to send a password and secrets in clear text across a
@@ -221,7 +235,12 @@ func (c *client) login(ctx context.Context, env lookup) error {
 
 // post sends a JSON body and decodes a 2xx response into out.
 func (c *client) post(ctx context.Context, path string, body []byte, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(body))
+	return c.do(ctx, http.MethodPost, path, body, out)
+}
+
+// do sends a request and decodes a 2xx response into out.
+func (c *client) do(ctx context.Context, method, path string, body []byte, out any) error {
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}

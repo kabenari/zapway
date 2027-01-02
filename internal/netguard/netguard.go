@@ -267,3 +267,7 @@ func proxyAddrs(getenv func(string) string) map[string]bool {
 	}
 	return out
 }
+
+// AllowsPrivate reports whether any private or loopback provider host is
+// permitted.
+func (g *Guard) AllowsPrivate() bool { return len(g.names)+len(g.nets) > 0 }

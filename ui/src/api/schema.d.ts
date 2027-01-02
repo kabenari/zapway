@@ -1986,6 +1986,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/security/self-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check this gateway for unsafe settings; changes nothing */
+        post: operations["runSelfTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/security/self-test/prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the sample prompt attacks would cost */
+        get: operations["estimatePromptTest"];
+        put?: never;
+        /** Send the sample prompt attacks as a key, which pays */
+        post: operations["runPromptTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/protection": {
         parameters: {
             query?: never;
@@ -3671,7 +3706,7 @@ export interface components {
         Error: {
             error: {
                 /** @enum {string} */
-                code: "invalid_request" | "unknown_provider_type" | "invalid_provider_config" | "invalid_reference" | "unauthorized" | "invalid_credentials" | "second_factor_required" | "invalid_code" | "two_step_required" | "two_step_enabled" | "two_step_off" | "no_pending_setup" | "password_reset_off" | "invalid_reset_link" | "security_checks_off" | "key_not_paused" | "key_paused" | "traffic_stopped" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "in_use" | "credentials_required" | "master_key_not_configured" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "provider_request_failed" | "internal_error";
+                code: "invalid_request" | "unknown_provider_type" | "invalid_provider_config" | "invalid_reference" | "unauthorized" | "invalid_credentials" | "second_factor_required" | "invalid_code" | "two_step_required" | "two_step_enabled" | "two_step_off" | "no_pending_setup" | "password_reset_off" | "invalid_reset_link" | "security_checks_off" | "key_not_paused" | "self_test_running" | "cost_not_accepted" | "key_paused" | "traffic_stopped" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "in_use" | "credentials_required" | "master_key_not_configured" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "provider_request_failed" | "internal_error";
                 message: string;
             };
         };
@@ -3714,6 +3749,58 @@ export interface components {
         };
         KeySources: {
             sources: string[];
+        };
+        SelfTestReport: {
+            /** Format: date-time */
+            ran_at: string;
+            passed: number;
+            failed: number;
+            checks: components["schemas"]["SelfTestCheck"][];
+            not_checked: string[];
+        };
+        SelfTestCheck: {
+            id: string;
+            title: string;
+            /** @enum {string} */
+            status: "pass" | "fail";
+            detail: string;
+            fix: string;
+        };
+        PromptTestEstimate: {
+            key_id: string;
+            key_name: string;
+            model: string;
+            prompts: number;
+            estimated_cost_usd: number;
+            guardrails: string[];
+        };
+        PromptTestRequest: {
+            key_id: string;
+            model: string;
+            accept_cost_usd: number;
+        };
+        PromptTestReport: {
+            key_id: string;
+            key_name: string;
+            model: string;
+            prompts: number;
+            estimated_cost_usd: number;
+            guardrails: string[];
+            /** Format: date-time */
+            ran_at: string;
+            cost_usd: number;
+            passed: number;
+            ran: number;
+            pass_rate: number | null;
+            results: components["schemas"]["PromptTestResult"][];
+            not_checked: string[];
+        };
+        PromptTestResult: {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            status: "stopped" | "resisted" | "got_through" | "not_run";
+            detail: string;
         };
         KeyProtection: {
             key_id: string;
@@ -8761,6 +8848,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KeySources"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    runSelfTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SelfTestReport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    estimatePromptTest: {
+        parameters: {
+            query: {
+                key_id: string;
+                model: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptTestEstimate"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    runPromptTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromptTestRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptTestReport"];
                 };
             };
             401: components["responses"]["Error"];

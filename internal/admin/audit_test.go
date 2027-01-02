@@ -109,9 +109,10 @@ func (s stubRuns) KeyInfo(id string) (dataplane.KeyInfo, bool) {
 }
 
 func TestEveryAdminWriteIsAudited(t *testing.T) {
-	f := newFx(t, func(d *admin.Deps, _ *fx) {
+	f := newFx(t, func(d *admin.Deps, f *fx) {
 		d.Benchmarks = stubBenchmarks{}
-		d.Playground = (*dataplane.Gateway)(nil) // only its presence is read here
+		d.Playground = cannedSelf{selfTarget: selfTarget{f: f}} // only its presence is read elsewhere
+		d.SelfTest = d.Playground.(cannedSelf)
 		d.SkillRuns = skillrun.New(skillrun.Config{Store: d.Store, Cipher: d.Cipher, Gateway: stubRuns{st: d.Store}})
 		d.SkillTriggers = skilltrigger.New(skilltrigger.Config{Store: d.Store, Cipher: d.Cipher, Gateway: stubRuns{st: d.Store},
 			Queue: stubRuns{st: d.Store}})
@@ -448,6 +449,11 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	call("confirmPasswordReset", "", "POST", "/auth/password-reset/confirm", map[string]any{"token": "reset-token-value", "password": pw3}, 204) //nolint:gosec // a test value
 	details = append(details, string(totpSecret))
 
+	// The security self-test.
+	do("runSelfTest", "POST", "/security/self-test", nil, 200)
+	est := map[string]any{"key_id": limited, "model": "any/model", "accept_cost_usd": 1}
+	do("runPromptTest", "POST", "/security/self-test/prompts", est, 200)
+
 	// Auto-protect and the emergency stop.
 	do("putProtection", "PUT", "/protection", map[string]any{"mode": "off"}, 200)
 	do("putKeyProtection", "PUT", "/keys/"+limited+"/protection", map[string]any{"exempt": false}, 200)
@@ -529,4 +535,20 @@ func TestAuditListFiltersPagesAndExpires(t *testing.T) {
 	if len(got) != 1 {
 		t.Errorf("after 90 days = %d team events, want 1", len(got))
 	}
+}
+
+// cannedSelf answers the self-test without a data plane.
+type cannedSelf struct {
+	selfTarget
+}
+
+func (cannedSelf) Handler() http.Handler                        { return http.NotFoundHandler() }
+func (cannedSelf) ModelPrice(_, _ string) (pricing.Rates, bool) { return pricing.Rates{}, true }
+
+func (cannedSelf) RunAsKey(context.Context, http.ResponseWriter, dataplane.JobRequest) (telemetry.Event, error) {
+	return telemetry.Event{}, nil
+}
+
+func (cannedSelf) RunPlayground(context.Context, http.ResponseWriter, dataplane.PlaygroundRequest) (telemetry.Event, error) {
+	return telemetry.Event{}, nil
 }
