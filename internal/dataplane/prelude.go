@@ -34,6 +34,14 @@ func (c *call) authPolicy() (snap *snapshot.Snapshot, key *snapshot.Key, eff *po
 		return nil, nil, nil, false
 	}
 
+	if why := blocked(snap, key); why != nil {
+		c.reject(*why)
+		return nil, nil, nil, false
+	}
+	if c.job == nil && snap.WatchAddresses() {
+		c.h.addresses.record(key.ID, c.h.opts.Proxies.IP(c.r))
+	}
+
 	// A stored policy that cannot be parsed fails closed: skipping it could drop
 	// a deny rule.
 	eff, err := c.h.policy.Resolve(snap, key)

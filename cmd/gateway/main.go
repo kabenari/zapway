@@ -278,11 +278,13 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	// manager, so they stop before both.
 	var checks admin.SecurityChecks // stays untyped nil when off
 	var wrongKeys wrongKeySources   // set once the data plane exists
+	var addresses addressSource
 	if !cfg.SecurityChecksOff {
 		// An advisory archive is larger than a small /tmp, so it is read beside
 		// the database.
 		worker := security.New(security.Options{Store: st, Snapshots: mgr.Holder(), Logger: log,
-			Version: version, TempDir: filepath.Dir(cfg.DBPath), Alerts: alertSenders(cfg), WrongKeys: wrongKeys.list})
+			Version: version, TempDir: filepath.Dir(cfg.DBPath), Alerts: alertSenders(cfg), WrongKeys: wrongKeys.list,
+			Addresses: addresses.drain, Mailer: alerts.MailerOf(alertSenders(cfg))})
 		worker.Start(context.WithoutCancel(ctx))
 		defer worker.Stop()
 		checks = worker
@@ -376,6 +378,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		ModelWatch: !cfg.ModelWatchOff,
 	})
 	wrongKeys.set(g.dp.WrongKeys())
+	addresses.p.Store(g.dp.Addresses())
 	metrics.WatchWrongKeys(g.dp.WrongKeys().Total)
 	// Async jobs keep what they hold encrypted: without the master key their
 	// routes answer 503.

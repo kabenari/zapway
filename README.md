@@ -690,6 +690,26 @@ Logging in:
 - **Security findings** of medium or high severity are sent once to the alert
   channels set for budget alerts.
 
+### Auto-protect and the emergency stop
+
+Both are on the Security page.
+
+- **Auto-protect** is off by default. When on, a key is paused if, within one
+  clock hour, it spends more than max(5 x its usual busy hour, $5) or makes
+  more than max(5 x usual, 500) requests, **and** uses a model it had not used
+  in 30 days or calls from a new network (IPv4 /24, IPv6 /64). A key younger
+  than 7 days or with under 24 active hours is never paused. It is judged each
+  minute and needs the security checks. "Record only" shows what would have
+  been paused and changes nothing; networks are stored only while the mode is
+  not off.
+- A paused key gets 403 `key_paused`. The reason is shown on the Security page
+  and the key's page, sent to the alert channels, and mailed to the key's owner
+  when SMTP is set. An admin resumes it (it is then not judged for 24 hours) or
+  exempts it.
+- **Emergency stop** refuses every model call with 503 `traffic_stopped` on
+  every replica, until an admin starts traffic again. The admin UI, and MCP
+  tool calls, keep working. A replica takes a moment to see it.
+
 ### Provider addresses
 
 The gateway refuses to connect to cloud metadata, link-local, `0.0.0.0` and

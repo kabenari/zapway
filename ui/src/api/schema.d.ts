@@ -1986,6 +1986,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/protection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Auto-protect and the emergency stop */
+        get: operations["getProtection"];
+        /** Set auto-protect to off, record or on */
+        put: operations["putProtection"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/keys/{id}/protection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** Whether a key is paused or exempt, and why */
+        get: operations["getKeyProtection"];
+        /** Exempt a key from auto-protect, or stop exempting it */
+        put: operations["putKeyProtection"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/keys/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume a paused key */
+        post: operations["resumeKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/traffic/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop all model traffic; confirm is STOP */
+        post: operations["stopTraffic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/traffic/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Let model traffic through again; confirm is START */
+        post: operations["startTraffic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{id}": {
         parameters: {
             query?: never;
@@ -3580,7 +3671,7 @@ export interface components {
         Error: {
             error: {
                 /** @enum {string} */
-                code: "invalid_request" | "unknown_provider_type" | "invalid_provider_config" | "invalid_reference" | "unauthorized" | "invalid_credentials" | "second_factor_required" | "invalid_code" | "two_step_required" | "two_step_enabled" | "two_step_off" | "no_pending_setup" | "password_reset_off" | "invalid_reset_link" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "in_use" | "credentials_required" | "master_key_not_configured" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "provider_request_failed" | "internal_error";
+                code: "invalid_request" | "unknown_provider_type" | "invalid_provider_config" | "invalid_reference" | "unauthorized" | "invalid_credentials" | "second_factor_required" | "invalid_code" | "two_step_required" | "two_step_enabled" | "two_step_off" | "no_pending_setup" | "password_reset_off" | "invalid_reset_link" | "security_checks_off" | "key_not_paused" | "key_paused" | "traffic_stopped" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "in_use" | "credentials_required" | "master_key_not_configured" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "provider_request_failed" | "internal_error";
                 message: string;
             };
         };
@@ -3623,6 +3714,34 @@ export interface components {
         };
         KeySources: {
             sources: string[];
+        };
+        KeyProtection: {
+            key_id: string;
+            key_name: string;
+            exempt: boolean;
+            /** Format: date-time */
+            paused_at: string | null;
+            /** Format: date-time */
+            would_pause_at: string | null;
+            reason: string;
+        };
+        KeyProtectionUpdate: {
+            exempt: boolean;
+        };
+        ProtectionStatus: {
+            /** @enum {string} */
+            mode: "off" | "record" | "on";
+            available: boolean;
+            /** Format: date-time */
+            stopped_at: string | null;
+            keys: components["schemas"]["KeyProtection"][];
+        };
+        ProtectionUpdate: {
+            /** @enum {string} */
+            mode: "off" | "record" | "on";
+        };
+        ConfirmWord: {
+            confirm: string;
         };
         LoginRequest: {
             email: string;
@@ -8642,6 +8761,189 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KeySources"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getProtection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtectionStatus"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putProtection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtectionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtectionStatus"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getKeyProtection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyProtection"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putKeyProtection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyProtectionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyProtection"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    resumeKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyProtection"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    stopTraffic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmWord"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtectionStatus"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    startTraffic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmWord"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtectionStatus"];
                 };
             };
             401: components["responses"]["Error"];

@@ -52,7 +52,7 @@ func (g *Gateway) BeginTool(keyID, metadata string) (*ToolUse, error) {
 	h := g.chat
 	snap := h.snaps.Current()
 	key, ok := liveKey(snap, keyID, h.now())
-	if !ok {
+	if !ok || key.Paused {
 		return nil, ErrKeyInactive
 	}
 	eff, err := h.policy.Resolve(snap, key)

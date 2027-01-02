@@ -203,6 +203,15 @@ func (g *Gateway) Authenticate(w http.ResponseWriter, r *http.Request) (Caller, 
 		writeError(w, errSourceNotAllowed)
 		return Caller{}, false
 	}
+	// MCP tools are not model traffic: the stop leaves them, a paused key does
+	// not get them.
+	if key.Paused {
+		writeError(w, errKeyPaused)
+		return Caller{}, false
+	}
+	if snap.WatchAddresses() {
+		h.addresses.record(key.ID, h.opts.Proxies.IP(r))
+	}
 	eff, err := h.policy.Resolve(snap, key)
 	return Caller{OrgID: key.OrgID, KeyID: key.ID, ZeroRetention: err != nil || eff.ZeroRetention()}, true
 }

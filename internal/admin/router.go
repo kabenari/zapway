@@ -61,6 +61,13 @@ func (a *api) routes() []route {
 	return []route{
 		{http.MethodGet, "/openapi.yaml", "getOpenAPI", accPublic, a.getOpenAPI},
 		{http.MethodPost, "/auth/login", "login", accPublic, a.login},
+		{http.MethodGet, "/protection", "getProtection", accRead, a.writeProtection},
+		{http.MethodPut, "/protection", "putProtection", accAdmin, a.putProtection},
+		{http.MethodGet, "/keys/{id}/protection", "getKeyProtection", accAll, a.getKeyProtection},
+		{http.MethodPut, "/keys/{id}/protection", "putKeyProtection", accAdmin, a.putKeyProtection},
+		{http.MethodPost, "/keys/{id}/resume", "resumeKey", accAdmin, a.resumeKey},
+		{http.MethodPost, "/traffic/stop", "stopTraffic", accAdmin, a.stopTraffic},
+		{http.MethodPost, "/traffic/start", "startTraffic", accAdmin, a.startTraffic},
 		{http.MethodGet, "/auth/options", "getAuthOptions", accPublic, a.getAuthOptions},
 		{http.MethodPost, "/auth/password-reset", "requestPasswordReset", accPublic, a.requestPasswordReset},
 		{http.MethodPost, "/auth/password-reset/confirm", "confirmPasswordReset", accPublic, a.confirmPasswordReset},

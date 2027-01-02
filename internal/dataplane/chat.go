@@ -53,6 +53,7 @@ type chatHandler struct {
 	log      *slog.Logger
 	// guardHits counts the named guardrails that matched; nil counts nothing.
 	wrongKeys *WrongKeys
+	addresses *Addresses
 	guardHits GuardrailCounter
 	// checker runs the outside checks of guardrails.
 	checker *guardcheck.Runner

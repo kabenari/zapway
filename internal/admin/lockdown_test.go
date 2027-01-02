@@ -330,3 +330,44 @@ func TestTrustedProxyAndHSTS(t *testing.T) {
 		t.Errorf("audit addresses = %v", seen)
 	}
 }
+
+// The admin API keeps working while traffic is stopped, and only an admin can
+// switch it or resume a key.
+func TestStopAndResumeNeedAnAdmin(t *testing.T) {
+	f := newFx(t)
+	_, member := f.addUser("m@example.com", "member")
+	id, _ := f.mkKey("k")
+	if r := f.do("POST", apiBase+"/traffic/stop", map[string]any{"confirm": "yes"}); r.Code != 400 {
+		t.Errorf("unconfirmed stop = %d", r.Code)
+	}
+	if r := f.as(member, "POST", apiBase+"/traffic/stop", map[string]any{"confirm": "STOP"}); r.Code != 403 {
+		t.Errorf("member stop = %d", r.Code)
+	}
+	r := f.do("POST", apiBase+"/traffic/stop", map[string]any{"confirm": "STOP"})
+	f.must(r, 200)
+	if strings.Contains(string(r.Body), `"stopped_at":null`) {
+		t.Errorf("stop = %s", r.Body)
+	}
+	f.must(f.do("GET", apiBase+"/keys", nil), 200)
+	f.must(f.do("POST", apiBase+"/traffic/start", map[string]any{"confirm": "START"}), 200)
+
+	if _, err := f.st.PauseKey(t.Context(), id, "it looked stolen", f.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if r := f.as(member, "POST", apiBase+"/keys/"+id+"/resume", nil); r.Code != 403 {
+		t.Errorf("member resume = %d", r.Code)
+	}
+	r = f.do("GET", apiBase+"/keys/"+id+"/protection", nil)
+	f.must(r, 200)
+	if !strings.Contains(string(r.Body), "it looked stolen") {
+		t.Errorf("protection = %s", r.Body)
+	}
+	f.must(f.do("POST", apiBase+"/keys/"+id+"/resume", nil), 200)
+	if r := f.do("POST", apiBase+"/keys/"+id+"/resume", nil); r.Code != 409 {
+		t.Errorf("second resume = %d", r.Code)
+	}
+	// Turning auto-protect on needs the security checks that run it.
+	if r := f.do("PUT", apiBase+"/protection", map[string]any{"mode": "on"}); r.Code != 409 {
+		t.Errorf("on without checks = %d", r.Code)
+	}
+}

@@ -448,6 +448,16 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	call("confirmPasswordReset", "", "POST", "/auth/password-reset/confirm", map[string]any{"token": "reset-token-value", "password": pw3}, 204) //nolint:gosec // a test value
 	details = append(details, string(totpSecret))
 
+	// Auto-protect and the emergency stop.
+	do("putProtection", "PUT", "/protection", map[string]any{"mode": "off"}, 200)
+	do("putKeyProtection", "PUT", "/keys/"+limited+"/protection", map[string]any{"exempt": false}, 200)
+	if ok, err := f.st.PauseKey(t.Context(), limited, "test", f.clock.Now()); err != nil || !ok {
+		t.Fatalf("pause = %v, %v", ok, err)
+	}
+	do("resumeKey", "POST", "/keys/"+limited+"/resume", nil, 200)
+	do("stopTraffic", "POST", "/traffic/stop", map[string]any{"confirm": "STOP"}, 200)
+	do("startTraffic", "POST", "/traffic/start", map[string]any{"confirm": "START"}, 200)
+
 	for op := range audited {
 		if !ran[op] {
 			t.Errorf("%s was never called: add it to this test", op)

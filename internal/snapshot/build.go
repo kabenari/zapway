@@ -37,6 +37,7 @@ type Reader interface {
 	ListGuardrails(ctx context.Context) ([]store.Guardrail, error)
 	ListGuardrailTargets(ctx context.Context) ([]store.GuardrailTarget, error)
 	ListKeySources(ctx context.Context) (map[string][]string, error)
+	TrafficBlocks(ctx context.Context) (store.TrafficBlocks, error)
 }
 
 // Source is a Reader that can also say when the store changed.
@@ -140,6 +141,11 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 	sources, err := r.ListKeySources(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("snapshot: key sources: %w", err)
+	}
+
+	blocks, err := r.TrafficBlocks(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("snapshot: traffic blocks: %w", err)
 	}
 
 	// Service accounts are read after keys, their children.
@@ -284,6 +290,8 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 		s.models[modelKey{m.ProviderID, m.Name}] = sm
 	}
 
+	s.stopped, s.watchAddresses = blocks.Stopped, blocks.WatchAddresses
+
 	keyIDs := make(map[string]struct{}, len(keys))
 	for _, k := range keys {
 		sk := &Key{
@@ -320,6 +328,7 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 			}
 			sk.AllowedSources = nets
 		}
+		sk.Paused = slices.Contains(blocks.Paused, k.ID)
 		s.keys[k.KeyHash] = sk
 		s.keysByID[k.ID] = sk
 		keyIDs[k.ID] = struct{}{}

@@ -335,6 +335,7 @@ type Store interface {
 	SkillRuns
 	SkillTriggers
 	Lockdown
+	Protection
 
 	// InTx runs fn against a transactional view. It commits when fn returns
 	// nil and rolls back on an error or a panic. Change signals are emitted

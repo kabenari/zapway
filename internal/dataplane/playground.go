@@ -87,6 +87,10 @@ func (g *Gateway) RunPlayground(ctx context.Context, w http.ResponseWriter, r Pl
 		key = &snapshot.Key{ID: playgroundIDPrefix + r.UserID, OrgID: r.OrgID, ConfigID: r.ConfigID}
 	}
 
+	if why := blocked(snap, key); why != nil {
+		return telemetry.Event{}, &BlockedError{Status: why.Status, Code: why.Code, Message: why.Message}
+	}
+
 	// The pipeline reads only the context and headers of the request.
 	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, "/v1/chat/completions", http.NoBody)
 	if err != nil {

@@ -242,6 +242,13 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
       return new Response(null, { status: 204 });
     }
     if (req.method === "GET" && path === "/auth/me") return json(200, state.user);
+    if (path === "/protection" || path.startsWith("/traffic/")) {
+      const stopped_at = path === "/traffic/stop" ? "2026-06-01T12:00:00Z" : null;
+      return json(200, { mode: "off", available: true, stopped_at, keys: [] });
+    }
+    if (/^\/keys\/[^/]+\/(protection|resume)$/.test(path)) {
+      return json(200, { key_id: "key_1", key_name: "k", exempt: false, paused_at: null, would_pause_at: null, reason: "" });
+    }
     if (req.method === "GET" && path === "/auth/two-step") {
       return json(200, { enabled: false, recovery_codes_left: 0, required: false, available: true });
     }

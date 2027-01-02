@@ -3155,6 +3155,133 @@ paths:
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /protection:
+    get:
+      operationId: getProtection
+      x-roles: [admin, viewer]
+      tags: [security]
+      summary: Auto-protect and the emergency stop
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProtectionStatus"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putProtection
+      x-roles: [admin]
+      tags: [security]
+      summary: Set auto-protect to off, record or on
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProtectionUpdate"}
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProtectionStatus"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/protection:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getKeyProtection
+      x-roles: [admin, member, viewer]
+      tags: [security]
+      summary: Whether a key is paused or exempt, and why
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyProtection"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putKeyProtection
+      x-roles: [admin]
+      tags: [security]
+      summary: Exempt a key from auto-protect, or stop exempting it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/KeyProtectionUpdate"}
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyProtection"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/resume:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    post:
+      operationId: resumeKey
+      x-roles: [admin]
+      tags: [security]
+      summary: Resume a paused key
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeyProtection"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /traffic/stop:
+    post:
+      operationId: stopTraffic
+      x-roles: [admin]
+      tags: [security]
+      summary: Stop all model traffic; confirm is STOP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ConfirmWord"}
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProtectionStatus"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /traffic/start:
+    post:
+      operationId: startTraffic
+      x-roles: [admin]
+      tags: [security]
+      summary: Let model traffic through again; confirm is START
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ConfirmWord"}
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProtectionStatus"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /users/{id}:
     parameters:
       - {$ref: "#/components/parameters/Id"}
@@ -5370,6 +5497,10 @@ components:
                 - no_pending_setup
                 - password_reset_off
                 - invalid_reset_link
+                - security_checks_off
+                - key_not_paused
+                - key_paused
+                - traffic_stopped
                 - forbidden
                 - not_found
                 - method_not_allowed
@@ -5450,6 +5581,44 @@ components:
       required: [sources]
       properties:
         sources: {type: array, maxItems: 32, items: {type: string}}
+    KeyProtection:
+      type: object
+      additionalProperties: false
+      required: [key_id, key_name, exempt, paused_at, would_pause_at, reason]
+      properties:
+        key_id: {type: string}
+        key_name: {type: string}
+        exempt: {type: boolean}
+        paused_at: {type: [string, "null"], format: date-time}
+        would_pause_at: {type: [string, "null"], format: date-time}
+        reason: {type: string}
+    KeyProtectionUpdate:
+      type: object
+      additionalProperties: false
+      required: [exempt]
+      properties:
+        exempt: {type: boolean}
+    ProtectionStatus:
+      type: object
+      additionalProperties: false
+      required: [mode, available, stopped_at, keys]
+      properties:
+        mode: {type: string, enum: ["off", record, "on"]}
+        available: {type: boolean}
+        stopped_at: {type: [string, "null"], format: date-time}
+        keys: {type: array, items: {$ref: "#/components/schemas/KeyProtection"}}
+    ProtectionUpdate:
+      type: object
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode: {type: string, enum: ["off", record, "on"]}
+    ConfirmWord:
+      type: object
+      additionalProperties: false
+      required: [confirm]
+      properties:
+        confirm: {type: string}
     LoginRequest:
       type: object
       required: [email, password]

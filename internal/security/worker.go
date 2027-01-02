@@ -55,6 +55,10 @@ type Options struct {
 	// WrongKeys lists the addresses that sent at least min wrong keys in the
 	// last hour; nil reports none.
 	WrongKeys func(min int) []WrongKeySource
+	// Addresses drains the caller networks the data plane noted; nil has none.
+	Addresses func() []store.KeyAddress
+	// Mailer tells a key's owner it was paused; nil sends nothing.
+	Mailer alerts.Mailer
 	// TempDir holds a downloaded archive while it is read; "" means os.TempDir.
 	TempDir string
 }
@@ -64,6 +68,7 @@ type Worker struct {
 	o          Options
 	components []Component
 	mu         sync.Mutex // serialises Scan
+	protecting sync.Mutex // serialises Protect
 	lastScan   atomic.Int64
 
 	cancel context.CancelFunc
@@ -109,6 +114,7 @@ func (w *Worker) Start(ctx context.Context) {
 		})
 	}
 	every(w.o.Interval, "security checks", func() error { return w.Scan(ctx) })
+	every(protectEvery, "auto-protect", func() error { return w.Protect(ctx) })
 	every(refreshTick, "advisory download", func() error {
 		fetched, err := w.Refresh(ctx)
 		if fetched {

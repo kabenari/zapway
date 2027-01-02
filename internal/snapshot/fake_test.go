@@ -145,6 +145,10 @@ func (f *fakeSource) ListTeams(ctx context.Context, orgID string) ([]store.Team,
 	return filterOrg(read(f, func(d *fakeData) []store.Team { return d.teams }), orgID, func(t store.Team) string { return t.OrgID }), nil
 }
 
+func (f *fakeSource) TrafficBlocks(context.Context) (store.TrafficBlocks, error) {
+	return store.TrafficBlocks{}, nil
+}
+
 func (f *fakeSource) ListKeySources(context.Context) (map[string][]string, error) { return nil, nil }
 
 func (f *fakeSource) ListVirtualKeys(ctx context.Context, orgID string) ([]store.VirtualKey, error) {

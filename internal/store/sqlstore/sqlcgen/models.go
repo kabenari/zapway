@@ -174,6 +174,22 @@ type Job struct {
 	ExpiresAt       int64
 }
 
+type KeyAddress struct {
+	KeyID     string
+	Address   string
+	FirstSeen int64
+	LastSeen  int64
+}
+
+type KeyProtection struct {
+	KeyID        string
+	Exempt       int64
+	PausedAt     int64
+	WouldPauseAt int64
+	Reason       string
+	QuietUntil   int64
+}
+
 type KeySharedBudget struct {
 	KeyID    string
 	BudgetID string

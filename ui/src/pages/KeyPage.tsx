@@ -14,6 +14,7 @@ import { useKeyGuardrails } from "@/api/guardrailQueries";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { KeySettings } from "@/components/KeySettings";
 import { KeySkills } from "@/components/KeySkills";
+import { KeyProtection } from "@/components/Protection";
 import { KeySources } from "@/components/KeySources";
 import { PolicySelect } from "@/components/PolicySelect";
 import { Alert } from "@/components/ui/alert";
@@ -197,6 +198,7 @@ export function KeyPage() {
       <KeyGuardrails keyId={keyId} />
       {(requests.data?.length ?? 0) > 0 && <RequestList requests={requests.data ?? []} admin={admin} me={me.data?.id} />}
       {me.data && !admin && <Ask keyId={keyId} />}
+      {key.data && me.data && <KeyProtection keyId={keyId} admin={admin} />}
       {key.data && me.data && <KeySources keyId={keyId} admin={admin} />}
       {key.data && me.data && <KeySkills keyId={keyId} admin={admin} />}
       {key.data && <UsageExplorer keyId={keyId} />}

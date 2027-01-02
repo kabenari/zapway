@@ -187,6 +187,7 @@ func New(d Deps) *Gateway {
 
 		affinity:  d.Affinity,
 		wrongKeys: newWrongKeys(d.Now),
+		addresses: &Addresses{now: d.Now},
 		guardHits: d.GuardrailHits,
 	}
 
