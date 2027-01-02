@@ -52,6 +52,7 @@ type chatHandler struct {
 	affinity *affinity.Table
 	log      *slog.Logger
 	// guardHits counts the named guardrails that matched; nil counts nothing.
+	wrongKeys *WrongKeys
 	guardHits GuardrailCounter
 	// checker runs the outside checks of guardrails.
 	checker *guardcheck.Runner

@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { ChangePassword } from "@/components/ChangePassword";
 import { Icon } from "@/components/Icon";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
+import { TwoStep } from "@/components/TwoStep";
 import { Button } from "@/components/ui/button";
 import { readCollapsed, saveCollapsed } from "@/lib/sidebarPref";
 
@@ -199,6 +200,7 @@ function Contents({ member, email, onSignOut, onNavigate, rail }: SidebarProps &
           <ThemeSwitch />
           <div className="flex flex-col gap-2">
             <ChangePassword />
+            <TwoStep />
             <Button variant="outline" size="sm" onClick={onSignOut}>
               Sign out
             </Button>

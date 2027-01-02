@@ -13,6 +13,7 @@ package snapshot
 
 import (
 	"encoding/json"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -35,6 +36,9 @@ type Key struct {
 	Metadata         json.RawMessage
 	Disabled         bool
 	ExpiresAt        time.Time // zero = never
+	// AllowedSources are the prefixes the key may be used from; none allows
+	// any address.
+	AllowedSources []netip.Prefix
 }
 
 // Org is a tenant.

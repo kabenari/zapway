@@ -3,7 +3,8 @@
 //
 //	gwctl apply -f bundle.yaml [-server URL] [-dry-run]
 //
-// It authenticates with GWCTL_TOKEN, or GWCTL_EMAIL and GWCTL_PASSWORD. A
+// It authenticates with GWCTL_TOKEN, or GWCTL_EMAIL and GWCTL_PASSWORD (plus
+// GWCTL_CODE for a user with two-step login). A
 // bundle never holds a secret: a credential names an environment variable in
 // secret_env, which gwctl reads.
 package main
@@ -198,7 +199,13 @@ func (c *client) login(ctx context.Context, env lookup) error {
 	if email == "" || password == "" {
 		return errors.New("set GWCTL_TOKEN, or GWCTL_EMAIL and GWCTL_PASSWORD")
 	}
-	body, err := json.Marshal(map[string]string{"email": email, "password": password})
+	creds := map[string]string{"email": email, "password": password}
+	// With two-step login: a code from the app, or a recovery code. A job that
+	// runs unattended should use GWCTL_TOKEN.
+	if code, ok := env("GWCTL_CODE"); ok && code != "" {
+		creds["code"] = code
+	}
+	body, err := json.Marshal(creds)
 	if err != nil {
 		return err
 	}

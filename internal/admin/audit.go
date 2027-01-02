@@ -47,6 +47,15 @@ var auditedOps = map[string]auditOp{
 	"logout":         {action: "user.logout", resource: "user", noBody: true},
 	"changePassword": {action: "user.password_change", resource: "user", noBody: true, failures: true},
 
+	"confirmPasswordReset": {action: "user.password_reset", resource: "user", noBody: true},
+	"startTwoStep":         {action: "user.two_step_setup", resource: "user", noBody: true, failures: true},
+	"confirmTwoStep":       {action: "user.two_step_on", resource: "user", noBody: true},
+	"replaceRecoveryCodes": {action: "user.recovery_codes_replace", resource: "user", noBody: true, failures: true},
+	"disableTwoStep":       {action: "user.two_step_off", resource: "user", noBody: true, failures: true},
+	"resetUserTwoStep":     {action: "user.two_step_reset", resource: "user", idParam: "id"},
+	"putSignInSettings":    {action: "security.sign_in_set", resource: "org"},
+	"putKeyAllowedSources": {action: "key.allowed_sources_set", resource: "key", idParam: "id"},
+
 	"createUser": {action: "user.create", resource: "user"},
 	"updateUser": {action: "user.update", resource: "user", idParam: "id"},
 	"deleteUser": {action: "user.delete", resource: "user", idParam: "id"},
@@ -169,9 +178,11 @@ var auditedOps = map[string]auditOp{
 
 // auditExempt lists the non-GET routes that change nothing.
 var auditExempt = map[string]bool{
-	"runPlayground":  true, // spends; its cost is in usage
-	"testConnection": true,
-	"testModel":      true,
+	// The e-mail it sends, if any, is recorded when it is sent.
+	"requestPasswordReset": true,
+	"runPlayground":        true, // spends; its cost is in usage
+	"testConnection":       true,
+	"testModel":            true,
 	// Spends like runPlayground.
 	"runPlaygroundEmbedding": true,
 	"apply":                  true, // records one event per change, through the routes it calls
@@ -192,7 +203,7 @@ var auditSafeFields = func() map[string]bool {
 		period limit_usd budgets unlimited_budget budget_ids allowed_models rate_limits rpm tpm
 		policy_id budget_mode denied_models provider_budget_ids request_logging
 		allow deny required_metadata budget_enforcement default_output_reservation tracing zero_retention
-		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool template targets scope scope_id budget_usd budget_period`) {
+		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool template targets scope scope_id budget_usd budget_period sources require_two_step`) {
 		m[f] = true
 	}
 	return m
@@ -252,7 +263,7 @@ func (a *api) audited(op auditOp, params []string, next handlerFunc) handlerFunc
 		}
 		tw := &teeWriter{ResponseWriter: w, body: capped{max: maxAuditResponse}}
 		err := next(tw, r)
-		if err != nil && (!op.failures || asAPIError(err).Code != codeLoginFailed) {
+		if err != nil && (!op.failures || (asAPIError(err).Code != codeLoginFailed && asAPIError(err).Code != codeInvalidCode)) {
 			return err
 		}
 
@@ -262,7 +273,7 @@ func (a *api) audited(op auditOp, params []string, next handlerFunc) handlerFunc
 			actor, orgID = note.actor, note.orgID
 		}
 		ev := store.AuditEvent{OrgID: orgID, ActorType: actorUser, ActorID: actor.ID,
-			Action: op.action, ResourceType: op.resource, IP: clientIP(r)}
+			Action: op.action, ResourceType: op.resource, IP: a.clientIP(r)}
 		if actor.ID == "" {
 			ev.ActorType = actorAnonymous
 		}

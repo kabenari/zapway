@@ -105,6 +105,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		log.Warn("GW_MASTER_KEY is not set; provider credentials cannot be stored or decrypted")
 	}
 
+	if cfg.RecoverAdmin != "" {
+		return runRecoverAdmin(ctx, cfg, log, stdout)
+	}
+
 	if cfg.Reencrypt {
 		return runReencrypt(ctx, cfg, cipher, log)
 	}
@@ -273,11 +277,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	// beside the request path. Deferred after the store and the snapshot
 	// manager, so they stop before both.
 	var checks admin.SecurityChecks // stays untyped nil when off
+	var wrongKeys wrongKeySources   // set once the data plane exists
 	if !cfg.SecurityChecksOff {
 		// An advisory archive is larger than a small /tmp, so it is read beside
 		// the database.
 		worker := security.New(security.Options{Store: st, Snapshots: mgr.Holder(), Logger: log,
-			Version: version, TempDir: filepath.Dir(cfg.DBPath)})
+			Version: version, TempDir: filepath.Dir(cfg.DBPath), Alerts: alertSenders(cfg), WrongKeys: wrongKeys.list})
 		worker.Start(context.WithoutCancel(ctx))
 		defer worker.Stop()
 		checks = worker
@@ -330,6 +335,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		log.Info("otlp trace export enabled")
 	}
 
+	var mailer admin.Mailer // stays untyped nil without SMTP
+	if cfg.Alerts != nil {
+		if m := alerts.MailerOf(cfg.Alerts.senders); m != nil {
+			mailer = m
+		}
+	}
 	g := newGateway(cfg, log, dataplane.Deps{
 		Snapshots: mgr.Holder(),
 		Providers: provider.Default(),
@@ -341,6 +352,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		GuardrailHits: pipe,
 		Logger:        log,
 		Options: dataplane.Options{
+			Proxies:         cfg.TrustedProxies,
 			RequestTimeout:  cfg.RequestTimeout,
 			MaxBodyBytes:    cfg.MaxBodyBytes,
 			BodyReadTimeout: cfg.BodyReadTimeout,
@@ -357,9 +369,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		Logs:      logs,
 		Pricing:   catalogue,
 		Security:  checks,
+		Proxies:   cfg.TrustedProxies,
+		AdminURL:  cfg.AdminURL,
+		Mailer:    mailer,
 
 		ModelWatch: !cfg.ModelWatchOff,
 	})
+	wrongKeys.set(g.dp.WrongKeys())
+	metrics.WatchWrongKeys(g.dp.WrongKeys().Total)
 	// Async jobs keep what they hold encrypted: without the master key their
 	// routes answer 503.
 	queue := jobs.New(g.dp, jobs.Config{Store: st, Cipher: cipher, Retention: cfg.JobRetention, Logger: log})

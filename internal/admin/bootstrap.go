@@ -52,6 +52,10 @@ func Bootstrap(ctx context.Context, st store.Store, h *auth.Hasher, o BootstrapO
 	if err := auth.ValidatePassword(o.Password); err != nil {
 		return res, err
 	}
+	// Only a new admin is checked: an existing password keeps working.
+	if auth.IsCommonPassword(o.Password.Reveal(), o.Email) {
+		return res, fmt.Errorf("%w: GW_ADMIN_PASSWORD is too common or easy to guess", auth.ErrPasswordPolicy)
+	}
 	// PBKDF2 is slow: hash outside any transaction so the SQLite writer is not held.
 	hash, err := h.Hash(ctx, o.Password)
 	if err != nil {

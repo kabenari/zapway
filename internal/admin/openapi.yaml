@@ -2940,6 +2940,221 @@ paths:
         "409": {$ref: "#/components/responses/Error"}
         "415": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /auth/options:
+    get:
+      operationId: getAuthOptions
+      tags: [auth]
+      summary: What the login page offers
+      security: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AuthOptions"}
+        default: {$ref: "#/components/responses/Error"}
+  /auth/password-reset:
+    post:
+      operationId: requestPasswordReset
+      tags: [auth]
+      summary: Send a reset link by e-mail; answers the same for any address
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PasswordResetRequest"}
+      responses:
+        "202": {description: Done.}
+        default: {$ref: "#/components/responses/Error"}
+  /auth/password-reset/confirm:
+    post:
+      operationId: confirmPasswordReset
+      tags: [auth]
+      summary: Set a new password with a reset link; ends every session and starts none
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PasswordResetConfirm"}
+      responses:
+        "204": {description: Done.}
+        default: {$ref: "#/components/responses/Error"}
+  /auth/two-step:
+    get:
+      operationId: getTwoStep
+      x-roles: [admin, member, viewer]
+      tags: [auth]
+      summary: Your two-step login
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TwoStepStatus"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /auth/two-step/setup:
+    post:
+      operationId: startTwoStep
+      x-roles: [admin, member, viewer]
+      tags: [auth]
+      summary: Make an authenticator secret, shown this once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PasswordAndCode"}
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TwoStepSetup"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /auth/two-step/confirm:
+    post:
+      operationId: confirmTwoStep
+      x-roles: [admin, member, viewer]
+      tags: [auth]
+      summary: Turn two-step login on; returns the recovery codes this once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PasswordAndCode"}
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RecoveryCodes"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /auth/two-step/recovery-codes:
+    post:
+      operationId: replaceRecoveryCodes
+      x-roles: [admin, member, viewer]
+      tags: [auth]
+      summary: Replace your recovery codes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PasswordAndCode"}
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RecoveryCodes"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /auth/two-step/disable:
+    post:
+      operationId: disableTwoStep
+      x-roles: [admin, member, viewer]
+      tags: [auth]
+      summary: Turn two-step login off
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/PasswordAndCode"}
+      responses:
+        "204": {description: Done.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /users/{id}/two-step:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    delete:
+      operationId: resetUserTwoStep
+      x-roles: [admin]
+      tags: [users]
+      summary: Remove another user's second factor and end their sessions
+      responses:
+        "204": {description: Done.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /security/sign-in:
+    get:
+      operationId: getSignInSettings
+      x-roles: [admin, viewer]
+      tags: [security]
+      summary: Sign-in rules
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SignInSettings"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putSignInSettings
+      x-roles: [admin]
+      tags: [security]
+      summary: Require two-step login, or stop requiring it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/SignInSettingsUpdate"}
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SignInSettings"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /keys/{id}/allowed-sources:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getKeyAllowedSources
+      x-roles: [admin, member, viewer]
+      tags: [keys]
+      summary: The addresses a key may be used from
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeySources"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putKeyAllowedSources
+      x-roles: [admin]
+      tags: [keys]
+      summary: Restrict a key to addresses; [] allows any
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/KeySources"}
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/KeySources"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /users/{id}:
     parameters:
       - {$ref: "#/components/parameters/Id"}
@@ -4815,6 +5030,8 @@ components:
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
         last_login_at: {type: [string, "null"], format: date-time}
+        two_step: {type: boolean}
+        two_step_required: {type: boolean}
     UserAccountList:
       type: object
       required: [data, next_after]
@@ -5145,6 +5362,14 @@ components:
                 - invalid_reference
                 - unauthorized
                 - invalid_credentials
+                - second_factor_required
+                - invalid_code
+                - two_step_required
+                - two_step_enabled
+                - two_step_off
+                - no_pending_setup
+                - password_reset_off
+                - invalid_reset_link
                 - forbidden
                 - not_found
                 - method_not_allowed
@@ -5158,6 +5383,73 @@ components:
                 - provider_request_failed
                 - internal_error
             message: {type: string}
+    AuthOptions:
+      type: object
+      additionalProperties: false
+      required: [password_reset]
+      properties:
+        password_reset: {type: boolean}
+    PasswordResetRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: {type: string}
+    PasswordResetConfirm:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token: {type: string, format: password}
+        password: {type: string, format: password}
+    TwoStepStatus:
+      type: object
+      additionalProperties: false
+      required: [enabled, recovery_codes_left, required, available]
+      properties:
+        enabled: {type: boolean}
+        recovery_codes_left: {type: integer}
+        required: {type: boolean}
+        available: {type: boolean}
+    PasswordAndCode:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        password: {type: string, format: password}
+        code: {type: string}
+    TwoStepSetup:
+      type: object
+      additionalProperties: false
+      required: [secret, otpauth_url]
+      properties:
+        secret: {type: string}
+        otpauth_url: {type: string}
+    RecoveryCodes:
+      type: object
+      additionalProperties: false
+      required: [recovery_codes]
+      properties:
+        recovery_codes: {type: array, items: {type: string}}
+    SignInSettings:
+      type: object
+      additionalProperties: false
+      required: [require_two_step, available]
+      properties:
+        require_two_step: {type: boolean}
+        available: {type: boolean}
+    SignInSettingsUpdate:
+      type: object
+      additionalProperties: false
+      required: [require_two_step]
+      properties:
+        require_two_step: {type: boolean}
+    KeySources:
+      type: object
+      additionalProperties: false
+      required: [sources]
+      properties:
+        sources: {type: array, maxItems: 32, items: {type: string}}
     LoginRequest:
       type: object
       required: [email, password]
@@ -5165,6 +5457,7 @@ components:
       properties:
         email: {type: string}
         password: {type: string, format: password}
+        code: {type: string, description: "Authenticator or recovery code, with two-step login."}
     LoginResponse:
       type: object
       required: [expires_at, user]
@@ -5188,6 +5481,8 @@ components:
         email: {type: string}
         name: {type: string}
         role: {type: string, enum: [admin, member, viewer]}
+        two_step: {type: boolean}
+        two_step_required: {type: boolean}
     ProviderManifest:
       type: object
       required: [id, name, base_url_required, capabilities, auth_modes]

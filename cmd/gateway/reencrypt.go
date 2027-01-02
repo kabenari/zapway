@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/zapway/zapway/internal/admin"
 	"github.com/zapway/zapway/internal/benchmark"
 	"github.com/zapway/zapway/internal/datasets"
 	"github.com/zapway/zapway/internal/guardcheck"
@@ -136,6 +137,35 @@ func reencryptCredentials(ctx context.Context, st store.Store, cipher *secrets.C
 			}
 			if err := tx.SetToolSecret(ctx, t.ID, sealed); err != nil {
 				return fmt.Errorf("tool %s: %w", t.ID, err)
+			}
+			changed++
+		}
+		// Two-step login secrets.
+		factors, err := tx.ListUserSecurity(ctx)
+		if err != nil {
+			return err
+		}
+		for _, f := range factors {
+			if f.TOTPSecret == "" {
+				continue
+			}
+			total++
+			label := admin.TOTPSecretLabel(f.UserID)
+			plain, err := cipher.Open(f.TOTPSecret, label)
+			if err != nil {
+				return fmt.Errorf("two-step login of user %s: %w", f.UserID, err)
+			}
+			if v, err := secrets.CiphertextKeyVersion(f.TOTPSecret); err == nil && v == cipher.KeyVersion() {
+				continue
+			}
+			sealed, err := cipher.Seal(plain, label)
+			if err != nil {
+				return fmt.Errorf("two-step login of user %s: %w", f.UserID, err)
+			}
+			// Saving resets the used step, so a code could work once more for
+			// as long as it lives.
+			if err := tx.SaveTOTP(ctx, f.UserID, sealed, f.TOTPEnabled); err != nil {
+				return fmt.Errorf("two-step login of user %s: %w", f.UserID, err)
 			}
 			changed++
 		}

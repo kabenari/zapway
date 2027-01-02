@@ -167,11 +167,11 @@ func TestConcurrentOpenMigratesOnce(t *testing.T) {
 		"SELECT count(*), count(DISTINCT version_id) FROM goose_db_version WHERE version_id > 0").Scan(&applied, &distinct); err != nil {
 		t.Fatal(err)
 	}
-	if applied != 24 || distinct != 24 {
-		t.Fatalf("goose rows = %d (%d distinct), want 24 and 24", applied, distinct)
+	if applied != 25 || distinct != 25 {
+		t.Fatalf("goose rows = %d (%d distinct), want 25 and 25", applied, distinct)
 	}
-	if v, err := stores[0].SchemaVersion(t.Context()); err != nil || v != 32 {
-		t.Fatalf("SchemaVersion = %d, %v, want 32", v, err)
+	if v, err := stores[0].SchemaVersion(t.Context()); err != nil || v != 40 {
+		t.Fatalf("SchemaVersion = %d, %v, want 40", v, err)
 	}
 }
 

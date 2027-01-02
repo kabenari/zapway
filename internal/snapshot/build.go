@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/zapway/zapway/internal/clientaddr"
 	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/store"
@@ -35,6 +36,7 @@ type Reader interface {
 	ListMCPGrants(ctx context.Context) ([]store.MCPGrant, error)
 	ListGuardrails(ctx context.Context) ([]store.Guardrail, error)
 	ListGuardrailTargets(ctx context.Context) ([]store.GuardrailTarget, error)
+	ListKeySources(ctx context.Context) (map[string][]string, error)
 }
 
 // Source is a Reader that can also say when the store changed.
@@ -134,6 +136,11 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 		return nil, err
 	}
 	policies, budgets = append(policies, late...), append(budgets, lateBudgets...)
+
+	sources, err := r.ListKeySources(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("snapshot: key sources: %w", err)
+	}
 
 	// Service accounts are read after keys, their children.
 	accounts := map[string]store.ServiceAccount{}
@@ -304,6 +311,14 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 			if _, ok := s.configs[sk.ConfigID]; !ok {
 				s.issues = append(s.issues, Issue{Kind: IssueDanglingKeyConfig, Resource: "virtual_key", ID: k.ID, Detail: "config " + sk.ConfigID + " not found"})
 			}
+		}
+		if list := sources[k.ID]; len(list) > 0 {
+			nets, err := clientaddr.ParsePrefixes(list)
+			if err != nil || len(nets) == 0 {
+				// A restriction that cannot be read must not become none.
+				sk.Disabled = true
+			}
+			sk.AllowedSources = nets
 		}
 		s.keys[k.KeyHash] = sk
 		s.keysByID[k.ID] = sk

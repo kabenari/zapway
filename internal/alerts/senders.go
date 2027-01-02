@@ -174,8 +174,39 @@ type smtpSender struct {
 
 func (s *smtpSender) Name() string { return "email" }
 
-// Send delivers one message. Credentials are only sent over TLS.
+// Mailer sends one plain-text message to one address over the configured SMTP
+// server.
+type Mailer interface {
+	SendMail(ctx context.Context, to *mail.Address, subject, body string) error
+}
+
+// MailerOf returns the email channel among senders as a Mailer, or nil when
+// SMTP is not set up.
+func MailerOf(senders []Sender) Mailer {
+	for _, s := range senders {
+		if m, ok := s.(Mailer); ok {
+			return m
+		}
+	}
+	return nil
+}
+
+// Send delivers one alert to the configured recipients.
 func (s *smtpSender) Send(ctx context.Context, a Alert) error {
+	subject := fmt.Sprintf("zapway: %s budget at %d%% (%s)", a.Period, a.Threshold, clean(a.Name))
+	if a.Data != nil {
+		subject = "zapway: " + clean(a.Name)
+	}
+	return s.deliver(ctx, s.to, subject, a.Text)
+}
+
+// SendMail implements Mailer.
+func (s *smtpSender) SendMail(ctx context.Context, to *mail.Address, subject, body string) error {
+	return s.deliver(ctx, []*mail.Address{to}, clean(subject), body)
+}
+
+// deliver sends one message. Credentials are only sent over TLS.
+func (s *smtpSender) deliver(ctx context.Context, rcpts []*mail.Address, subject, body string) error {
 	conn, err := s.dial(ctx, "tcp", net.JoinHostPort(s.host, s.port))
 	if err != nil {
 		return err
@@ -217,8 +248,8 @@ func (s *smtpSender) Send(ctx context.Context, a Alert) error {
 	if err := c.Mail(s.from.Address); err != nil {
 		return err
 	}
-	to := make([]string, len(s.to))
-	for i, r := range s.to {
+	to := make([]string, len(rcpts))
+	for i, r := range rcpts {
 		if err := c.Rcpt(r.Address); err != nil {
 			return err
 		}
@@ -228,14 +259,10 @@ func (s *smtpSender) Send(ctx context.Context, a Alert) error {
 	if err != nil {
 		return err
 	}
-	subject := fmt.Sprintf("zapway: %s budget at %d%% (%s)", a.Period, a.Threshold, clean(a.Name))
-	if a.Data != nil {
-		subject = "zapway: " + clean(a.Name)
-	}
 	_, err = fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMIME-Version: 1.0\r\n"+
 		"Content-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n",
 		s.from.String(), strings.Join(to, ", "), mime.QEncoding.Encode("utf-8", subject),
-		time.Now().UTC().Format(time.RFC1123Z), a.Text)
+		time.Now().UTC().Format(time.RFC1123Z), body)
 	if err != nil {
 		return err
 	}

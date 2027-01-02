@@ -11,6 +11,7 @@ import (
 	"github.com/zapway/zapway/internal/affinity"
 	"github.com/zapway/zapway/internal/cache"
 	"github.com/zapway/zapway/internal/canonical"
+	"github.com/zapway/zapway/internal/clientaddr"
 	"github.com/zapway/zapway/internal/credpool"
 	"github.com/zapway/zapway/internal/guardcheck"
 	"github.com/zapway/zapway/internal/health"
@@ -38,6 +39,8 @@ type Options struct {
 	// credpool defaults; Now defaults to Deps.Now. Provider and Logger are set
 	// per target and any value here is overwritten.
 	CredentialPool credpool.Options
+	// Proxies are the proxies whose X-Forwarded-For counts; nil trusts none.
+	Proxies *clientaddr.Proxies
 	// Guard decides which upstream addresses may be dialled. Nil means one
 	// that allows no private or loopback host.
 	Guard *netguard.Guard
@@ -183,6 +186,7 @@ func New(d Deps) *Gateway {
 		cache:   cache.NewMemory(cache.Options{Now: d.Now}),
 
 		affinity:  d.Affinity,
+		wrongKeys: newWrongKeys(d.Now),
 		guardHits: d.GuardrailHits,
 	}
 
@@ -219,3 +223,6 @@ func New(d Deps) *Gateway {
 	chat.checker = guardcheck.NewRunner(guardcheck.Options{Guard: opts.Guard, Judge: g.Judge})
 	return g
 }
+
+// WrongKeys is the count of refused keys.
+func (g *Gateway) WrongKeys() *WrongKeys { return g.chat.wrongKeys }

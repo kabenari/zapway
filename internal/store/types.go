@@ -478,6 +478,8 @@ type SecurityFinding struct {
 	Status      FindingStatus
 	FirstSeen   time.Time
 	LastSeen    time.Time
+	// AlertedAt is when it was sent to the alert channels; zero if not.
+	AlertedAt time.Time
 }
 
 // HourlyUsage is one key's usage of one provider and model with one status in

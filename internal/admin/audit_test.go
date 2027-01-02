@@ -15,6 +15,7 @@ import (
 	"github.com/zapway/zapway/internal/telemetry"
 
 	"github.com/zapway/zapway/internal/admin"
+	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/skillrun"
 	"github.com/zapway/zapway/internal/skills"
 	"github.com/zapway/zapway/internal/skilltrigger"
@@ -407,6 +408,45 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	call("changePassword", session.Token, "POST", "/auth/password", map[string]any{"current_password": pw2, "new_password": pw3}, 204)
 	call("logout", session.Token, "POST", "/auth/logout", nil, 204)
 	do("deleteUser", "DELETE", "/users/"+user, nil, 204)
+
+	// Two-step login, sign-in rules, key addresses and password reset.
+	factorUser := f.mkUser("mo@example.com", store.RoleMember, nil)
+	mo := f.newSession(factorUser.ID)
+	call("startTwoStep", mo, "POST", "/auth/two-step/setup", map[string]any{"password": adminPassword}, 200)
+	sec, secErr := f.st.GetUserSecurity(t.Context(), factorUser.ID)
+	if secErr != nil {
+		t.Fatal(secErr)
+	}
+	totpSecret, err := f.cipher.Open(sec.TOTPSecret, admin.TOTPSecretLabel(factorUser.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	totpNow, err := auth.TOTPCode(string(totpSecret), f.clock.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codes struct {
+		RecoveryCodes []string `json:"recovery_codes"`
+	}
+	resp := f.as(mo, "POST", apiBase+"/auth/two-step/confirm", map[string]any{"code": totpNow})
+	resp.JSON(t, &codes)
+	event("confirmTwoStep")
+	ran["confirmTwoStep"] = true
+	resp = f.as(mo, "POST", apiBase+"/auth/two-step/recovery-codes", map[string]any{"password": adminPassword, "code": codes.RecoveryCodes[0]})
+	resp.JSON(t, &codes)
+	event("replaceRecoveryCodes")
+	ran["replaceRecoveryCodes"] = true
+	call("disableTwoStep", mo, "POST", "/auth/two-step/disable", map[string]any{"password": adminPassword, "code": codes.RecoveryCodes[0]}, 204)
+	do("resetUserTwoStep", "DELETE", "/users/"+factorUser.ID+"/two-step", nil, 204)
+	do("putSignInSettings", "PUT", "/security/sign-in", map[string]any{"require_two_step": false}, 200)
+	limited, _ := f.mkKey("limited")
+	event("createKey")
+	do("putKeyAllowedSources", "PUT", "/keys/"+limited+"/allowed-sources", map[string]any{"sources": []string{"192.0.2.0/24"}}, 200)
+	if err := f.st.SavePasswordReset(t.Context(), auth.HashResetToken("reset-token-value"), factorUser.ID, f.clock.Now().Add(time.Hour), f.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	call("confirmPasswordReset", "", "POST", "/auth/password-reset/confirm", map[string]any{"token": "reset-token-value", "password": pw3}, 204) //nolint:gosec // a test value
+	details = append(details, string(totpSecret))
 
 	for op := range audited {
 		if !ran[op] {

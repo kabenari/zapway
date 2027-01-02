@@ -7,7 +7,9 @@ ON CONFLICT (org_id, dedup_key) DO UPDATE SET
     title     = excluded.title,
     detail    = excluded.detail,
     last_seen = excluded.last_seen,
-    status    = CASE WHEN security_findings.status = 'resolved' THEN 'open' ELSE security_findings.status END;
+    status    = CASE WHEN security_findings.status = 'resolved' THEN 'open' ELSE security_findings.status END,
+    -- A problem that comes back is reported again.
+    alerted_at = CASE WHEN security_findings.status = 'resolved' THEN 0 ELSE security_findings.alerted_at END;
 
 -- name: ListSecurityFindings :many
 SELECT * FROM security_findings

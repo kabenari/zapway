@@ -195,10 +195,14 @@ func (g *Gateway) Authenticate(w http.ResponseWriter, r *http.Request) (Caller, 
 	snap := h.snaps.Current()
 	key, ok := authenticate(snap, r.Header, h.now())
 	if !ok {
-		writeUnauthorized(w, canonical.SurfaceChatCompletions)
+		h.refuseKey(w, r, canonical.SurfaceChatCompletions)
 		return Caller{}, false
 	}
 	reqInfoFrom(r.Context()).keyID = key.ID
+	if !h.sourceAllowed(r, key) {
+		writeError(w, errSourceNotAllowed)
+		return Caller{}, false
+	}
 	eff, err := h.policy.Resolve(snap, key)
 	return Caller{OrgID: key.OrgID, KeyID: key.ID, ZeroRetention: err != nil || eff.ZeroRetention()}, true
 }

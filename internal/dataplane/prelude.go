@@ -19,11 +19,20 @@ func (c *call) authPolicy() (snap *snapshot.Snapshot, key *snapshot.Key, eff *po
 	key, authed := c.identify(snap)
 	if !authed {
 		c.ev.ErrorKind = errUnauthorized.Code
-		writeUnauthorized(c.w, c.ev.Surface)
+		if c.job == nil {
+			c.h.refuseKey(c.w, c.r, c.ev.Surface)
+		} else {
+			writeUnauthorized(c.w, c.ev.Surface)
+		}
 		return nil, nil, nil, false
 	}
 	c.ev.OrgID, c.ev.KeyID, c.ev.UserID, c.ev.TeamID = key.OrgID, key.ID, key.UserID, key.TeamID
 	c.ri.keyID = key.ID
+	// A job's own key needs no address: the gateway makes that request.
+	if c.job == nil && !c.h.sourceAllowed(c.r, key) {
+		c.reject(errSourceNotAllowed)
+		return nil, nil, nil, false
+	}
 
 	// A stored policy that cannot be parsed fails closed: skipping it could drop
 	// a deny rule.

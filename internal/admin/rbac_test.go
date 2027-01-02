@@ -34,6 +34,10 @@ func (f *fx) as(token, method, path string, body any) resp {
 // route, or a changed one, fails TestRoleMatrix until someone decides here.
 // a = admin, m = member, v = viewer; "public" needs no session.
 var roleMatrix = map[string]string{
+	"getAuthOptions": "public", "requestPasswordReset": "public", "confirmPasswordReset": "public",
+	"getTwoStep": "amv", "startTwoStep": "amv", "confirmTwoStep": "amv", "replaceRecoveryCodes": "amv",
+	"disableTwoStep": "amv", "resetUserTwoStep": "a", "getSignInSettings": "av", "putSignInSettings": "a",
+	"getKeyAllowedSources": "amv", "putKeyAllowedSources": "a",
 	"testModel": "a", "runPlaygroundEmbedding": "am",
 
 	"getOpenAPI": "public", "login": "public",

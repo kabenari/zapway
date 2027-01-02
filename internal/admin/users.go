@@ -44,9 +44,12 @@ func checkUserName(s string) error {
 	return nil
 }
 
-func checkPassword(p secrets.Secret) error {
+func checkPassword(p secrets.Secret, email string) error {
 	if err := auth.ValidatePassword(p); err != nil {
 		return badRequest("password must be 12-256 characters")
+	}
+	if auth.IsCommonPassword(p.Reveal(), email) {
+		return badRequest("that password is too common or easy to guess: try a few unrelated words")
 	}
 	return nil
 }
@@ -71,8 +74,20 @@ func (a *api) listUsers(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return mapStoreError(opRead, err)
 	}
+	secs, err := a.st.ListUserSecurity(r.Context())
+	if err != nil {
+		return mapStoreError(opRead, err)
+	}
+	twoStep := map[string]bool{}
+	for _, s := range secs {
+		twoStep[s.UserID] = s.TOTPEnabled
+	}
 	page, err := paginate(items, func(u store.User) string { return u.ID }, r.URL.Query(),
-		func(u store.User) any { return toAccountDTO(u) })
+		func(u store.User) any {
+			d := toAccountDTO(u)
+			d.TwoStep = twoStep[u.ID]
+			return d
+		})
 	if err != nil {
 		return err
 	}
@@ -115,7 +130,7 @@ func (a *api) createUser(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := checkPassword(req.Password); err != nil {
+	if err := checkPassword(req.Password, email); err != nil {
 		return err
 	}
 	ctx := r.Context()
@@ -162,11 +177,14 @@ func (a *api) updateUser(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	var hash string
 	if req.Password != nil {
-		if err := checkPassword(*req.Password); err != nil {
+		cur, err := a.orgUser(ctx, a.st, r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		if err := checkPassword(*req.Password, cur.Email); err != nil {
 			return err
 		}
 		// PBKDF2 is slow: hash outside the transaction.
-		var err error
 		if hash, err = a.hasher.Hash(ctx, *req.Password); err != nil {
 			return apiError{Status: http.StatusInternalServerError, Code: codeInternal, Message: "internal error", Err: err}
 		}
@@ -196,6 +214,9 @@ func (a *api) updateUser(w http.ResponseWriter, r *http.Request) error {
 			next.Disabled = *req.Disabled
 		}
 		if req.Password != nil {
+			if err := tx.DropPasswordResets(ctx, cur.ID); err != nil {
+				return mapStoreError(opWrite, err)
+			}
 			if cur.AuthSource != "local" {
 				return badRequest("only a local user has a password")
 			}

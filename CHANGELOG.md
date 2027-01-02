@@ -7,6 +7,15 @@ Until 1.0, a minor release may change behaviour.
 
 ### Added
 
+- Two-step login (authenticator app and one-time recovery codes), which an
+  admin can require; `gateway -recover-admin <email>` for a locked-out admin;
+  "forgot password" by e-mail when SMTP and `GW_ADMIN_URL` are set.
+- Allowed source addresses per key, a limit on wrong keys on the data plane,
+  `GW_TRUSTED_PROXIES`, and HSTS behind HTTPS.
+- Security findings of medium or high severity are sent to the alert channels.
+  A webhook that receives budget alerts now receives these too, with
+  `"type": "security_finding"`.
+- Common passwords are refused when a password is set.
 - MCP gateway: register remote MCP servers, give keys access to them, and reach
   their tools at `/mcp` with a virtual key; try them with a model on the MCP
   servers page.
