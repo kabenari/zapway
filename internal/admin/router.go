@@ -220,6 +220,8 @@ func (a *api) routes() []route {
 		{http.MethodGet, "/request-types/summary", "getRequestTypeSummary", accRead, a.getRequestTypeSummary},
 		{http.MethodPost, "/request-types/try", "tryRequestType", accAdmin, a.tryRequestType},
 		{http.MethodPost, "/request-types/accuracy", "checkRequestTypeAccuracy", accAdmin, a.checkRequestTypeAccuracy},
+		{http.MethodGet, "/request-types/picks", "listRoutePicks", accRead, a.listRoutePicks},
+		{http.MethodGet, "/request-types/picks/summary", "getRoutePickSummary", accRead, a.getRoutePickSummary},
 		{http.MethodGet, "/settings", "getSettings", accRead, a.getSettings},
 		{http.MethodPut, "/settings", "putSettings", accAdmin, a.putSettings},
 		{http.MethodGet, "/settings/log-retention/preview", "previewLogRetention", accRead, a.previewLogRetention},

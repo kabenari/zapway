@@ -1595,6 +1595,53 @@ paths:
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /request-types/picks:
+    get:
+      operationId: listRoutePicks
+      x-roles: [admin, viewer]
+      tags: [request-types]
+      summary: The newest requests smart configs routed
+      description: A pick holds no request text.
+      parameters:
+        - {name: config_id, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: {$ref: "#/components/schemas/RoutePick"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /request-types/picks/summary:
+    get:
+      operationId: getRoutePickSummary
+      x-roles: [admin, viewer]
+      tags: [request-types]
+      summary: How one smart config routed, per reason and target
+      parameters:
+        - {name: config_id, in: query, required: true, schema: {type: string}}
+        - {name: from, in: query, schema: {type: string, format: date-time}}
+        - {name: to, in: query, schema: {type: string, format: date-time}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RoutePickSummary"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /request-types/try:
     post:
       operationId: tryRequestType
@@ -4821,6 +4868,50 @@ components:
         saved_usd: {type: number}
         counted: {type: integer}
         min_confidence: {type: number}
+    RoutePick:
+      type: object
+      additionalProperties: false
+      required: [created_at, trace_id, config_id, key_id, team_id, reason, kind, kind_confidence, difficulty, difficulty_confidence, target, provider, model, label_model, label_cost_usd, label_ms]
+      properties:
+        created_at: {type: string, format: date-time}
+        trace_id: {type: string}
+        config_id: {type: string}
+        key_id: {type: string}
+        team_id: {type: string}
+        reason: {type: string}
+        kind: {type: string}
+        kind_confidence: {type: number}
+        difficulty: {type: string}
+        difficulty_confidence: {type: number}
+        target: {type: string}
+        provider: {type: string}
+        model: {type: string}
+        label_model: {type: string}
+        label_cost_usd: {type: number}
+        label_ms: {type: integer}
+    RoutePickSummary:
+      type: object
+      additionalProperties: false
+      required: [from, to, requests, groups, label_cost_usd, asked, mean_label_ms, p95_label_ms, dropped]
+      properties:
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        requests: {type: integer}
+        groups: {type: array, items: {$ref: "#/components/schemas/RoutePickGroup"}}
+        label_cost_usd: {type: number}
+        asked: {type: integer}
+        mean_label_ms: {type: integer}
+        p95_label_ms: {type: integer}
+        dropped: {type: integer}
+    RoutePickGroup:
+      type: object
+      additionalProperties: false
+      required: [reason, target, requests, label_cost_usd]
+      properties:
+        reason: {type: string}
+        target: {type: string}
+        requests: {type: integer}
+        label_cost_usd: {type: number}
     RequestTypeSummary:
       type: object
       additionalProperties: false
@@ -5129,6 +5220,7 @@ components:
         rules: { type: array, items: { $ref: "#/components/schemas/BenchmarkRule" } }
         judge_model: { type: string }
         criteria: { type: string }
+        smart_config_id: { type: string, description: Test a smart routing config; its targets name the models }
         cost_cap_usd: { type: number }
     BenchmarkCreate:
       type: object
@@ -5146,6 +5238,7 @@ components:
         rules: { type: array, items: { $ref: "#/components/schemas/BenchmarkRule" } }
         judge_model: { type: string }
         criteria: { type: string }
+        smart_config_id: { type: string, description: Test a smart routing config; its targets name the models }
         cost_cap_usd: { type: number }
     BenchmarkEstimate:
       type: object
@@ -5193,6 +5286,50 @@ components:
         rules: { type: array, items: { $ref: "#/components/schemas/BenchmarkRule" } }
         judge_model: { type: string }
         criteria: { type: string }
+        smart_config_id: { type: string }
+        smart: { $ref: "#/components/schemas/BenchmarkSmart" }
+    BenchmarkSmart:
+      type: object
+      description: A smart config as it was when the run started.
+      additionalProperties: false
+      required: [targets, default, table, time_limit_ms, min_confidence, decision_model, answers]
+      properties:
+        targets:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, model, max_input_tokens]
+            properties:
+              name: { type: string }
+              model: { type: string }
+              max_input_tokens: { type: integer }
+        default: { type: integer }
+        table: { type: object, additionalProperties: { type: object, additionalProperties: { type: integer } } }
+        time_limit_ms: { type: integer }
+        min_confidence: { type: number }
+        decision_model: { type: string }
+        backup: { type: string }
+        answers: { $ref: "#/components/schemas/RequestAnswers" }
+    BenchmarkSmartReport:
+      type: object
+      additionalProperties: false
+      required: [compared_rows, lines, random_reachable, verdict]
+      properties:
+        compared_rows: { type: integer }
+        lines:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, quality, cost_usd, latency_avg_ms]
+            properties:
+              name: { type: string, enum: [smart, default, random_at_same_cost] }
+              quality: { type: [number, "null"] }
+              cost_usd: { type: number }
+              latency_avg_ms: { type: integer }
+        random_reachable: { type: boolean }
+        verdict: { type: string }
     BenchmarkCell:
       type: object
       additionalProperties: false
@@ -5241,6 +5378,7 @@ components:
         judge_cost_usd: { type: number }
         unconfirmed_usd: { type: number }
         rows: { type: array, items: { $ref: "#/components/schemas/BenchmarkRow" } }
+        smart: { $ref: "#/components/schemas/BenchmarkSmartReport" }
     BenchmarkDetail:
       allOf:
         - $ref: "#/components/schemas/Benchmark"

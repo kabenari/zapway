@@ -79,3 +79,37 @@ func requestTypeStore(t *testing.T, e *env) {
 	eq(t, "over the cap", must(e.s.ReserveRequestTypeSpend(e.ctx, b.org.ID, "2025-01-04", 101, 100)), false)
 	eq(t, "no spend", must(e.s.GetRequestTypeSpend(e.ctx, b.org.ID, "2025-01-09")), int64(0))
 }
+
+func routePickStore(t *testing.T, e *env) {
+	b := e.base()
+	at := epoch.Add(time.Hour)
+	for i := range 20 {
+		p := store.RoutePick{OrgID: b.org.ID, CreatedAt: at.Add(time.Duration(i) * time.Second), ConfigID: "cfg_1", KeyID: "key_1",
+			Reason: "labelled", Target: "small", LabelModel: "d/m", LabelCostNanoUSD: 3, LabelMillis: int64(20 - i),
+			DifficultyConfidence: 0.75, TraceID: "trace"}
+		if i >= 18 {
+			p.Reason, p.Target, p.LabelModel, p.LabelCostNanoUSD, p.LabelMillis = "off_share", "mid", "", 0, 0
+		}
+		ok(e.s.AddRoutePick(e.ctx, p))
+	}
+	ok(e.s.AddRoutePick(e.ctx, store.RoutePick{OrgID: b.org.ID, CreatedAt: at, ConfigID: "cfg_2", KeyID: "key_1", Reason: "held", Target: "x"}))
+
+	list := must(e.s.ListRoutePicks(e.ctx, b.org.ID, "cfg_1", 3))
+	eq(t, "limit", len(list), 3)
+	eq(t, "newest first", list[0].CreatedAt.Equal(at.Add(19*time.Second)), true)
+	eq(t, "confidence", list[2].DifficultyConfidence, 0.75)
+	eq(t, "every config", len(must(e.s.ListRoutePicks(e.ctx, b.org.ID, "", 50))), 21)
+	eq(t, "another org", len(must(e.s.ListRoutePicks(e.ctx, "org_other", "", 50))), 0)
+
+	sum := must(e.s.SummarizeRoutePicks(e.ctx, b.org.ID, "cfg_1", at, at.Add(time.Hour)))
+	eq(t, "groups", reflect.DeepEqual(sum.Groups, []store.RoutePickGroup{{Reason: "labelled", Target: "small", Count: 18, LabelCostNanoUSD: 54},
+		{Reason: "off_share", Target: "mid", Count: 2}}), true)
+	// Delays 3 to 20 ms: the mean is 11 and the 18th of 18 is 20.
+	eq(t, "asked", sum.Asked, int64(18))
+	eq(t, "mean", sum.MeanLabelMillis, int64(11))
+	eq(t, "p95", sum.P95LabelMillis, int64(20))
+	eq(t, "empty range", must(e.s.SummarizeRoutePicks(e.ctx, b.org.ID, "cfg_1", at.Add(time.Hour), at.Add(2*time.Hour))).Asked, int64(0))
+
+	eq(t, "pruned", must(e.s.PruneRequestTypes(e.ctx, at.Add(10*time.Second))), int64(11))
+	eq(t, "left", len(must(e.s.ListRoutePicks(e.ctx, b.org.ID, "", 50))), 10)
+}

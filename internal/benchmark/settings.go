@@ -58,6 +58,10 @@ type Settings struct {
 	Rules           []Rule   `json:"rules,omitempty"`
 	JudgeModel      string   `json:"judge_model,omitempty"`
 	Criteria        string   `json:"criteria,omitempty"`
+	// SmartConfigID names a smart config to test (WI-88): Models are then the
+	// first model of each of its targets, and Smart holds its rules.
+	SmartConfigID string `json:"smart_config_id,omitempty"`
+	Smart         *Smart `json:"smart,omitempty"` // set by the server
 }
 
 // Label binds the sealed settings or an answer to its place.
@@ -188,11 +192,18 @@ type Estimate struct {
 }
 
 // EstimateRun prices every call of a run. rates holds one entry per model, and
-// judge is used with the judge scorer.
-func EstimateRun(s Settings, rows []datasets.Row, rates []pricing.Rates, judge pricing.Rates) Estimate {
+// judge is used with the judge scorer, label with a smart config.
+func EstimateRun(s Settings, rows []datasets.Row, rates []pricing.Rates, judge, label pricing.Rates) Estimate {
 	var e Estimate
 	half := max(s.MaxOutputTokens/2, 1)
 	for _, row := range rows {
+		if s.Smart != nil {
+			if _, ok := s.labelText(row); ok {
+				e.Calls++
+				e.Likely += cost(label, s.labelBound(row)/4, 50)
+				e.Worst += cost(label, s.labelBound(row), labelOutput)
+			}
+		}
 		for _, r := range rates {
 			e.Calls++
 			e.Likely += cost(r, len(row.Prompt)/4+4, half)

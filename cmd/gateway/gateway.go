@@ -29,7 +29,7 @@ type gateway struct {
 	skills   *skillrun.Runner
 	calls    *dataplane.CallCounter
 	triggers *skilltrigger.Engine
-	labels   *reqtypes.Worker // request type labelling; started by main
+	labels   *reqtypes.Worker // request type labelling and route picks; started by main
 	cfg      config
 	log      *slog.Logger
 	ready    *health.Readiness
@@ -69,6 +69,9 @@ func newGateway(cfg config, log *slog.Logger, deps dataplane.Deps, adm admin.Dep
 	if adm.Store != nil && deps.Snapshots != nil && deps.Labeller == nil {
 		labels = reqtypes.New(reqtypes.Options{Store: adm.Store, Snapshots: deps.Snapshots, Logger: deps.Logger})
 		deps.Labeller, adm.RequestTypes = labels, labels
+		if deps.Picks == nil {
+			deps.Picks = labels
+		}
 	}
 	dp := dataplane.New(deps) // one instance serves :8080 and the playground
 	if adm.ProviderUsage == nil {

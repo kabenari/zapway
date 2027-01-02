@@ -305,8 +305,14 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 		c.routeFailed(err, key.OrgID, req.model)
 	}
 	input := c.routeInput(snap, key, eff, tags, req.stream, check)
+	smart := c.smartRoute(snap, key, req.model, input)
+	if smart != nil {
+		// Every target at first: admission is priced at the dearest.
+		input.Smart = smart.AllTargets()
+	}
 	if prev != nil {
 		input.Saver = nil // the response to continue lives on one of the targets
+		smart = nil       // and stays there: no label is asked for
 	}
 	plan, err := c.h.router.Resolve(snap, key, req.model, input)
 	if err != nil {
@@ -385,7 +391,15 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 		}
 	}
 
+	if smart != nil {
+		if plan, err = c.routeSmart(snap, key, eff, req.model, input, plan, smart, smartRequest{surface: in.surface,
+			body: req.body, promptBytes: promptBytes, tags: tags}); err != nil {
+			fail(err)
+			return
+		}
+	}
 	if !req.stream && c.serveCachedSurface(snap, key, eff, plan, in.surface, body, header) {
+		c.smartServed(nil)
 		return
 	}
 
@@ -432,6 +446,9 @@ func (c *call) executeSurface(in surfaceIngress, snap *snapshot.Snapshot, key *s
 	c.jobTimeout(plan)
 	res, err := c.h.router.Run(c.r.Context(), plan, c.watched(plan, c.limited(snap, &cred, attempt)))
 	c.routed(res)
+	if err == nil {
+		c.smartServed(res)
+	}
 	if err != nil {
 		if _, ok := routeError(err, req.model); ok {
 			fail(err)

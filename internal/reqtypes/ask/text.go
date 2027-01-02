@@ -1,4 +1,4 @@
-package reqtypes
+package ask
 
 import (
 	"encoding/json"
@@ -10,9 +10,10 @@ import (
 	"github.com/zapway/zapway/internal/guardrails"
 )
 
-// What the decision model is sent, in characters.
+// MaxInput is the most text the decision model is sent, in characters.
+const MaxInput = 4000
+
 const (
-	maxInput   = 4000
 	maxSystem  = 500
 	maxEarlier = 3
 )
@@ -27,17 +28,18 @@ var private = func() *guardrails.Set {
 		}
 		r, err := guardrails.Parse(t.Rules)
 		if err != nil {
-			panic("reqtypes: built-in rules: " + err.Error()) // fixed text, tested
+			panic("ask: built-in rules: " + err.Error()) // fixed text, tested
 		}
 		rules = append(rules, r...)
 	}
 	return guardrails.NewSet(rules)
 }()
 
-// textOf returns what to send for a request body, and false when the request
+// Text returns what to send for a request body, and false when the request
 // must not leave: it cannot be read, or the local rules find personal data or a
-// secret anywhere in it, not only in the part that would be sent.
-func textOf(surface canonical.Surface, body []byte) (string, bool) {
+// secret anywhere in it, not only in the part that would be sent. A request with
+// no user text gives false too.
+func Text(surface canonical.Surface, body []byte) (string, bool) {
 	view, err := canonical.ViewFromBody(surface, body)
 	if err != nil {
 		return "", false
@@ -94,7 +96,7 @@ func compose(view canonical.ContentView) string {
 	if len(users) == 0 {
 		return ""
 	}
-	left := maxInput
+	left := MaxInput
 	// take writes a titled part within what is left.
 	take := func(title, text string, limit int) string {
 		head := title + ":\n"
@@ -106,12 +108,21 @@ func compose(view canonical.ContentView) string {
 		left -= utf8.RuneCountInString(part)
 		return part
 	}
-	last := take("Last user message", users[len(users)-1], maxInput)
+	last := take("Last user message", users[len(users)-1], MaxInput)
 	sys := take("Start of the system prompt", cut(strings.Join(system, "\n"), maxSystem), maxSystem)
 	var earlier []string
 	for i := len(users) - 2; i >= 0 && i >= len(users)-1-maxEarlier; i-- {
-		earlier = append(earlier, take("Earlier user message", users[i], maxInput))
+		earlier = append(earlier, take("Earlier user message", users[i], MaxInput))
 	}
 	slices.Reverse(earlier)
 	return strings.TrimRight(sys+strings.Join(earlier, "")+last, "\n")
+}
+
+// Typed is what is sent for a text an admin typed; false when it is private.
+func Typed(text string) (string, bool) {
+	if text == "" || found(text) {
+		return "", false
+	}
+	out := compose(canonical.ContentView{Messages: []canonical.ViewMessage{{Role: canonical.RoleUser, Parts: []string{text}}}})
+	return out, out != ""
 }

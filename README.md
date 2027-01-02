@@ -681,6 +681,28 @@ token counts and costs, and is removed after 90 days. Requests still waiting are
 lost on shutdown. The estimated saving compares labelled requests only with the
 cheaper models you name; it does not measure the quality of their answers.
 
+### Smart routing: route by request type
+
+A routing config with `"mode": "smart"` picks a model per conversation. It names
+two to four targets, weakest first, a default, a decision model and a table
+from the type of a request (kind and difficulty) to a target. Set it up under
+Models > Smart routing, or write the JSON. It starts switched off (`share: 0`);
+the share is the part of conversations that are routed by type. In JSON, give
+every target `max_input_tokens` (and `tools` and `images`): a model the price
+catalogue does not know is otherwise never picked.
+
+Before the request goes on, the decision model reads the same text as above,
+under the calling key's budget. The request waits for at most the config's time
+limit (300 ms unless set) and then takes the default. The same happens when the
+model fails or is unsure, and private text, zero-retention keys and keys that do
+not allow the decision model are never sent. Later messages of a conversation
+never move to a weaker model, and every target still has to pass the key's
+allow and deny lists. Embeddings, audio, jobs and skills get the default.
+
+Each choice is recorded without any text for 90 days, and the response carries
+`x-gw-smart-route: <target>; <reason>`. A benchmark of a smart config sets it
+beside the default model and beside random picks at the same cost.
+
 ### Audio and decisions
 
 - `POST /v1/audio/speech` and `POST /v1/audio/transcriptions` take OpenAI's

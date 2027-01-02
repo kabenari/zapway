@@ -19,6 +19,7 @@ import (
 	"github.com/zapway/zapway/internal/dataplane"
 	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/policy"
+	"github.com/zapway/zapway/internal/reqtypes/ask"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/store"
@@ -179,7 +180,7 @@ func newTestEnv(t *testing.T) *env {
 	e.policy(e.keyID, "")
 	e.policy(e.payKeyID, "")
 	e.settings = store.RequestTypeSettings{OrgID: org.ID, Enabled: true, Model: "dec/m", PayKeyID: e.payKeyID, Share: 100,
-		KeyIDs: []string{e.keyID}, DailyCapNanoUSD: 1_000_000_000, Answers: DefaultAnswers()}
+		KeyIDs: []string{e.keyID}, DailyCapNanoUSD: 1_000_000_000, Answers: ask.DefaultAnswers()}
 	get(st.PutRequestTypeSettings(ctx, e.settings))
 	e.snaps = &holder{}
 	e.rebuild()

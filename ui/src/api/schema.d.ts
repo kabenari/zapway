@@ -954,6 +954,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/request-types/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest requests smart configs routed
+         * @description A pick holds no request text.
+         */
+        get: operations["listRoutePicks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/request-types/picks/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How one smart config routed, per reason and target */
+        get: operations["getRoutePickSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/request-types/try": {
         parameters: {
             query?: never;
@@ -3010,6 +3047,44 @@ export interface components {
             counted: number;
             min_confidence: number;
         };
+        RoutePick: {
+            /** Format: date-time */
+            created_at: string;
+            trace_id: string;
+            config_id: string;
+            key_id: string;
+            team_id: string;
+            reason: string;
+            kind: string;
+            kind_confidence: number;
+            difficulty: string;
+            difficulty_confidence: number;
+            target: string;
+            provider: string;
+            model: string;
+            label_model: string;
+            label_cost_usd: number;
+            label_ms: number;
+        };
+        RoutePickSummary: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            requests: number;
+            groups: components["schemas"]["RoutePickGroup"][];
+            label_cost_usd: number;
+            asked: number;
+            mean_label_ms: number;
+            p95_label_ms: number;
+            dropped: number;
+        };
+        RoutePickGroup: {
+            reason: string;
+            target: string;
+            requests: number;
+            label_cost_usd: number;
+        };
         RequestTypeSummary: {
             /** Format: date-time */
             from: string;
@@ -3280,6 +3355,8 @@ export interface components {
             rules?: components["schemas"]["BenchmarkRule"][];
             judge_model?: string;
             criteria?: string;
+            /** @description Test a smart routing config; its targets name the models */
+            smart_config_id?: string;
             cost_cap_usd?: number;
         };
         BenchmarkCreate: {
@@ -3296,6 +3373,8 @@ export interface components {
             rules?: components["schemas"]["BenchmarkRule"][];
             judge_model?: string;
             criteria?: string;
+            /** @description Test a smart routing config; its targets name the models */
+            smart_config_id?: string;
             cost_cap_usd: number;
         };
         BenchmarkEstimate: {
@@ -3334,6 +3413,39 @@ export interface components {
             rules?: components["schemas"]["BenchmarkRule"][];
             judge_model?: string;
             criteria?: string;
+            smart_config_id?: string;
+            smart?: components["schemas"]["BenchmarkSmart"];
+        };
+        /** @description A smart config as it was when the run started. */
+        BenchmarkSmart: {
+            targets: {
+                name: string;
+                model: string;
+                max_input_tokens: number;
+            }[];
+            default: number;
+            table: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            time_limit_ms: number;
+            min_confidence: number;
+            decision_model: string;
+            backup?: string;
+            answers: components["schemas"]["RequestAnswers"];
+        };
+        BenchmarkSmartReport: {
+            compared_rows: number;
+            lines: {
+                /** @enum {string} */
+                name: "smart" | "default" | "random_at_same_cost";
+                quality: number | null;
+                cost_usd: number;
+                latency_avg_ms: number;
+            }[];
+            random_reachable: boolean;
+            verdict: string;
         };
         BenchmarkCell: {
             status: string;
@@ -3370,6 +3482,7 @@ export interface components {
             judge_cost_usd: number;
             unconfirmed_usd: number;
             rows: components["schemas"]["BenchmarkRow"][];
+            smart?: components["schemas"]["BenchmarkSmartReport"];
         };
         BenchmarkDetail: components["schemas"]["Benchmark"] & {
             settings: components["schemas"]["BenchmarkSettings"];
@@ -7226,6 +7339,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RequestTypeSummary"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listRoutePicks: {
+        parameters: {
+            query?: {
+                config_id?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["RoutePick"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getRoutePickSummary: {
+        parameters: {
+            query: {
+                config_id: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutePickSummary"];
                 };
             };
             400: components["responses"]["Error"];

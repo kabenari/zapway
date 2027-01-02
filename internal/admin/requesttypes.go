@@ -17,6 +17,7 @@ import (
 	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/reqtypes"
+	"github.com/zapway/zapway/internal/reqtypes/ask"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/pkg/provider"
 )
@@ -175,7 +176,7 @@ func receivers(model, backup string) []string {
 
 func requestTypesView(s store.RequestTypeSettings, configured bool) requestTypesDTO {
 	if !configured {
-		s = store.RequestTypeSettings{Share: 10, DailyCapNanoUSD: nanoPerUSD, Answers: reqtypes.DefaultAnswers()}
+		s = store.RequestTypeSettings{Share: 10, DailyCapNanoUSD: nanoPerUSD, Answers: ask.DefaultAnswers()}
 	}
 	out := requestTypesDTO{Configured: configured, Enabled: s.Enabled, Model: s.Model, Backup: s.Backup, PayKeyID: s.PayKeyID,
 		Share: s.Share, KeyIDs: append([]string{}, s.KeyIDs...), PolicyIDs: append([]string{}, s.PolicyIDs...),
@@ -256,12 +257,12 @@ func (a *api) checkDecisionModel(ctx context.Context, payKey, name string) error
 func (a *api) checkRequestTypes(ctx context.Context, in requestTypesInput) (store.RequestTypeSettings, error) {
 	org := principalFrom(ctx).User.OrgID
 	s := store.RequestTypeSettings{OrgID: org, Enabled: in.Enabled, Model: in.Model, Backup: in.Backup, PayKeyID: in.PayKeyID,
-		Share: in.Share, KeyIDs: compact(in.KeyIDs), PolicyIDs: compact(in.PolicyIDs), Answers: reqtypes.DefaultAnswers(),
+		Share: in.Share, KeyIDs: compact(in.KeyIDs), PolicyIDs: compact(in.PolicyIDs), Answers: ask.DefaultAnswers(),
 		Compare: map[string]string{}}
 	if in.Answers != nil {
 		s.Answers = *in.Answers
 	}
-	if msg := reqtypes.CheckAnswers(s.Answers); msg != "" {
+	if msg := ask.CheckAnswers(s.Answers); msg != "" {
 		return s, badRequest(msg)
 	}
 	if s.Share < 1 || s.Share > 100 {

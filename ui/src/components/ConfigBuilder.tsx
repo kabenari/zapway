@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
@@ -227,7 +228,17 @@ export function ConfigBuilder({ body, slugs, onChange }: { body: ConfigNode; slu
           <option key={s} value={s} />
         ))}
       </datalist>
-      <Node node={body} path="Root" weighted={false} onChange={onChange} />
+      {body.strategy?.mode === "smart" ? (
+        <p className="text-sm text-muted">
+          This config routes by request type. Change it under{" "}
+          <Link to="/smart-routing" className="link">
+            Smart routing
+          </Link>
+          , or in the JSON tab.
+        </p>
+      ) : (
+        <Node node={body} path="Root" weighted={false} onChange={onChange} />
+      )}
       {body.conditions && (
         <p className="text-sm text-muted">{body.conditions.length} condition(s) are kept. Edit them in the JSON tab.</p>
       )}

@@ -474,7 +474,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	defer jcancel()
 	var stopping sync.WaitGroup
 	g.triggers.Stop(jctx)
-	g.labels.Stop() // what still waits to be labelled is dropped
+	// Label calls of smart routing end within seconds and are billed, so they
+	// are waited for before usage drains.
+	g.dp.StopLabels()
+	g.labels.Stop() // what still waits to be labelled is dropped; picks are written
 	stopping.Add(2)
 	go func() { defer stopping.Done(); bench.Stop(jctx) }()
 	go func() { defer stopping.Done(); g.skills.Stop(jctx) }()

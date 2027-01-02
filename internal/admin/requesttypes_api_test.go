@@ -289,3 +289,44 @@ func TestRequestTypesSummaryAndEstimate(t *testing.T) {
 		t.Errorf("estimate = %+v", est)
 	}
 }
+
+// Picks are read newest first and totalled per reason and target.
+func TestRoutePicksAPI(t *testing.T) {
+	f := newFx(t, withLabels(t, &decisions{}))
+	at := f.clock.Now().Add(-time.Hour)
+	for i, p := range []store.RoutePick{
+		{Reason: "labelled", Target: "small", LabelModel: "dec/m", LabelMillis: 40, LabelCostNanoUSD: 2_000_000},
+		{Reason: "labelled", Target: "small", LabelModel: "dec/m", LabelMillis: 60, LabelCostNanoUSD: 2_000_000},
+		{Reason: "off_share", Target: "mid"},
+	} {
+		p.OrgID, p.ConfigID, p.KeyID, p.CreatedAt = f.orgID, "cfg_1", "key_1", at.Add(time.Duration(i)*time.Second)
+		if err := f.st.AddRoutePick(t.Context(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const path = apiBase + "/request-types/picks"
+	var list struct {
+		Data []struct {
+			Target string  `json:"target"`
+			Cost   float64 `json:"label_cost_usd"`
+		} `json:"data"`
+	}
+	f.got(f.do("GET", path+"?config_id=cfg_1&limit=2", nil), 200).JSON(t, &list)
+	if len(list.Data) != 2 || list.Data[0].Target != "mid" || list.Data[1].Cost != 0.002 {
+		t.Errorf("picks = %+v", list.Data)
+	}
+	var sum struct {
+		Requests    int     `json:"requests"`
+		Groups      []any   `json:"groups"`
+		Cost        float64 `json:"label_cost_usd"`
+		Asked       int     `json:"asked"`
+		MeanLabelMS int     `json:"mean_label_ms"`
+		P95LabelMS  int     `json:"p95_label_ms"`
+	}
+	f.got(f.do("GET", path+"/summary?config_id=cfg_1", nil), 200).JSON(t, &sum)
+	if sum.Requests != 3 || len(sum.Groups) != 2 || sum.Cost != 0.004 || sum.Asked != 2 || sum.MeanLabelMS != 50 || sum.P95LabelMS != 60 {
+		t.Errorf("summary = %+v", sum)
+	}
+	f.got(f.do("GET", path+"?limit=51", nil), 400)
+	f.got(f.do("GET", path+"/summary", nil), 400)
+}

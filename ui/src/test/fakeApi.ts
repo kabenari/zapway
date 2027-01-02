@@ -156,6 +156,8 @@ export interface FakeState {
   settings: components["schemas"]["Settings"];
   requestTypes: components["schemas"]["RequestTypes"];
   requestTypeSummary: components["schemas"]["RequestTypeSummary"];
+  routePicks: components["schemas"]["RoutePick"][];
+  routePickSummary: components["schemas"]["RoutePickSummary"];
   user: User;
   types: ProviderManifest[];
   providers: Provider[];
@@ -262,6 +264,10 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
       server_only: [{ name: "Master key", env: "GW_MASTER_KEY", set: true }],
     },
     requestTypes: requestTypes(),
+    routePicks: [],
+    routePickSummary: {
+      from: NOW, to: NOW, requests: 0, groups: [], label_cost_usd: 0, asked: 0, mean_label_ms: 0, p95_label_ms: 0, dropped: 0,
+    },
     requestTypeSummary: {
       from: NOW, to: NOW, group: "key", labelled: 0, private: 0, failed: 0, groups: [], models: [],
       difficulty_confidence: 0, kind_confidence: 0, label_cost_usd: 0, label_ms: 0, dropped: 0, capped: 0, estimate: null,
@@ -706,6 +712,8 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     }
     if (path === "/request-types/estimate") return json(200, { requests_7d: 0, daily_usd: null });
     if (path === "/request-types/summary") return json(200, state.requestTypeSummary);
+    if (path === "/request-types/picks") return json(200, { data: state.routePicks });
+    if (path === "/request-types/picks/summary") return json(200, state.routePickSummary);
     if (path === "/request-types/try") {
       return json(200, {
         private: false, difficulty: "simple", difficulty_confidence: 0.9, kind: "chat", kind_confidence: 0.8,

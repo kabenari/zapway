@@ -36,6 +36,10 @@ func (l *lazyRunner) BenchmarkPrice(keyID, teamID, model string) (pricing.Rates,
 	return l.g.BenchmarkPrice(keyID, teamID, model)
 }
 
+func (l *lazyRunner) LabelForBenchmark(ctx context.Context, keyID, traceID string, body []byte, timeout time.Duration) (int, []byte, telemetry.Event, error) {
+	return l.g.LabelForBenchmark(ctx, keyID, traceID, body, timeout)
+}
+
 type pgFx struct {
 	*fx
 	runner *lazyRunner

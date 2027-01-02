@@ -1,5 +1,6 @@
 // Package reqtypes labels, in the background, what kind of requests the
-// switched-on keys send (WI-87). It changes no request. The text of a request is
+// switched-on keys send (WI-87), which changes no request, and records how
+// smart configs routed theirs (WI-88). The text of a request is
 // held in memory only, until it has been labelled: it is never stored, logged or
 // put in an error.
 package reqtypes
@@ -17,6 +18,7 @@ import (
 	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/dataplane"
 	"github.com/zapway/zapway/internal/pricing"
+	"github.com/zapway/zapway/internal/reqtypes/ask"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/internal/telemetry"
 )
@@ -71,6 +73,9 @@ type Worker struct {
 	queue                   chan dataplane.LabelSample
 	queued, dropped, capped atomic.Int64
 
+	picks        chan dataplane.Pick
+	picksDropped atomic.Int64
+
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 }
@@ -83,7 +88,8 @@ func New(o Options) *Worker {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Worker{st: o.Store, snaps: o.Snapshots, log: o.Logger, now: o.Now, queue: make(chan dataplane.LabelSample, queueSize), timeout: callTimeout}
+	return &Worker{st: o.Store, snaps: o.Snapshots, log: o.Logger, now: o.Now, queue: make(chan dataplane.LabelSample, queueSize), timeout: callTimeout,
+		picks: make(chan dataplane.Pick, pickQueueSize)}
 }
 
 // Offer implements dataplane.Labeller. It never blocks: a body over 1 MiB, or a
@@ -127,6 +133,7 @@ func (w *Worker) Start(ctx context.Context) {
 			}
 		})
 	}
+	w.wg.Go(func() { w.writePicks(ctx) })
 	w.wg.Go(func() {
 		t := time.NewTicker(pruneEvery)
 		defer t.Stop()
@@ -143,7 +150,8 @@ func (w *Worker) Start(ctx context.Context) {
 	})
 }
 
-// Stop ends the workers. What still waits is lost: labels are a sample.
+// Stop ends the workers. Samples still waiting are lost, for labels are a
+// sample; picks still waiting are written.
 func (w *Worker) Stop() {
 	if w.cancel == nil {
 		return
@@ -152,7 +160,7 @@ func (w *Worker) Stop() {
 	w.wg.Wait()
 }
 
-// Prune removes labels older than Retention.
+// Prune removes labels and route picks older than Retention.
 func (w *Worker) Prune(ctx context.Context) error {
 	_, err := w.st.PruneRequestTypes(ctx, w.now().Add(-Retention))
 	return err
@@ -198,7 +206,7 @@ func (w *Worker) call(ctx context.Context, a asker, model, text string) (Answer,
 	if err != nil {
 		return out, ErrNoAnswer
 	}
-	body, err := decisionBody(model, text, a.answers)
+	body, err := ask.Body(model, text, a.answers)
 	if err != nil {
 		return out, ErrNoAnswer
 	}
@@ -231,8 +239,8 @@ func (w *Worker) call(ctx context.Context, a asker, model, text string) (Answer,
 		return out, ErrNoAnswer
 	}
 	var ok1, ok2 bool
-	out.Difficulty, out.DifficultyConfidence, ok1 = readAnswer(resp.Answers[0], a.answers.Difficulty)
-	out.Kind, out.KindConfidence, ok2 = readAnswer(resp.Answers[1], a.answers.Kinds)
+	out.Difficulty, out.DifficultyConfidence, ok1 = ask.Read(resp.Answers[0], a.answers.Difficulty)
+	out.Kind, out.KindConfidence, ok2 = ask.Read(resp.Answers[1], a.answers.Kinds)
 	if !ok1 || !ok2 {
 		return Answer{Model: model, CostNanoUSD: out.CostNanoUSD, Millis: out.Millis}, ErrNoAnswer
 	}
@@ -254,7 +262,7 @@ func (w *Worker) label(ctx context.Context, s dataplane.LabelSample) {
 	row := store.RequestLabel{OrgID: s.OrgID, CreatedAt: s.Time, KeyID: s.KeyID, TeamID: s.TeamID,
 		ServiceAccountID: s.ServiceAccountID, Provider: s.Provider, Model: s.Model, Status: store.LabelPrivate,
 		InputTokens: s.InputTokens, OutputTokens: s.OutputTokens, CostNanoUSD: s.CostNanoUSD}
-	if text, ok := textOf(s.Surface, s.Body); ok {
+	if text, ok := ask.Text(s.Surface, s.Body); ok {
 		a := asker{orgID: s.OrgID, payKey: cfg.PayKeyID, answers: cfg.Answers, capNano: cfg.DailyCapNanoUSD}
 		got, err := w.call(ctx, a, cfg.Model, text)
 		cost, millis, capped := got.CostNanoUSD, got.Millis, errors.Is(err, ErrCapped)

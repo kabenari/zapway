@@ -6,10 +6,13 @@ package dataplane
 // the snapshot only.
 
 import (
+	"context"
 	"strings"
+	"time"
 
 	"github.com/zapway/zapway/internal/policy"
 	"github.com/zapway/zapway/internal/pricing"
+	"github.com/zapway/zapway/internal/telemetry"
 )
 
 // SourceBenchmark is the TagSource value of a benchmark's calls. Their bodies
@@ -51,6 +54,17 @@ func (g *Gateway) benchmarkKey(keyID, teamID string) (orgID string, eff *policy.
 		}
 	}
 	return key.OrgID, eff, nil
+}
+
+// LabelForBenchmark makes one /v1/decisions call as the key for a benchmark of
+// a smart config (WI-88). It takes the key's budget and none of its rate limits.
+func (g *Gateway) LabelForBenchmark(ctx context.Context, keyID, traceID string, body []byte, timeout time.Duration) (int, []byte, telemetry.Event, error) {
+	c, rec, err := g.chat.decision(ctx, &jobCall{keyID: keyID, source: SourceBenchmark, judge: true, forRoute: true,
+		timeout: timeout}, traceID, body, nil)
+	if err != nil {
+		return 0, nil, telemetry.Event{}, err
+	}
+	return rec.status, rec.body.Bytes(), c.ev, nil
 }
 
 // BenchmarkKey reports whether the key may pay for a benchmark of teamID's

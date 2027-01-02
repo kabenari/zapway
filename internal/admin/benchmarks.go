@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"github.com/zapway/zapway/internal/benchmark"
+	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/dataplane"
 	"github.com/zapway/zapway/internal/datasets"
 	"github.com/zapway/zapway/internal/pricing"
+	"github.com/zapway/zapway/internal/router"
 	"github.com/zapway/zapway/internal/store"
 )
 
@@ -104,6 +106,13 @@ func (a *api) plan(ctx context.Context, in benchmarkInput) (planned, error) {
 		return p, err
 	}
 	s := in.Settings
+	s.Smart = nil // only a saved config says what it is
+	var label pricing.Rates
+	if s.SmartConfigID != "" {
+		if label, err = a.smartSettings(ctx, &s, in.KeyID, d.TeamID); err != nil {
+			return p, err
+		}
+	}
 	if err := s.Normalize(); err != nil {
 		return p, badRequest(err.Error())
 	}
@@ -138,7 +147,79 @@ func (a *api) plan(ctx context.Context, in benchmarkInput) (planned, error) {
 		}
 	}
 	return planned{dataset: d, version: version, rows: rows, settings: s,
-		estimate: benchmark.EstimateRun(s, rows, rates, judge)}, nil
+		estimate: benchmark.EstimateRun(s, rows, rates, judge, label)}, nil
+}
+
+// smartSettings fills a run from a smart config of the caller's org: the first
+// model of each target, and the rules that pick among them. It returns the
+// price of the dearer decision model.
+func (a *api) smartSettings(ctx context.Context, s *benchmark.Settings, keyID, teamID string) (pricing.Rates, error) {
+	var label pricing.Rates
+	row, err := a.st.GetConfig(ctx, s.SmartConfigID)
+	if err != nil {
+		return label, mapStoreError(opRead, err)
+	}
+	if row.OrgID != principalFrom(ctx).User.OrgID {
+		return label, notFound()
+	}
+	sm, slugs, err := router.SmartOf(row.Body)
+	if err != nil || sm == nil {
+		return label, badRequest("that config does not route by request type")
+	}
+	out := &benchmark.Smart{Default: sm.Default, Table: sm.Table, TimeLimitMS: int(sm.TimeLimit.Milliseconds()),
+		MinConfidence: sm.MinConfidence, Model: sm.Model, Backup: sm.Backup, Answers: sm.Answers}
+	s.Models = nil
+	for i, t := range sm.Targets {
+		if len(slugs[i]) == 0 {
+			return label, badRequest("each target of that config needs a model")
+		}
+		target := benchmark.SmartTarget{Name: t.Name, Model: slugs[i][0]}
+		if !slices.Contains(s.Models, target.Model) {
+			s.Models = append(s.Models, target.Model)
+		}
+		if t.MaxInputTokens != nil {
+			target.MaxInputTokens = *t.MaxInputTokens
+		} else if i != sm.Default {
+			// For the default, unset is no limit: only its config says no.
+			target.MaxInputTokens = a.contextWindow(ctx, slugs[i])
+		}
+		out.Targets = append(out.Targets, target)
+	}
+	s.Smart = out
+	for _, model := range []string{sm.Model, sm.Backup} {
+		if model == "" {
+			continue
+		}
+		rates, err := a.benchmarks.BenchmarkPrice(keyID, teamID, model)
+		if err != nil {
+			return label, refusal(err)
+		}
+		if rates.Cost(canonical.Usage{PromptTokens: 1000, CompletionTokens: 100}) >
+			label.Cost(canonical.Usage{PromptTokens: 1000, CompletionTokens: 100}) || !label.Priced() {
+			label = rates
+		}
+	}
+	return label, nil
+}
+
+// contextWindow is the smallest input the catalogue says these models take; 0
+// when it does not say for one of them.
+func (a *api) contextWindow(ctx context.Context, slugs []string) int {
+	least := 0
+	for i, name := range slugs {
+		p, m, err := a.namedModel(ctx, name)
+		if err != nil {
+			return 0
+		}
+		meta, ok := a.pricing.Meta(p.Type, m.UpstreamID)
+		if !ok || meta.ContextWindow <= 0 {
+			return 0
+		}
+		if i == 0 || meta.ContextWindow < least {
+			least = meta.ContextWindow
+		}
+	}
+	return least
 }
 
 func nanoUSD(n int64) float64 { return float64(n) / 1e9 }
@@ -206,7 +287,7 @@ func (a *api) startBenchmark(ctx context.Context, in benchmarkInput, p planned) 
 	}
 	b, err := a.st.CreateBenchmark(ctx, store.Benchmark{ID: id, OrgID: u.OrgID, TeamID: p.dataset.TeamID, DatasetID: p.dataset.ID,
 		DatasetVersion: p.version, KeyID: in.KeyID, CreatedBy: u.ID, Settings: sealed,
-		CostCapNano: int64(in.CostCapUSD * 1e9), EstimateNano: p.estimate.Likely}, len(p.rows), len(p.settings.Models))
+		CostCapNano: int64(in.CostCapUSD * 1e9), EstimateNano: p.estimate.Likely}, len(p.rows), p.settings.Columns())
 	if err != nil {
 		return none, mapStoreError(opWrite, err)
 	}

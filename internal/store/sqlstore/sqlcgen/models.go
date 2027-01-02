@@ -474,6 +474,27 @@ type ResponseAffinity struct {
 	ExpiresAt    int64
 }
 
+type RoutePick struct {
+	ID                   string
+	OrgID                string
+	CreatedAt            int64
+	TraceID              string
+	ConfigID             string
+	KeyID                string
+	TeamID               string
+	Reason               string
+	Kind                 string
+	KindConfidence       float64
+	Difficulty           string
+	DifficultyConfidence float64
+	Target               string
+	Provider             string
+	Model                string
+	LabelModel           string
+	LabelCostNanousd     int64
+	LabelMs              int64
+}
+
 type SecurityFinding struct {
 	ID          string
 	OrgID       string

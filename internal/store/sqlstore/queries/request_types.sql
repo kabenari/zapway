@@ -46,3 +46,38 @@ WHERE org_id = sqlc.arg(org_id) AND day = sqlc.arg(day);
 
 -- name: GetRequestTypeSpend :one
 SELECT nano FROM request_type_spend WHERE org_id = ? AND day = ?;
+
+-- name: AddRoutePick :exec
+INSERT INTO route_picks (id, org_id, created_at, trace_id, config_id, key_id, team_id, reason, kind, kind_confidence,
+    difficulty, difficulty_confidence, target, provider, model, label_model, label_cost_nanousd, label_ms)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: ListRoutePicks :many
+SELECT * FROM route_picks
+WHERE org_id = sqlc.arg(org_id) AND (config_id = sqlc.arg(config_id) OR CAST(sqlc.arg(any_config) AS BIGINT) = 1)
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(max);
+
+-- name: GroupRoutePicks :many
+SELECT reason, target, CAST(COUNT(*) AS BIGINT) AS picks, CAST(SUM(label_cost_nanousd) AS BIGINT) AS cost_nanousd
+FROM route_picks
+WHERE org_id = sqlc.arg(org_id) AND config_id = sqlc.arg(config_id)
+    AND created_at >= sqlc.arg(since) AND created_at < sqlc.arg(until)
+GROUP BY reason, target
+ORDER BY reason, target;
+
+-- name: CountRoutePickDelays :one
+SELECT CAST(COUNT(*) AS BIGINT) AS asked, CAST(COALESCE(SUM(label_ms), 0) AS BIGINT) AS total_ms
+FROM route_picks
+WHERE org_id = sqlc.arg(org_id) AND config_id = sqlc.arg(config_id)
+    AND created_at >= sqlc.arg(since) AND created_at < sqlc.arg(until) AND label_model <> '';
+
+-- name: GetRoutePickDelayAt :one
+SELECT label_ms FROM route_picks
+WHERE org_id = sqlc.arg(org_id) AND config_id = sqlc.arg(config_id)
+    AND created_at >= sqlc.arg(since) AND created_at < sqlc.arg(until) AND label_model <> ''
+ORDER BY label_ms
+LIMIT 1 OFFSET sqlc.arg(skip);
+
+-- name: DeleteRoutePicksBefore :execrows
+DELETE FROM route_picks WHERE created_at < ?;

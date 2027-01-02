@@ -23,6 +23,17 @@ type compiled struct {
 	conds []*bnode // parallel to cfg.conds
 }
 
+// match returns the node v is routed by: the first matching condition's, else
+// the root's, which may be nil. matched is the condition's index or -1.
+func (c *compiled) match(v reqView) (*bnode, int) {
+	for i := range c.cfg.conds {
+		if c.cfg.conds[i].match(v) {
+			return c.conds[i], i
+		}
+	}
+	return c.root, -1
+}
+
 type entry struct {
 	c   *compiled
 	err error

@@ -65,6 +65,7 @@ var roleMatrix = map[string]string{
 	"getRequestTypes": "av", "putRequestTypes": "a", "listRequestTypeModels": "av",
 	"estimateRequestTypes": "av", "getRequestTypeSummary": "av",
 	"tryRequestType": "a", "checkRequestTypeAccuracy": "a",
+	"listRoutePicks": "av", "getRoutePickSummary": "av",
 
 	"listProviderTypes": "av", "listProviders": "av", "createProvider": "a", "getProvider": "av",
 	"updateProvider": "a", "deleteProvider": "a",

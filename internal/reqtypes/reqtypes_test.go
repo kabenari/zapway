@@ -13,7 +13,9 @@ import (
 
 	"github.com/zapway/zapway/internal/canonical"
 	"github.com/zapway/zapway/internal/dataplane"
+	"github.com/zapway/zapway/internal/reqtypes/ask"
 	"github.com/zapway/zapway/internal/store"
+	"github.com/zapway/zapway/internal/store/sqlite"
 )
 
 // The caller has its reply while the decision model is still thinking.
@@ -136,7 +138,7 @@ func TestOnlyUserTextAndSystemStartAreSent(t *testing.T) {
 		`{"role":"user","content":"OLDEST"},{"role":"user","content":"EARLY1"},{"role":"user","content":"EARLY2"},{"role":"user","content":"EARLY3"},` +
 		`{"role":"assistant","content":"REPLYTEXT"},{"role":"tool","tool_call_id":"1","content":"TOOLRESULT"},` +
 		`{"role":"user","content":[{"type":"text","text":"LAST"},{"type":"image_url","image_url":{"url":"data:image/png;base64,IMAGEDATA"}}]}]}`
-	got, ok := textOf("chat_completions", []byte(body))
+	got, ok := ask.Text("chat_completions", []byte(body))
 	if !ok {
 		t.Fatal("private")
 	}
@@ -150,8 +152,8 @@ func TestOnlyUserTextAndSystemStartAreSent(t *testing.T) {
 			t.Errorf("%s was sent: %s", not, got)
 		}
 	}
-	long, ok := textOf("chat_completions", []byte(chat(strings.Repeat("é ", 5000))))
-	if n := len([]rune(long)); !ok || n > maxInput || n < 3900 {
+	long, ok := ask.Text("chat_completions", []byte(chat(strings.Repeat("é ", 5000))))
+	if n := len([]rune(long)); !ok || n > ask.MaxInput || n < 3900 {
 		t.Errorf("length = %d", n)
 	}
 }
@@ -362,18 +364,18 @@ func TestAccuracyStopsInTime(t *testing.T) {
 }
 
 func TestBuiltinRowsAreSendable(t *testing.T) {
-	a := DefaultAnswers()
-	if CheckAnswers(a) != "" {
-		t.Fatal(CheckAnswers(a))
+	a := ask.DefaultAnswers()
+	if ask.CheckAnswers(a) != "" {
+		t.Fatal(ask.CheckAnswers(a))
 	}
 	for _, r := range BuiltinRows() {
-		if _, ok := typed(r.Text); !ok {
+		if _, ok := ask.Typed(r.Text); !ok {
 			t.Errorf("private: %s", r.Text)
 		}
-		if _, _, ok := readAnswer(choice(r.Difficulty), a.Difficulty); !ok {
+		if _, _, ok := ask.Read(choice(r.Difficulty), a.Difficulty); !ok {
 			t.Errorf("difficulty %q", r.Difficulty)
 		}
-		if _, _, ok := readAnswer(choice(r.Kind), a.Kinds); !ok {
+		if _, _, ok := ask.Read(choice(r.Kind), a.Kinds); !ok {
 			t.Errorf("kind %q", r.Kind)
 		}
 	}
@@ -401,4 +403,39 @@ func TestPruneAfterNinetyDays(t *testing.T) {
 func choice(v string) canonical.DecisionAnswer {
 	raw, _ := json.Marshal(v)
 	return canonical.DecisionAnswer{Type: canonical.DecisionChoice, Choice: raw}
+}
+
+// A full queue drops picks and counts them; Stop writes what waits; Prune
+// removes the old ones.
+func TestRoutePicksAreQueuedWrittenAndPruned(t *testing.T) {
+	st, err := sqlite.Open(t.Context(), sqlite.Options{Path: filepath.Join(t.TempDir(), "gw.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	now := time.Now()
+	w := New(Options{Store: st, Now: func() time.Time { return now }})
+	pick := dataplane.Pick{Time: now, OrgID: "org_1", ConfigID: "cfg_1", KeyID: "key_1", Reason: dataplane.SmartLabelled, Target: "small"}
+	for range pickQueueSize {
+		if !w.OfferPick(pick) {
+			t.Fatal("dropped before the queue was full")
+		}
+	}
+	if w.OfferPick(pick) || w.PicksDropped() != 1 {
+		t.Errorf("dropped = %d", w.PicksDropped())
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	w.writePicks(ctx) // what Stop does
+	list, err := st.ListRoutePicks(t.Context(), "org_1", "cfg_1", 2000)
+	if err != nil || len(list) != pickQueueSize {
+		t.Fatalf("%d written, %v", len(list), err)
+	}
+	now = now.Add(Retention + time.Second)
+	if err := w.Prune(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := st.ListRoutePicks(t.Context(), "org_1", "", 10); len(list) != 0 {
+		t.Errorf("%d left", len(list))
+	}
 }
