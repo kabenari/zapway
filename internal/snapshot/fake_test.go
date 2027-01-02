@@ -13,6 +13,7 @@ import (
 
 // fakeData is the table content of a fakeSource.
 type fakeData struct {
+	requestTypes    []store.RequestTypeSettings
 	orgs            []store.Org
 	teams           []store.Team
 	keys            []store.VirtualKey
@@ -245,6 +246,15 @@ func (f *fakeSource) ListGuardrails(ctx context.Context) ([]store.Guardrail, err
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.data.guardrails, nil
+}
+
+func (f *fakeSource) ListRequestTypeSettings(ctx context.Context) ([]store.RequestTypeSettings, error) {
+	if err := f.enter(ctx, "ListRequestTypeSettings"); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.data.requestTypes, nil
 }
 
 func (f *fakeSource) ListGuardrailTargets(ctx context.Context) ([]store.GuardrailTarget, error) {

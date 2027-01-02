@@ -57,6 +57,9 @@ type chatHandler struct {
 	guardHits GuardrailCounter
 	// checker runs the outside checks of guardrails.
 	checker *guardcheck.Runner
+	// labeller takes the requests to label; nil labels none. rand picks them.
+	labeller Labeller
+	rand     func(n int) int
 	// unpriced dedupes the "model has no price" warning, one per
 	// (provider type, upstream id). Its keys are bounded by the models in the
 	// config.
@@ -95,6 +98,8 @@ type call struct {
 	// contacted is true once an attempt has started, so a request that ends
 	// without usage still counts against the rate limits.
 	contacted bool
+	// maybeBilled is true once a decision try may have been billed.
+	maybeBilled bool
 	// source tags the usage event with where an in-process request came from
 	// (TagSource); "" for a request from the data-plane listener.
 	source string
@@ -117,6 +122,10 @@ type call struct {
 
 	// job is set when this call submits or runs an async job (WI-61).
 	job *jobCall
+	// labelBody is the request of one picked to be labelled (WI-87), nil
+	// otherwise.
+	labelBody        []byte
+	serviceAccountID string
 }
 
 // serve handles one chat completion request: authenticate, decode, resolve a
@@ -174,6 +183,7 @@ func (c *call) finish() {
 	c.ri.inTokens, c.ri.outTokens = c.ev.Usage.PromptTokens, c.ev.Usage.CompletionTokens
 	c.attachTrace()
 	c.h.usage.Emit(c.ev)
+	c.offerLabel()
 }
 
 // reject writes a gateway-originated error and records it.
@@ -219,6 +229,7 @@ func (c *call) run() {
 	if !ok {
 		return
 	}
+	c.pickForLabel(snap, key, eff, raw)
 	req, apiErr := decodeChat(raw)
 	if apiErr != nil {
 		c.reject(*apiErr)

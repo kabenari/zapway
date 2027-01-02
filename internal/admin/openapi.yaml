@@ -31,6 +31,7 @@ security:
   - cookieAuth: []
 tags:
   - name: auth
+  - name: request-types
   - name: guardrails
   - name: users
   - name: teams
@@ -1447,6 +1448,164 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/AlertHistoryList"}
         "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /request-types/settings:
+    get:
+      operationId: getRequestTypes
+      x-roles: [admin, viewer]
+      tags: [request-types]
+      summary: Request type labelling setup
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RequestTypes"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putRequestTypes
+      x-roles: [admin]
+      tags: [request-types]
+      summary: Save the setup and switch labelling on or off
+      description: Switching on needs confirm_receiver to name the providers that get request text. Switching off keeps the rest as saved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/RequestTypesInput"}
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RequestTypes"}
+        "400": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /request-types/models:
+    get:
+      operationId: listRequestTypeModels
+      x-roles: [admin, viewer]
+      tags: [request-types]
+      summary: Decision models that can label requests
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RequestTypeModelList"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /request-types/estimate:
+    get:
+      operationId: estimateRequestTypes
+      x-roles: [admin, viewer]
+      tags: [request-types]
+      summary: Estimated daily labelling cost of a setup
+      parameters:
+        - {name: model, in: query, required: true, schema: {type: string}}
+        - {name: share, in: query, required: true, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {name: key_id, in: query, schema: {type: array, items: {type: string}}}
+        - {name: policy_id, in: query, schema: {type: array, items: {type: string}}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RequestTypeEstimate"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /request-types/summary:
+    get:
+      operationId: getRequestTypeSummary
+      x-roles: [admin, viewer]
+      tags: [request-types]
+      summary: What the labelled requests add up to
+      description: Covers labelled requests only; nothing is scaled up to the rest.
+      parameters:
+        - {name: from, in: query, schema: {type: string, format: date-time}}
+        - {name: to, in: query, schema: {type: string, format: date-time}}
+        - {name: group, in: query, schema: {type: string, enum: [key, team, service_account, model]}}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RequestTypeSummary"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /request-types/try:
+    post:
+      operationId: tryRequestType
+      x-roles: [admin]
+      tags: [request-types]
+      summary: Label one typed text with one paid call
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, maxLength: 20000}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RequestTypeTry"}
+        "400": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+  /request-types/accuracy:
+    post:
+      operationId: checkRequestTypeAccuracy
+      x-roles: [admin]
+      tags: [request-types]
+      summary: Check the decision model against labelled rows
+      description: Without rows, a built-in set of made-up examples is used. Starts no row after 20 seconds.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rows:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [text, difficulty, kind]
+                    properties:
+                      text: {type: string}
+                      difficulty: {type: string}
+                      kind: {type: string}
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RequestTypeAccuracy"}
+        "400": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
         "401": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
@@ -4516,6 +4675,159 @@ components:
         credentials:
           type: array
           items: {$ref: "#/components/schemas/CredentialLimit"}
+    RequestAnswer:
+      type: object
+      additionalProperties: false
+      required: [value, description]
+      properties:
+        value: {type: string}
+        description: {type: string}
+    RequestAnswers:
+      type: object
+      additionalProperties: false
+      required: [difficulty, kinds]
+      properties:
+        difficulty: {type: array, items: {$ref: "#/components/schemas/RequestAnswer"}}
+        kinds: {type: array, items: {$ref: "#/components/schemas/RequestAnswer"}}
+    RequestTypes:
+      type: object
+      additionalProperties: false
+      required: [configured, enabled, model, backup, pay_key_id, share, key_ids, policy_ids, daily_cap_usd, answers, compare, receivers, updated_at]
+      properties:
+        configured: {type: boolean}
+        enabled: {type: boolean}
+        model: {type: string}
+        backup: {type: string}
+        pay_key_id: {type: string}
+        share: {type: integer}
+        key_ids: {type: array, items: {type: string}}
+        policy_ids: {type: array, items: {type: string}}
+        daily_cap_usd: {type: number}
+        answers: {$ref: "#/components/schemas/RequestAnswers"}
+        compare: {type: object, additionalProperties: {type: string}}
+        receivers: {type: array, items: {type: string}}
+        updated_at: {type: [string, 'null'], format: date-time}
+    RequestTypesInput:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: {type: boolean}
+        model: {type: string}
+        backup: {type: string}
+        pay_key_id: {type: string}
+        share: {type: integer}
+        key_ids: {type: array, items: {type: string}}
+        policy_ids: {type: array, items: {type: string}}
+        daily_cap_usd: {type: number}
+        answers: {$ref: "#/components/schemas/RequestAnswers"}
+        compare: {type: object, additionalProperties: {type: string}}
+        confirm_receiver: {type: array, items: {type: string}}
+    RequestTypeModel:
+      type: object
+      additionalProperties: false
+      required: [model, provider, provider_name, input_usd_per_mtok, output_usd_per_mtok]
+      properties:
+        model: {type: string}
+        provider: {type: string}
+        provider_name: {type: string}
+        input_usd_per_mtok: {type: number}
+        output_usd_per_mtok: {type: number}
+    RequestTypeModelList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data: {type: array, items: {$ref: "#/components/schemas/RequestTypeModel"}}
+    RequestTypeEstimate:
+      type: object
+      additionalProperties: false
+      required: [requests_7d, daily_usd]
+      properties:
+        requests_7d: {type: integer}
+        daily_usd: {type: [number, 'null']}
+    RequestTypeGroup:
+      type: object
+      additionalProperties: false
+      required: [id, name, labelled, difficulty, kinds]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        labelled: {type: integer}
+        difficulty: {type: object, additionalProperties: {type: integer}}
+        kinds: {type: object, additionalProperties: {type: integer}}
+    RequestTypeServed:
+      type: object
+      additionalProperties: false
+      required: [model, labelled]
+      properties:
+        model: {type: string}
+        labelled: {type: integer}
+    RequestTypeSaving:
+      type: object
+      additionalProperties: false
+      required: [saved_usd, counted, min_confidence]
+      properties:
+        saved_usd: {type: number}
+        counted: {type: integer}
+        min_confidence: {type: number}
+    RequestTypeSummary:
+      type: object
+      additionalProperties: false
+      required: [from, to, group, labelled, private, failed, groups, models, difficulty_confidence, kind_confidence, label_cost_usd, label_ms, dropped, capped, estimate]
+      properties:
+        from: {type: string, format: date-time}
+        to: {type: string, format: date-time}
+        group: {type: string}
+        labelled: {type: integer}
+        private: {type: integer}
+        failed: {type: integer}
+        groups: {type: array, items: {$ref: "#/components/schemas/RequestTypeGroup"}}
+        models: {type: array, items: {$ref: "#/components/schemas/RequestTypeServed"}}
+        difficulty_confidence: {type: number}
+        kind_confidence: {type: number}
+        label_cost_usd: {type: number}
+        label_ms: {type: integer}
+        dropped: {type: integer}
+        capped: {type: integer}
+        estimate: {oneOf: [{$ref: "#/components/schemas/RequestTypeSaving"}, {type: "null"}]}
+    RequestTypeTry:
+      type: object
+      additionalProperties: false
+      required: [private, difficulty, difficulty_confidence, kind, kind_confidence, model, compare_model, cost_usd, ms]
+      properties:
+        private: {type: boolean}
+        difficulty: {type: string}
+        difficulty_confidence: {type: number}
+        kind: {type: string}
+        kind_confidence: {type: number}
+        model: {type: string}
+        compare_model: {type: string}
+        cost_usd: {type: number}
+        ms: {type: integer}
+    RequestTypeScore:
+      type: object
+      additionalProperties: false
+      required: [value, right, total]
+      properties:
+        value: {type: string}
+        right: {type: integer}
+        total: {type: integer}
+    RequestTypeAccuracy:
+      type: object
+      additionalProperties: false
+      required: [builtin, rows, run, unanswered, private_skipped, difficulty, kinds, cost_usd, stopped_early, capped]
+      properties:
+        builtin: {type: boolean}
+        rows: {type: integer}
+        run: {type: integer}
+        unanswered: {type: integer}
+        private_skipped: {type: integer}
+        difficulty: {type: array, items: {$ref: "#/components/schemas/RequestTypeScore"}}
+        kinds: {type: array, items: {$ref: "#/components/schemas/RequestTypeScore"}}
+        cost_usd: {type: number}
+        stopped_early: {type: boolean}
+        capped: {type: boolean}
     GuardrailTemplate:
       type: object
       additionalProperties: false

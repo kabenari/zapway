@@ -62,6 +62,10 @@ var roleMatrix = map[string]string{
 	"getServiceAccountPolicy": "amv", "putServiceAccountPolicy": "a",
 	"listServiceAccountBudgets": "amv", "putServiceAccountBudget": "a", "deleteServiceAccountBudget": "a",
 
+	"getRequestTypes": "av", "putRequestTypes": "a", "listRequestTypeModels": "av",
+	"estimateRequestTypes": "av", "getRequestTypeSummary": "av",
+	"tryRequestType": "a", "checkRequestTypeAccuracy": "a",
+
 	"listProviderTypes": "av", "listProviders": "av", "createProvider": "a", "getProvider": "av",
 	"updateProvider": "a", "deleteProvider": "a",
 	"getProviderLimits": "a", "putProviderLimits": "a", "putCredentialLimits": "a",

@@ -29,7 +29,8 @@ const (
 func (c *call) startCapture(eff *policy.Effective) {
 	// A benchmark's or skill run's prompts and answers are kept only with it,
 	// and a judge's question repeats somebody else's text.
-	if !eff.Tracing() || c.source == SourceBenchmark || c.source == SourceSkill || c.source == SourceGuardrail {
+	if !eff.Tracing() || c.source == SourceBenchmark || c.source == SourceSkill || c.source == SourceGuardrail ||
+		c.source == SourceRequestTypes {
 		return
 	}
 	c.capture = true

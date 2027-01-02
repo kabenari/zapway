@@ -625,6 +625,28 @@ retirement feed, deprecations.info, adds shutdown dates only after an admin
 allows it on that page. Turn the model watch off with `GW_MODEL_WATCH=off`
 (flag `-model-watch`).
 
+### Smart routing: request types
+
+Models > Smart routing shows what kind of requests your keys send. It watches
+only: no request is changed or delayed.
+
+A switched-on key's chat completions, messages and responses requests are
+labelled after the reply, by a decision model you choose, with two questions: how
+hard is it, and what kind of task is it. The labels are paid by a key you choose,
+under its limits and a daily cap in USD that holds over all replicas.
+
+What is sent: the last user message, up to three earlier ones and the start of
+the system prompt, 4,000 characters at most. Never files, tool results or
+replies. Nothing is sent for a request whose text the built-in personal-data and
+secrets rules match anywhere, for a zero-retention key, or when the key does not
+allow the decision model. Those rules do not find names, addresses or other
+free-form personal data, and the decision provider may keep what it is sent.
+
+No request text is stored: a row holds the labels, the model that served it,
+token counts and costs, and is removed after 90 days. Requests still waiting are
+lost on shutdown. The estimated saving compares labelled requests only with the
+cheaper models you name; it does not measure the quality of their answers.
+
 ### Audio and decisions
 
 - `POST /v1/audio/speech` and `POST /v1/audio/transcriptions` take OpenAI's

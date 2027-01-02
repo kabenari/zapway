@@ -303,6 +303,20 @@ admin_wi85() {
     && pass "settings listed" || fail "settings listed" "HTTP $HTTP_CODE: $(short_err)"
 }
 
+# WI-87: request types. Nothing is saved and no paid call is made. Reads AH and
+# A from admin_smoke.
+admin_wi87() {
+  http GET "$A/request-types/settings" "" "$AH"
+  jq -e '(.enabled | type == "boolean") and (.answers.difficulty | length) >= 2' <<<"$HTTP_BODY" >/dev/null 2>&1 \
+    && pass "request type settings listed" || fail "request type settings listed" "HTTP $HTTP_CODE: $(short_err)"
+  http GET "$A/request-types/models" "" "$AH"
+  jq -e '.data | type == "array"' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "decision models listed" || fail "decision models listed" "HTTP $HTTP_CODE: $(short_err)"
+  http GET "$A/request-types/summary" "" "$AH"
+  jq -e '.labelled >= 0' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "request type summary listed" || fail "request type summary listed" "HTTP $HTTP_CODE: $(short_err)"
+  http PUT "$A/request-types/settings" '{"enabled":true,"share":0,"daily_cap_usd":1}' "$AH"
+  [[ "$HTTP_CODE" == 400 || "$HTTP_CODE" == 409 ]] && pass "a bad request type setup is refused" || fail "a bad request type setup is refused" "HTTP $HTTP_CODE"
+}
+
 # WI-10: drives the admin API end to end. Everything it creates is deleted at the
 # end. The data plane picks up admin writes after the next snapshot publish, so
 # the data-plane calls retry for up to 5 seconds (20 x 250ms).
@@ -345,6 +359,7 @@ admin_smoke() {
   admin_wi83
   admin_wi76
   admin_wi85
+  admin_wi87
   [[ -n "$id_p" ]] && admin_wi77
   [[ -n "$id_p" ]] && admin_wi84
 

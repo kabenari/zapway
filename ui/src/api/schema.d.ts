@@ -858,6 +858,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/request-types/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Request type labelling setup */
+        get: operations["getRequestTypes"];
+        /**
+         * Save the setup and switch labelling on or off
+         * @description Switching on needs confirm_receiver to name the providers that get request text. Switching off keeps the rest as saved.
+         */
+        put: operations["putRequestTypes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/request-types/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Decision models that can label requests */
+        get: operations["listRequestTypeModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/request-types/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estimated daily labelling cost of a setup */
+        get: operations["estimateRequestTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/request-types/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the labelled requests add up to
+         * @description Covers labelled requests only; nothing is scaled up to the rest.
+         */
+        get: operations["getRequestTypeSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/request-types/try": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Label one typed text with one paid call */
+        post: operations["tryRequestType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/request-types/accuracy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the decision model against labelled rows
+         * @description Without rows, a built-in set of made-up examples is used. Starts no row after 20 seconds.
+         */
+        post: operations["checkRequestTypeAccuracy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/settings": {
         parameters: {
             query?: never;
@@ -2801,6 +2913,128 @@ export interface components {
         ProviderLimits: {
             provider: components["schemas"]["ProviderLimit"];
             credentials: components["schemas"]["CredentialLimit"][];
+        };
+        RequestAnswer: {
+            value: string;
+            description: string;
+        };
+        RequestAnswers: {
+            difficulty: components["schemas"]["RequestAnswer"][];
+            kinds: components["schemas"]["RequestAnswer"][];
+        };
+        RequestTypes: {
+            configured: boolean;
+            enabled: boolean;
+            model: string;
+            backup: string;
+            pay_key_id: string;
+            share: number;
+            key_ids: string[];
+            policy_ids: string[];
+            daily_cap_usd: number;
+            answers: components["schemas"]["RequestAnswers"];
+            compare: {
+                [key: string]: string;
+            };
+            receivers: string[];
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        RequestTypesInput: {
+            enabled: boolean;
+            model?: string;
+            backup?: string;
+            pay_key_id?: string;
+            share?: number;
+            key_ids?: string[];
+            policy_ids?: string[];
+            daily_cap_usd?: number;
+            answers?: components["schemas"]["RequestAnswers"];
+            compare?: {
+                [key: string]: string;
+            };
+            confirm_receiver?: string[];
+        };
+        RequestTypeModel: {
+            model: string;
+            provider: string;
+            provider_name: string;
+            input_usd_per_mtok: number;
+            output_usd_per_mtok: number;
+        };
+        RequestTypeModelList: {
+            data: components["schemas"]["RequestTypeModel"][];
+        };
+        RequestTypeEstimate: {
+            requests_7d: number;
+            daily_usd: number | null;
+        };
+        RequestTypeGroup: {
+            id: string;
+            name: string;
+            labelled: number;
+            difficulty: {
+                [key: string]: number;
+            };
+            kinds: {
+                [key: string]: number;
+            };
+        };
+        RequestTypeServed: {
+            model: string;
+            labelled: number;
+        };
+        RequestTypeSaving: {
+            saved_usd: number;
+            counted: number;
+            min_confidence: number;
+        };
+        RequestTypeSummary: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            group: string;
+            labelled: number;
+            private: number;
+            failed: number;
+            groups: components["schemas"]["RequestTypeGroup"][];
+            models: components["schemas"]["RequestTypeServed"][];
+            difficulty_confidence: number;
+            kind_confidence: number;
+            label_cost_usd: number;
+            label_ms: number;
+            dropped: number;
+            capped: number;
+            estimate: components["schemas"]["RequestTypeSaving"] | null;
+        };
+        RequestTypeTry: {
+            private: boolean;
+            difficulty: string;
+            difficulty_confidence: number;
+            kind: string;
+            kind_confidence: number;
+            model: string;
+            compare_model: string;
+            cost_usd: number;
+            ms: number;
+        };
+        RequestTypeScore: {
+            value: string;
+            right: number;
+            total: number;
+        };
+        RequestTypeAccuracy: {
+            builtin: boolean;
+            rows: number;
+            run: number;
+            unanswered: number;
+            private_skipped: number;
+            difficulty: components["schemas"]["RequestTypeScore"][];
+            kinds: components["schemas"]["RequestTypeScore"][];
+            cost_usd: number;
+            stopped_early: boolean;
+            capped: boolean;
         };
         GuardrailTemplate: {
             id: string;
@@ -6720,6 +6954,207 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getRequestTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypes"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putRequestTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestTypesInput"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypes"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listRequestTypeModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypeModelList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    estimateRequestTypes: {
+        parameters: {
+            query: {
+                model: string;
+                share: number;
+                key_id?: string[];
+                policy_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypeEstimate"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getRequestTypeSummary: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                group?: "key" | "team" | "service_account" | "model";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypeSummary"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    tryRequestType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypeTry"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    checkRequestTypeAccuracy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rows?: {
+                        text: string;
+                        difficulty: string;
+                        kind: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypeAccuracy"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

@@ -438,6 +438,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	g.triggers.SetAlerts(hub)
 	g.skills.Start(context.WithoutCancel(ctx))
 	g.triggers.Start(context.WithoutCancel(ctx))
+	g.labels.Start(context.WithoutCancel(ctx))
 	log.Info("gateway started",
 		"data_addr", g.dataAddr(),
 		"admin_addr", g.adminAddr(),
@@ -465,6 +466,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	defer jcancel()
 	var stopping sync.WaitGroup
 	g.triggers.Stop(jctx)
+	g.labels.Stop() // what still waits to be labelled is dropped
 	stopping.Add(2)
 	go func() { defer stopping.Done(); bench.Stop(jctx) }()
 	go func() { defer stopping.Done(); g.skills.Stop(jctx) }()

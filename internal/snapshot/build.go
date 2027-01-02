@@ -38,6 +38,7 @@ type Reader interface {
 	ListGuardrailTargets(ctx context.Context) ([]store.GuardrailTarget, error)
 	ListKeySources(ctx context.Context) (map[string][]string, error)
 	TrafficBlocks(ctx context.Context) (store.TrafficBlocks, error)
+	ListRequestTypeSettings(ctx context.Context) ([]store.RequestTypeSettings, error)
 }
 
 // Source is a Reader that can also say when the store changed.
@@ -212,6 +213,11 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 		return nil, err
 	}
 	guardrails, err := list(ctx, "guardrails", r.ListGuardrails)
+	if err != nil {
+		return nil, err
+	}
+
+	requestTypes, err := list(ctx, "request type settings", r.ListRequestTypeSettings)
 	if err != nil {
 		return nil, err
 	}
@@ -401,6 +407,7 @@ func Build(ctx context.Context, r Reader, dec Decrypter, version uint64, now tim
 
 	s.attachMCP(mcpServers, grants, dec)
 	s.attachGuardrails(guardrails, targets, dec)
+	s.attachRequestTypes(requestTypes)
 	s.buildListing()
 
 	s.stats.Orgs = len(s.orgs)

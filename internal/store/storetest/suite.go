@@ -198,6 +198,7 @@ var suite = []testCase{
 	{"benchmark cells start once and go with their dataset", benchmarkStore},
 	{"guardrails keep their targets and counts", guardrailStore},
 	{"alerts are published, claimed and resolved once", alertStore},
+	{"request types, their labels and the daily cap", requestTypeStore},
 	{"delete org removes its policy and budgets", scopeCleanupOrg},
 	{"delete org with children fails and keeps its policy", deleteOrgWithChildren},
 

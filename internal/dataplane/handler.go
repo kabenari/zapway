@@ -4,6 +4,7 @@ package dataplane
 
 import (
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"time"
@@ -101,9 +102,15 @@ type Deps struct {
 	Affinity *affinity.Table
 	// GuardrailHits counts the named guardrails that matched; nil counts nothing.
 	GuardrailHits GuardrailCounter
-	Logger        *slog.Logger
-	Options       Options
-	Now           func() time.Time // tests only; default time.Now
+	// Labeller takes the requests picked for request type labelling; nil
+	// labels none.
+	Labeller Labeller
+	// Rand picks the share of requests labelled, as math/rand/v2.IntN; tests
+	// only.
+	Rand    func(n int) int
+	Logger  *slog.Logger
+	Options Options
+	Now     func() time.Time // tests only; default time.Now
 }
 
 // methodNotAllowed answers a known route called with the wrong method: a 405
@@ -167,6 +174,9 @@ func New(d Deps) *Gateway {
 	if d.Affinity == nil {
 		d.Affinity = affinity.New(affinity.Options{Logger: d.Logger, Now: d.Now})
 	}
+	if d.Rand == nil {
+		d.Rand = rand.IntN
+	}
 	opts := d.Options.withDefaults()
 	if opts.CredentialPool.Now == nil {
 		opts.CredentialPool.Now = d.Now
@@ -189,6 +199,8 @@ func New(d Deps) *Gateway {
 		wrongKeys: newWrongKeys(d.Now),
 		addresses: &Addresses{now: d.Now},
 		guardHits: d.GuardrailHits,
+		labeller:  d.Labeller,
+		rand:      d.Rand,
 	}
 
 	v1 := http.NewServeMux()

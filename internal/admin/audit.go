@@ -181,12 +181,17 @@ var auditedOps = map[string]auditOp{
 	"updateAlias": {action: "alias.update", resource: "alias", idParam: "id"},
 	"deleteAlias": {action: "alias.delete", resource: "alias", idParam: "id"},
 
-	"createLimitPolicy":     {action: "limit_policy.create", resource: "limit_policy"},
-	"updateLimitPolicy":     {action: "limit_policy.update", resource: "limit_policy", idParam: "id"},
-	"deleteLimitPolicy":     {action: "limit_policy.delete", resource: "limit_policy", idParam: "id"},
-	"createPolicyRequest":   {action: "policy_request.create", resource: "key", idParam: "id"},
-	"approvePolicyRequest":  {action: "policy_request.approve", resource: "key", idParam: "id"},
-	"rejectPolicyRequest":   {action: "policy_request.reject", resource: "key", idParam: "id"},
+	"createLimitPolicy":    {action: "limit_policy.create", resource: "limit_policy"},
+	"updateLimitPolicy":    {action: "limit_policy.update", resource: "limit_policy", idParam: "id"},
+	"deleteLimitPolicy":    {action: "limit_policy.delete", resource: "limit_policy", idParam: "id"},
+	"createPolicyRequest":  {action: "policy_request.create", resource: "key", idParam: "id"},
+	"approvePolicyRequest": {action: "policy_request.approve", resource: "key", idParam: "id"},
+	"rejectPolicyRequest":  {action: "policy_request.reject", resource: "key", idParam: "id"},
+	"putRequestTypes":      {action: "request_types.settings_set", resource: "org"},
+	// Both take request text: never part of an event.
+	"tryRequestType":           {action: "request_types.try", resource: "org", noBody: true},
+	"checkRequestTypeAccuracy": {action: "request_types.accuracy", resource: "org", noBody: true},
+
 	"createModelDeployment": {action: "model_deployment.create", resource: "model_deployment"},
 	"updateModelDeployment": {action: "model_deployment.update", resource: "model_deployment", idParam: "id"},
 	"deleteModelDeployment": {action: "model_deployment.delete", resource: "model_deployment", idParam: "id"},
@@ -220,7 +225,8 @@ var auditSafeFields = func() map[string]bool {
 		policy_id budget_mode denied_models provider_budget_ids request_logging
 		allow deny required_metadata budget_enforcement default_output_reservation tracing zero_retention
 		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool template targets scope scope_id budget_usd budget_period sources require_two_step mode exempt confirm
-		kinds team_ids security_checks model_watch log_retention_days confirm_delete `) {
+		kinds team_ids security_checks model_watch log_retention_days confirm_delete
+		backup pay_key_id share key_ids policy_ids daily_cap_usd`) {
 		m[f] = true
 	}
 	return m

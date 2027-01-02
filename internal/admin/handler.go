@@ -20,6 +20,7 @@ import (
 	"github.com/zapway/zapway/internal/health"
 	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/pricing"
+	"github.com/zapway/zapway/internal/reqtypes"
 	"github.com/zapway/zapway/internal/secrets"
 	"github.com/zapway/zapway/internal/settings"
 	"github.com/zapway/zapway/internal/skillrun"
@@ -55,6 +56,8 @@ type Deps struct {
 	Playground PlaygroundRunner
 	// Benchmarks prices benchmarks and checks their keys; nil answers 503.
 	Benchmarks benchmark.Gateway
+	// RequestTypes labels requests (WI-87); nil answers its paid calls 503.
+	RequestTypes *reqtypes.Worker
 	// SkillRuns queues and reads skill runs; nil answers 503.
 	SkillRuns *skillrun.Runner
 	// SkillTriggers starts skills by themselves; nil answers 503.
@@ -148,6 +151,7 @@ type api struct {
 	logs          LogReader
 	security      SecurityChecks
 	modelWatch    bool
+	requestTypes  *reqtypes.Worker
 	alerts        *alerts.Hub
 	settings      *settings.Settings
 	retention     LogRetention
@@ -208,6 +212,7 @@ func newAPI(d Deps) *api {
 	a.providerUsage = d.ProviderUsage
 	a.playground, a.publicURL, a.logs, a.security = d.Playground, d.PublicURL, d.Logs, d.Security
 	a.benchmarks = d.Benchmarks
+	a.requestTypes = d.RequestTypes
 	a.pricing = d.Pricing
 	if a.guard = d.Guard; a.guard == nil {
 		a.guard = defaultGuard

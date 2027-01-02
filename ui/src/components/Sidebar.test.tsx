@@ -11,6 +11,7 @@ const pages = [
   ["Providers", "/providers"],
   ["Models", "/models"],
   ["Configs", "/configs"],
+  ["Smart routing", "/smart-routing"],
   ["Keys", "/keys"],
   ["Policies", "/policies"],
   ["Teams", "/teams"],

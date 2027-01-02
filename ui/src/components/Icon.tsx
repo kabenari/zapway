@@ -10,6 +10,7 @@ const paths = {
   providers: "M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01",
   models: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",
   configs: "M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4",
+  routing: "M4 12h6l4-6h6M10 12l4 6h6M18 4l2 2-2 2M18 16l2 2-2 2",
   keys: "M8 19a4 4 0 100-8 4 4 0 000 8zM11 12l8-8M16 7l3 3",
   policies: "M5 4h14v16H5zM9 9l1.5 1.5L14 7M9 16h6",
   guardrails: "M12 3l8 3v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6zM8 11.5h8",

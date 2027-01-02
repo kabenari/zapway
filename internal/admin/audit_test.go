@@ -109,9 +109,12 @@ func (s stubRuns) KeyInfo(id string) (dataplane.KeyInfo, bool) {
 }
 
 func TestEveryAdminWriteIsAudited(t *testing.T) {
-	f := newFx(t, func(d *admin.Deps, f *fx) {
+	dec := &decisions{}
+	labelling := withLabels(t, dec)
+	f := newFx(t, func(d *admin.Deps, fixture *fx) {
+		labelling(d, fixture)
 		d.Benchmarks = stubBenchmarks{}
-		d.Playground = cannedSelf{selfTarget: selfTarget{f: f}} // only its presence is read elsewhere
+		d.Playground = cannedSelf{selfTarget: selfTarget{f: fixture}} // only its presence is read elsewhere
 		d.SelfTest = d.Playground.(cannedSelf)
 		d.SkillRuns = skillrun.New(skillrun.Config{Store: d.Store, Cipher: d.Cipher, Gateway: stubRuns{st: d.Store}})
 		d.SkillTriggers = skilltrigger.New(skilltrigger.Config{Store: d.Store, Cipher: d.Cipher, Gateway: stubRuns{st: d.Store},
@@ -395,6 +398,16 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	if e.Detail.Changes["model_watch"] != false {
 		t.Errorf("putSettings event = %+v", e)
 	}
+
+	// Request types: the typed text is recorded nowhere.
+	labels := seedLabels(f, dec)
+	_, e = do("putRequestTypes", "PUT", "/request-types/settings", labels.body(true, map[string]any{"confirm_receiver": []string{"dec"}}), 200)
+	if e.Detail.Changes["share"] != 50.0 {
+		t.Errorf("putRequestTypes event = %+v", e)
+	}
+	do("tryRequestType", "POST", "/request-types/try", map[string]any{"text": "SENTINEL-TRY"}, 200)
+	do("checkRequestTypeAccuracy", "POST", "/request-types/accuracy", map[string]any{
+		"rows": []any{map[string]any{"text": "SENTINEL-ROW", "difficulty": "simple", "kind": "chat"}}}, 200)
 
 	// Logins: the user, a wrong password, and an email that matches nobody.
 	login := f.login("bo@example.com", pw2, nil, "")

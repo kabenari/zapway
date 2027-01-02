@@ -224,6 +224,8 @@ type Snapshot struct {
 	keyMCP map[string][]*MCPServer
 	// guardrails are the switched-on guardrails by what they are aimed at.
 	guardrails map[guardrailTarget][]*Guardrail
+	// requestTypes are the orgs that label requests.
+	requestTypes map[string]*RequestTypes
 
 	// orgModels and orgAliases are the per-org listing indexes, sorted at build.
 	orgModels  map[string][]ModelRef

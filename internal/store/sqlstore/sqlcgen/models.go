@@ -408,6 +408,49 @@ type RecoveryCode struct {
 	CodeHash string
 }
 
+type RequestLabel struct {
+	ID                   string
+	OrgID                string
+	CreatedAt            int64
+	KeyID                string
+	TeamID               string
+	ServiceAccountID     string
+	Provider             string
+	Model                string
+	Status               string
+	Difficulty           string
+	DifficultyConfidence float64
+	Kind                 string
+	KindConfidence       float64
+	InputTokens          int64
+	OutputTokens         int64
+	CostNanousd          int64
+	LabelModel           string
+	LabelCostNanousd     int64
+	LabelMs              int64
+}
+
+type RequestTypeSetting struct {
+	OrgID           string
+	Enabled         bool
+	Model           string
+	Backup          string
+	PayKeyID        string
+	Share           int64
+	KeyIds          string
+	PolicyIds       string
+	DailyCapNanousd int64
+	Answers         string
+	Compare         string
+	UpdatedAt       int64
+}
+
+type RequestTypeSpend struct {
+	OrgID string
+	Day   string
+	Nano  int64
+}
+
 type ResponseAffinity struct {
 	KeyID        string
 	ResponseID   string

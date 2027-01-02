@@ -35,7 +35,7 @@ func TestOpenStoreSelectsTheBackend(t *testing.T) {
 		t.Fatalf("openStore = %q, %v, want postgres", backend, err)
 	}
 	defer func() { _ = st.Close() }()
-	if v, err := st.SchemaVersion(t.Context()); err != nil || v != 50 {
+	if v, err := st.SchemaVersion(t.Context()); err != nil || v != 51 {
 		t.Fatalf("SchemaVersion = %d, %v", v, err)
 	}
 }

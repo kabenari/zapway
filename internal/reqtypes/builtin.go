@@ -1,0 +1,48 @@
+package reqtypes
+
+// BuiltinRows is a small set of made-up examples, labelled by hand with the
+// starting answers, for an accuracy run with no rows of one's own.
+func BuiltinRows() []Row {
+	return []Row{
+		{Text: "Hello, how are you today?", Difficulty: "simple", Kind: "chat"},
+		{Text: "What is the capital of France?", Difficulty: "simple", Kind: "chat"},
+		{Text: "Thanks, that helps. Have a good day.", Difficulty: "simple", Kind: "chat"},
+		{Text: "What should I think about before adopting a dog in a small flat?", Difficulty: "medium", Kind: "chat"},
+		{Text: "Help me weigh a move abroad against staying, given my partner's career, my parents' health and our savings.", Difficulty: "hard", Kind: "chat"},
+		{Text: "Is this review positive or negative? 'Loved it, would buy again.'", Difficulty: "simple", Kind: "extract"},
+		{Text: "List the fruit in this sentence: we bought apples, bread and pears.", Difficulty: "simple", Kind: "extract"},
+		{Text: "Which of these is a greeting: 'hello', 'table', 'quickly'?", Difficulty: "simple", Kind: "extract"},
+		{Text: "Read this meeting note and list each action with who owns it and by when.", Difficulty: "medium", Kind: "extract"},
+		{Text: "From these contract clauses, pull out every obligation, its condition, and any clause that overrides it.", Difficulty: "hard", Kind: "extract"},
+		{Text: "Sum up in one line: the shop opens at nine and closes at five on weekdays.", Difficulty: "simple", Kind: "summarise"},
+		{Text: "Give a short title for a note about booking a meeting room.", Difficulty: "simple", Kind: "summarise"},
+		{Text: "Summarise this long email thread into the decisions taken and what is still open.", Difficulty: "medium", Kind: "summarise"},
+		{Text: "Turn these release notes into five bullet points for customers.", Difficulty: "medium", Kind: "summarise"},
+		{Text: "Compare three research reports and sum up where their findings disagree and why that might be.", Difficulty: "hard", Kind: "summarise"},
+		{Text: "Rewrite 'send me the file' so that it sounds polite.", Difficulty: "simple", Kind: "write"},
+		{Text: "Write a two-line birthday message for a colleague.", Difficulty: "simple", Kind: "write"},
+		{Text: "Draft an email asking a supplier to move a delivery to next week.", Difficulty: "medium", Kind: "write"},
+		{Text: "Write a product description for a reusable water bottle.", Difficulty: "medium", Kind: "write"},
+		{Text: "Write a ten page proposal for a community garden with budget, risks and a timeline.", Difficulty: "hard", Kind: "write"},
+		{Text: "Fix the spelling in: 'teh weathr is nice'.", Difficulty: "simple", Kind: "write"},
+		{Text: "How do I reverse a string in Python?", Difficulty: "simple", Kind: "code"},
+		{Text: "What does the 'git status' command show?", Difficulty: "simple", Kind: "code"},
+		{Text: "Write a function that groups a list of orders by customer and totals each one, with tests.", Difficulty: "medium", Kind: "code"},
+		{Text: "This loop skips the last item of the slice. Find the bug and fix it.", Difficulty: "medium", Kind: "code"},
+		{Text: "Our service deadlocks under load when two goroutines take the two locks in turn. Find the cause and redesign it.", Difficulty: "hard", Kind: "code"},
+		{Text: "Design a rate limiter that stays correct across five servers when the shared store is briefly unreachable.", Difficulty: "hard", Kind: "code"},
+		{Text: "What is 15 plus 27?", Difficulty: "simple", Kind: "reason"},
+		{Text: "If today is Monday, what day is it in three days?", Difficulty: "simple", Kind: "reason"},
+		{Text: "A train travels 180 km in 2 hours 15 minutes. What is its speed in metres per second?", Difficulty: "medium", Kind: "reason"},
+		{Text: "Plan a three day itinerary that keeps walking under 8 km a day.", Difficulty: "medium", Kind: "reason"},
+		{Text: "Prove that there are infinitely many prime numbers of the form 4k plus 3.", Difficulty: "hard", Kind: "reason"},
+		{Text: "Schedule nine nurses over two weeks so that nobody works two nights in a row and every shift has a senior.", Difficulty: "hard", Kind: "reason"},
+		{Text: "Can you tell me a joke?", Difficulty: "simple", Kind: "chat"},
+		{Text: "Explain how a vaccine trains the immune system, for a curious teenager.", Difficulty: "medium", Kind: "chat"},
+		{Text: "Argue both sides of whether a city should make its buses free, and say what evidence would settle it.", Difficulty: "hard", Kind: "chat"},
+		{Text: "What date is mentioned here: 'see you on the third of June'?", Difficulty: "simple", Kind: "extract"},
+		{Text: "Explain what this SQL query with two joins and a window function returns, and make it faster.", Difficulty: "medium", Kind: "code"},
+		{Text: "Rewrite our privacy notice in plain English without changing any legal meaning.", Difficulty: "hard", Kind: "write"},
+		{Text: "Which of two phone plans is cheaper over a year, given call minutes that vary by month?", Difficulty: "medium", Kind: "reason"},
+	}
+}

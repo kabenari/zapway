@@ -207,6 +207,9 @@ func (c *call) runSurface(in surfaceIngress) {
 	if !ok {
 		return
 	}
+	if in.surface != canonical.SurfaceEmbeddings {
+		c.pickForLabel(snap, key, eff, body)
+	}
 	req, apiErr := parseSurfaceRequest(in.surface, body)
 	if apiErr != nil {
 		c.reject(*apiErr)

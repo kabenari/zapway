@@ -51,6 +51,7 @@ func TestStoreSuite(t *testing.T) {
 
 var coreTables = []string{
 	"alert_channels", "alert_events", "alert_deliveries",
+	"request_type_settings", "request_type_spend", "request_labels",
 	"orgs", "users", "teams", "team_members", "sso_connections", "virtual_keys", "providers",
 	"provider_credentials", "models", "aliases", "configs", "policies", "budgets",
 	"usage_rollups", "audit_events", "settings", "service_accounts", "response_affinity",
@@ -72,8 +73,8 @@ func TestMigrationsApplyToFreshDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v != 50 {
-		t.Fatalf("SchemaVersion = %d, want 50", v)
+	if v != 51 {
+		t.Fatalf("SchemaVersion = %d, want 51", v)
 	}
 	for _, name := range coreTables {
 		if !tableExists(t, s.c.rdb, name) {
@@ -102,8 +103,8 @@ func TestMigrationsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v != 50 {
-		t.Fatalf("SchemaVersion after reopen = %d, want 50", v)
+	if v != 51 {
+		t.Fatalf("SchemaVersion after reopen = %d, want 51", v)
 	}
 }
 
@@ -172,8 +173,8 @@ func TestMigrationsPortableSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if files != 27 {
-		t.Errorf("found %d migration files, want 27", files)
+	if files != 28 {
+		t.Errorf("found %d migration files, want 28", files)
 	}
 }
 
