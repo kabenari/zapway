@@ -73,8 +73,8 @@ func TestMigrationsApplyToFreshDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v != 51 {
-		t.Fatalf("SchemaVersion = %d, want 51", v)
+	if v != 52 {
+		t.Fatalf("SchemaVersion = %d, want 52", v)
 	}
 	for _, name := range coreTables {
 		if !tableExists(t, s.c.rdb, name) {
@@ -103,8 +103,8 @@ func TestMigrationsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v != 51 {
-		t.Fatalf("SchemaVersion after reopen = %d, want 51", v)
+	if v != 52 {
+		t.Fatalf("SchemaVersion after reopen = %d, want 52", v)
 	}
 }
 
@@ -173,8 +173,8 @@ func TestMigrationsPortableSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if files != 28 {
-		t.Errorf("found %d migration files, want 28", files)
+	if files != 29 {
+		t.Errorf("found %d migration files, want 29", files)
 	}
 }
 

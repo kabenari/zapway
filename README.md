@@ -164,6 +164,40 @@ needs a price for every model called. Each attempt reserves its estimated tokens
 and cost first, so a budget can be passed only by how far those estimates were
 low.
 
+#### Headroom routing
+
+A config with `"strategy":{"mode":"headroom"}` sends each call where there is
+room, and moves on before a limit is hit:
+
+```json
+{"strategy": {"mode": "headroom", "saver": {"at_percent": 80, "model": "openai/small"}},
+ "targets": [{"model": "openai/gpt", "weight": 2}, {"model": "azure/gpt", "weight": 1}]}
+```
+
+For each request, from memory only:
+
+1. **Saver** (optional). Once the caller's budget (key, service account, team or
+   shared budget) is `at_percent` used, the saver model replaces the targets, if
+   the key may use it and it has a price. At 100% the call is refused as before.
+2. **Commitment.** A target whose provider has a commitment or credit with money
+   left comes first, the one ending soonest first, while it has 5% room or more.
+3. **Room.** Otherwise targets share the calls by weight times room. Room is read
+   from the provider limits above and from the provider's rate limit reply
+   headers. With no information the weights alone decide.
+
+A request moved to the saver model does not go back to the normal targets if the
+saver fails; while the saver's circuit is open, the normal targets are used.
+
+A failed call goes to the next target, only before the first byte. The reply
+header `x-gw-route-reason` and the log detail say why: `budget_saver`,
+`commitment`, `room` or `weights`.
+
+Set a commitment or credit on a provider's page (or `PUT
+$A/providers/{id}/commitment`). Its used amount is an estimate: **only calls
+through this gateway are counted.** The `commitment` alert warns when a
+commitment will not be used up, or a credit is 90% used or will run out early.
+Room and reply headers are counted per replica.
+
 #### Pricing a model
 
 The shipped price list is empty, so a finite budget refuses every model that has

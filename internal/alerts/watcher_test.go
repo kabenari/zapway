@@ -106,3 +106,68 @@ func TestWatcherRaisesEachKind(t *testing.T) {
 		t.Fatalf("open = %+v, %v", open, err)
 	}
 }
+
+func TestWatcherCommitmentWarnings(t *testing.T) {
+	f := newHubFix(t)
+	ctx := t.Context()
+	h := NewHub(f.o)
+	f.hook(h, "/all", Change{Kinds: &[]string{KindCommitment}})
+	prov, err := f.st.CreateProvider(ctx, store.Provider{OrgID: f.org.ID, Slug: "oa", Type: "openai", Name: "OpenAI", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := func(used int64) {
+		t.Helper()
+		_, err := f.st.SetProviderCommitment(ctx, store.ProviderCommitment{ProviderID: prov.ID, Kind: store.CommitmentCredit,
+			AmountNanoUSD: 100_000_000_000, UsedBeforeNanoUSD: used,
+			StartsAt: f.clock.now().Add(-time.Hour), EndsAt: f.clock.now().Add(48 * time.Hour)})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := NewWatcher(WatcherOptions{Store: f.st, Hub: h, Now: f.clock.now})
+	scan := func() {
+		t.Helper()
+		if err := w.Scan(ctx); err != nil {
+			t.Fatal(err)
+		}
+		dispatch(t, h)
+	}
+	open := func() int {
+		t.Helper()
+		list, err := f.st.ListOpenAlertEvents(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list)
+	}
+	set(89_000_000_000)
+	scan()
+	if open() != 0 {
+		t.Fatal("warned below 90%")
+	}
+	set(90_000_000_000)
+	scan()
+	scan()
+	if open() != 1 || len(f.history()) != 1 {
+		t.Fatalf("open %d history %d, want one warning", open(), len(f.history()))
+	}
+	sent := strings.Join(f.sink.bodies("/all"), "\n")
+	for _, want := range []string{"oa", "$90.000000000", "Only calls through this gateway are counted."} {
+		if !strings.Contains(sent, want) {
+			t.Errorf("sent %s, want %q", sent, want)
+		}
+	}
+	// No longer true: the warning ends.
+	set(0)
+	for range 5 {
+		f.clock.add(time.Minute)
+		scan()
+		if err := h.Sweep(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if open() != 0 {
+		t.Error("the warning did not resolve")
+	}
+}

@@ -32,10 +32,11 @@ export const kindNames: Record<AlertKind, string> = {
   error_rate: "Many server errors",
   policy_request: "Policy request waiting",
   benchmark_finished: "Benchmark finished",
+  commitment: "Provider commitment or credit",
 };
 
 /** PagerDuty takes only alerts that end. */
-const ending: AlertKind[] = ["budget", "model_watch", "security_finding", "provider_down", "error_rate", "policy_request"];
+const ending: AlertKind[] = ["budget", "model_watch", "security_finding", "provider_down", "error_rate", "policy_request", "commitment"];
 
 const stored = "Stored. Type to replace.";
 

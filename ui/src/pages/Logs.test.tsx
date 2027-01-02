@@ -24,6 +24,7 @@ const entry: LogEntry = {
   ttfb_ms: 0,
   attempts: 1,
   fallbacks: 0,
+  route_reason: "",
   tags: {},
 };
 

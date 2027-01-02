@@ -68,7 +68,7 @@ func (c *call) embed(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Eff
 
 	req = c.filterEmbeddings(eff, req)
 
-	in := router.Input{Tags: tags, Deny: eff, Check: c.h.checkLeaf(snap, provider.CapEmbeddings, false)}
+	in := c.routeInput(snap, key, eff, tags, false, c.h.checkLeaf(snap, provider.CapEmbeddings, false))
 	plan, err := c.h.router.Resolve(snap, key, req.Model, in)
 	if err != nil {
 		c.routeFailed(err, key.OrgID, req.Model)
@@ -110,9 +110,8 @@ func (c *call) embed(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Eff
 		return err
 	}
 	c.jobTimeout(plan)
-	res, err := c.h.router.Run(c.r.Context(), plan, c.limited(snap, nil, attempt))
-	c.ev.Attempts, c.ev.Fallbacks = res.Attempts, res.Fallbacks
-	c.ri.attempts, c.ri.fallbacks = res.Attempts, res.Fallbacks
+	res, err := c.h.router.Run(c.r.Context(), plan, c.watched(plan, c.limited(snap, nil, attempt)))
+	c.routed(res)
 	if err != nil {
 		if _, ok := routeError(err, req.Model); ok {
 			c.routeFailed(err, key.OrgID, req.Model)

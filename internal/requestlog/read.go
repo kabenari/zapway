@@ -32,6 +32,7 @@ type Record struct {
 	Priced                                 bool
 	LatencyMS, TTFBMS                      int64
 	Attempts, Fallbacks                    int
+	RouteReason                            string
 	Tags                                   map[string]string
 	RequestBody, ResponseBody              string
 }
@@ -141,7 +142,7 @@ func scan(f func(...any) error, r *Record, extra ...any) error {
 	var tags []byte
 	dst := append([]any{&r.Time, &org, &r.TraceID, &r.Surface, &r.KeyID, &r.UserID, &r.TeamID, &r.Provider, &r.Model, &r.Stream,
 		&r.Status, &r.Outcome, &r.ErrorKind, &r.InputTokens, &r.OutputTokens, &r.CostNanoUSD, &r.Priced, &r.LatencyMS, &r.TTFBMS,
-		&r.Attempts, &r.Fallbacks, &tags}, extra...)
+		&r.Attempts, &r.Fallbacks, &tags, &r.RouteReason}, extra...)
 	if err := f(dst...); err != nil {
 		return err
 	}

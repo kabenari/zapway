@@ -24,6 +24,7 @@ import (
 	"github.com/zapway/zapway/internal/benchmark"
 	"github.com/zapway/zapway/internal/dataplane"
 	_ "github.com/zapway/zapway/internal/guardcheck/services/all" // registers the outside guardrail services
+	"github.com/zapway/zapway/internal/headroom"
 	"github.com/zapway/zapway/internal/jobs"
 	"github.com/zapway/zapway/internal/modelwatch"
 	"github.com/zapway/zapway/internal/netguard"
@@ -283,6 +284,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		}
 	}()
 
+	// What headroom configs pick by: the commitments are read on their own
+	// goroutine, so a pick reads memory only. Deferred after the store.
+	head := headroom.New(headroom.Options{Limits: adm, Store: st, Logger: log})
+	head.Start(context.WithoutCancel(ctx))
+	defer head.Stop()
+
 	// Which target holds each stored response (D2): read from memory on the
 	// request path, written by its own goroutine. Deferred like the admitter.
 	responses := affinity.New(affinity.Options{Store: st, Logger: log})
@@ -390,6 +397,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		Admitter:  adm,
 		Affinity:  responses,
 		Health:    breaker,
+		Headroom:  head,
 		// The pipeline writes the counts with the usage rollups.
 		GuardrailHits: pipe,
 		Logger:        log,

@@ -42,7 +42,7 @@ func (p *Pipeline) remember(it item) {
 		Provider: ev.ProviderSlug, Model: ev.Model, Status: rollupStatus(ev), Outcome: string(ev.Outcome),
 		ErrorKind: ev.ErrorKind, Stream: ev.Stream, InputTokens: clampNonNeg(ev.Usage.PromptTokens),
 		OutputTokens: clampNonNeg(ev.Usage.CompletionTokens), CachedTokens: clampNonNeg(ev.Usage.CachedTokens),
-		CostNanoUSD: clampNonNeg64(ev.CostNanoUSD), LatencyMs: max(ev.Latency.Milliseconds(), 0), Tags: tags,
+		CostNanoUSD: clampNonNeg64(ev.CostNanoUSD), LatencyMs: max(ev.Latency.Milliseconds(), 0), Tags: tags, RouteReason: ev.RouteReason,
 	})
 }
 

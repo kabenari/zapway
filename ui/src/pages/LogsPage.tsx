@@ -14,6 +14,13 @@ import { EmptyState } from "@/components/EmptyState";
 import { Link } from "@tanstack/react-router";
 
 const none: LogFilter = { trace_id: "", model: "", outcome: "" };
+const reasons = {
+  "": "",
+  budget_saver: "Saver model: the budget was nearly used",
+  commitment: "Provider with committed money",
+  room: "Room left under the limits",
+  weights: "Weights only: no limit was known",
+} as const;
 const cost = (usd: number | null) => (usd === null ? "" : formatUsd(usd * 1e9));
 
 /** pretty indents a JSON body; anything else (a stream, a cut body) is shown as it was stored. */
@@ -54,6 +61,7 @@ function Detail({ traceId }: { traceId: string }) {
     ["Attempts / fallbacks", `${d.attempts} / ${d.fallbacks}`],
     ["Key", d.key_id || "none"],
   ];
+  if (d.route_reason) facts.push(["Why this model", reasons[d.route_reason]]);
   return (
     <>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">

@@ -354,6 +354,17 @@ type Provider struct {
 	UpdatedAt int64
 }
 
+type ProviderCommitment struct {
+	ProviderID        string
+	Kind              string
+	AmountNanousd     int64
+	UsedBeforeNanousd int64
+	StartsAt          int64
+	EndsAt            int64
+	CreatedAt         int64
+	UpdatedAt         int64
+}
+
 type ProviderCredential struct {
 	ID         string
 	ProviderID string
@@ -401,6 +412,7 @@ type RecentRequest struct {
 	CostNanousd  int64
 	LatencyMs    int64
 	Tags         string
+	RouteReason  string
 }
 
 type RecoveryCode struct {

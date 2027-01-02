@@ -126,6 +126,8 @@ type call struct {
 	// otherwise.
 	labelBody        []byte
 	serviceAccountID string
+	// saver answers a headroom config's saver question.
+	saver saverState
 }
 
 // serve handles one chat completion request: authenticate, decode, resolve a
@@ -249,7 +251,7 @@ func (c *call) run() {
 // requested model have passed. The data-plane listener and the playground both
 // end here, so they cannot drift.
 func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Effective, req *canonical.ChatRequest, tags map[string]string) {
-	in := router.Input{Tags: tags, Stream: req.Stream, Deny: eff, Check: c.h.checkLeaf(snap, provider.CapChat, req.Stream)}
+	in := c.routeInput(snap, key, eff, tags, req.Stream, c.h.checkLeaf(snap, provider.CapChat, req.Stream))
 	plan, err := c.h.router.Resolve(snap, key, req.Model, in)
 	if err != nil {
 		c.routeFailed(err, key.OrgID, req.Model)
@@ -318,9 +320,8 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 		return err
 	}
 	c.jobTimeout(plan)
-	res, err := c.h.router.Run(c.r.Context(), plan, c.limited(snap, nil, attempt))
-	c.ev.Attempts, c.ev.Fallbacks = res.Attempts, res.Fallbacks
-	c.ri.attempts, c.ri.fallbacks = res.Attempts, res.Fallbacks
+	res, err := c.h.router.Run(c.r.Context(), plan, c.watched(plan, c.limited(snap, nil, attempt)))
+	c.routed(res)
 	if err != nil {
 		if _, ok := routeError(err, req.Model); ok {
 			c.routeFailed(err, key.OrgID, req.Model)

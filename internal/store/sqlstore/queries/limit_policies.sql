@@ -33,8 +33,8 @@ UPDATE policy_requests SET status = ?, decided_by = ?, note = ?, decided_at = ?
 WHERE id = ? AND status = 'pending';
 
 -- name: InsertRecentRequest :exec
-INSERT INTO recent_requests (id, trace_id, org_id, key_id, user_id, team_id, ts, provider, model, status, outcome, error_kind, stream, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_ms, tags)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO recent_requests (id, trace_id, org_id, key_id, user_id, team_id, ts, provider, model, status, outcome, error_kind, stream, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_ms, tags, route_reason)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: PruneRecentRequests :exec
 DELETE FROM recent_requests

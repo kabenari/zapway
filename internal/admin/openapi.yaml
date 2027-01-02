@@ -387,6 +387,56 @@ paths:
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         default: {$ref: "#/components/responses/Error"}
+  /providers/{id}/commitment:
+    parameters:
+      - {$ref: "#/components/parameters/Id"}
+    get:
+      operationId: getProviderCommitment
+      x-roles: [admin, viewer]
+      tags: [providers]
+      summary: The provider's commitment or credit and what is used of it (an estimate)
+      responses:
+        "200":
+          description: The commitment, or null. Only calls through this gateway are counted.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProviderCommitmentReply"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    put:
+      operationId: putProviderCommitment
+      x-roles: [admin]
+      tags: [providers]
+      summary: Set the provider's commitment or credit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProviderCommitmentValues"}
+      responses:
+        "200":
+          description: The commitment now set.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ProviderCommitmentReply"}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteProviderCommitment
+      x-roles: [admin]
+      tags: [providers]
+      summary: Remove the provider's commitment or credit
+      responses:
+        "204": {description: Removed.}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        default: {$ref: "#/components/responses/Error"}
   /providers/{id}/credentials/{cred_id}/limits:
     parameters:
       - {$ref: "#/components/parameters/Id"}
@@ -4828,6 +4878,39 @@ components:
         cost_usd: {type: number}
         stopped_early: {type: boolean}
         capped: {type: boolean}
+    ProviderCommitmentValues:
+      type: object
+      additionalProperties: false
+      required: [kind, amount_usd, starts_at, ends_at]
+      properties:
+        kind: {type: string, enum: [commitment, credit], description: "A promised spend or a prepaid credit."}
+        amount_usd: {type: number, minimum: 0}
+        used_before_usd: {type: number, minimum: 0, description: "Used before or outside the gateway."}
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time}
+    ProviderCommitment:
+      type: object
+      additionalProperties: false
+      required: [kind, amount_usd, used_before_usd, starts_at, ends_at, used_usd, per_day_usd, warnings]
+      properties:
+        kind: {type: string, enum: [commitment, credit]}
+        amount_usd: {type: number}
+        used_before_usd: {type: number}
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time}
+        used_usd: {type: number, description: "Estimate. Only calls through this gateway are counted."}
+        per_day_usd: {type: number, description: "Estimated spend a day over the last 7 days; 0 until 3 days have spend."}
+        warnings: {type: array, items: {type: string, enum: [under_used, nearly_used, runs_out]}}
+    ProviderCommitmentReply:
+      type: object
+      additionalProperties: false
+      required: [commitment, note]
+      properties:
+        commitment:
+          oneOf:
+            - {$ref: "#/components/schemas/ProviderCommitment"}
+            - {type: "null"}
+        note: {type: string}
     GuardrailTemplate:
       type: object
       additionalProperties: false
@@ -6676,7 +6759,7 @@ components:
           items: {type: string}
     LogEntry:
       type: object
-      required: [trace_id, time, surface, key_id, user_id, team_id, provider, model, stream, status, outcome, error_kind, input_tokens, output_tokens, cost_usd, latency_ms, ttfb_ms, attempts, fallbacks, tags]
+      required: [trace_id, time, surface, key_id, user_id, team_id, provider, model, stream, status, outcome, error_kind, input_tokens, output_tokens, cost_usd, latency_ms, ttfb_ms, attempts, fallbacks, route_reason, tags]
       properties:
         trace_id: {type: string}
         time: {type: string, format: date-time}
@@ -6697,10 +6780,11 @@ components:
         ttfb_ms: {type: integer}
         attempts: {type: integer}
         fallbacks: {type: integer}
+        route_reason: {type: string, enum: ["", budget_saver, commitment, room, weights], description: "Why a headroom config picked the target."}
         tags: {type: object, additionalProperties: {type: string}}
     LogDetail:
       type: object
-      required: [trace_id, time, surface, key_id, user_id, team_id, provider, model, stream, status, outcome, error_kind, input_tokens, output_tokens, cost_usd, latency_ms, ttfb_ms, attempts, fallbacks, tags, request, response]
+      required: [trace_id, time, surface, key_id, user_id, team_id, provider, model, stream, status, outcome, error_kind, input_tokens, output_tokens, cost_usd, latency_ms, ttfb_ms, attempts, fallbacks, route_reason, tags, request, response]
       properties:
         trace_id: {type: string}
         time: {type: string, format: date-time}
@@ -6721,6 +6805,7 @@ components:
         ttfb_ms: {type: integer}
         attempts: {type: integer}
         fallbacks: {type: integer}
+        route_reason: {type: string, enum: ["", budget_saver, commitment, room, weights], description: "Why a headroom config picked the target."}
         tags: {type: object, additionalProperties: {type: string}}
         request: {type: string}
         response: {type: string}
@@ -6789,7 +6874,7 @@ components:
         id: {type: string}
         name: {type: string}
         type: {type: string}
-        kinds: {type: array, items: {type: string, enum: [budget, model_watch, security_finding, skill_run, provider_down, error_rate, policy_request, benchmark_finished]}}
+        kinds: {type: array, items: {type: string, enum: [budget, model_watch, security_finding, skill_run, provider_down, error_rate, policy_request, benchmark_finished, commitment]}}
         team_ids: {type: array, items: {type: string}}
         enabled: {type: boolean}
         server: {type: boolean, description: set on the server and read-only}
@@ -6821,7 +6906,7 @@ components:
       properties:
         type: {type: string, enum: [slack, email, pagerduty, teams, webhook]}
         name: {type: string}
-        kinds: {type: array, items: {type: string, enum: [budget, model_watch, security_finding, skill_run, provider_down, error_rate, policy_request, benchmark_finished]}}
+        kinds: {type: array, items: {type: string, enum: [budget, model_watch, security_finding, skill_run, provider_down, error_rate, policy_request, benchmark_finished, commitment]}}
         team_ids: {type: array, items: {type: string}}
         enabled: {type: boolean}
         url: {type: string, writeOnly: true, description: 'slack, teams and webhook'}
@@ -6837,7 +6922,7 @@ components:
       additionalProperties: false
       properties:
         name: {type: string}
-        kinds: {type: array, items: {type: string, enum: [budget, model_watch, security_finding, skill_run, provider_down, error_rate, policy_request, benchmark_finished]}}
+        kinds: {type: array, items: {type: string, enum: [budget, model_watch, security_finding, skill_run, provider_down, error_rate, policy_request, benchmark_finished, commitment]}}
         team_ids: {type: array, items: {type: string}}
         enabled: {type: boolean}
         url: {type: string, writeOnly: true, description: 'slack, teams and webhook'}

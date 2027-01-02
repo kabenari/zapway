@@ -75,7 +75,10 @@ type Event struct {
 	Tags          map[string]string // from x-gw-metadata
 	Attempts      int               // upstream tries, retries included; 0 when none was made
 	Fallbacks     int               // distinct targets tried minus one
-	Trace         *Trace            // optional payload; nil unless tracing is on for the scope
+	// RouteReason is why a headroom config picked: budget_saver, commitment,
+	// room or weights. "" for every other strategy.
+	RouteReason string
+	Trace       *Trace // optional payload; nil unless tracing is on for the scope
 }
 
 // Sink receives events. Emit must never block the caller and must not retain

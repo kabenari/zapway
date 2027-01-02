@@ -26,6 +26,7 @@ const (
 	strategyFallback = "fallback"
 	strategyLB       = "loadbalance"
 	strategyRR       = "roundrobin"
+	strategyHeadroom = "headroom"
 )
 
 // Backoff names.
@@ -76,6 +77,19 @@ type node struct {
 	onStatus []int // fallback groups: statuses that fall back
 	retry    retryPolicy
 	timeout  time.Duration // 0: use the router default
+	saver    *saver        // headroom groups; nil when there is none
+}
+
+// saver is the cheaper model a headroom group moves to when the caller's
+// budget use reaches atPercent.
+type saver struct {
+	atPercent int
+	leaf      *node
+}
+
+// weighted reports whether the mode turns off a target with weight 0.
+func weighted(mode string) bool {
+	return mode == strategyLB || mode == strategyRR || mode == strategyHeadroom
 }
 
 type cond struct {
@@ -94,8 +108,14 @@ type Config struct {
 }
 
 type wireStrategy struct {
-	Mode          string `json:"mode"`
-	OnStatusCodes []int  `json:"on_status_codes"`
+	Mode          string     `json:"mode"`
+	OnStatusCodes []int      `json:"on_status_codes"`
+	Saver         *wireSaver `json:"saver"`
+}
+
+type wireSaver struct {
+	AtPercent int    `json:"at_percent"`
+	Model     string `json:"model"`
 }
 
 type wireRetry struct {
@@ -325,12 +345,26 @@ func (p *parser) node(w *wireNode, path string, depth int, inRetry retryPolicy, 
 		n.onStatus = w.Strategy.OnStatusCodes
 	}
 	switch mode {
-	case "", strategySingle, strategyFallback, strategyLB, strategyRR:
+	case "", strategySingle, strategyFallback, strategyLB, strategyRR, strategyHeadroom:
 	default:
 		return nil, bad(join(path, "strategy.mode"), "unknown mode")
 	}
 	if len(n.onStatus) > 0 && mode != strategyFallback {
 		return nil, bad(join(path, "strategy.on_status_codes"), "applies to fallback only")
+	}
+	if w.Strategy != nil && w.Strategy.Saver != nil {
+		s, sp := w.Strategy.Saver, join(path, "strategy.saver")
+		switch {
+		case mode != strategyHeadroom || w.Targets == nil:
+			return nil, bad(sp, "applies to headroom only")
+		case s.AtPercent < 1 || s.AtPercent > 99:
+			return nil, bad(sp+".at_percent", "must be 1 to 99")
+		}
+		if _, _, ok := snapshot.SplitSlug(s.Model); !ok {
+			return nil, bad(sp+".model", "must be provider/model")
+		}
+		n.saver = &saver{atPercent: s.AtPercent,
+			leaf: &node{slug: s.Model, mode: strategySingle, weight: 1, retry: n.retry, timeout: n.timeout}}
 	}
 
 	switch {
@@ -366,13 +400,13 @@ func (p *parser) node(w *wireNode, path string, depth int, inRetry retryPolicy, 
 			if err != nil {
 				return nil, err
 			}
-			if mode == strategyRR && k.slug == "" {
-				return nil, bad(kp, "roundrobin takes model targets only")
+			if (mode == strategyRR || mode == strategyHeadroom) && k.slug == "" {
+				return nil, bad(kp, mode+" takes model targets only")
 			}
 			positive = positive || k.weight > 0
 			n.kids = append(n.kids, k)
 		}
-		if (mode == strategyLB || mode == strategyRR) && !positive {
+		if weighted(mode) && !positive {
 			return nil, bad(join(path, "targets"), mode+" needs a target with weight > 0")
 		}
 		return n, nil

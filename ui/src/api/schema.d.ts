@@ -215,6 +215,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/providers/{id}/commitment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** The provider's commitment or credit and what is used of it (an estimate) */
+        get: operations["getProviderCommitment"];
+        /** Set the provider's commitment or credit */
+        put: operations["putProviderCommitment"];
+        post?: never;
+        /** Remove the provider's commitment or credit */
+        delete: operations["deleteProviderCommitment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/providers/{id}/credentials/{cred_id}/limits": {
         parameters: {
             query?: never;
@@ -3036,6 +3057,39 @@ export interface components {
             stopped_early: boolean;
             capped: boolean;
         };
+        ProviderCommitmentValues: {
+            /**
+             * @description A promised spend or a prepaid credit.
+             * @enum {string}
+             */
+            kind: "commitment" | "credit";
+            amount_usd: number;
+            /** @description Used before or outside the gateway. */
+            used_before_usd?: number;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+        };
+        ProviderCommitment: {
+            /** @enum {string} */
+            kind: "commitment" | "credit";
+            amount_usd: number;
+            used_before_usd: number;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            /** @description Estimate. Only calls through this gateway are counted. */
+            used_usd: number;
+            /** @description Estimated spend a day over the last 7 days; 0 until 3 days have spend. */
+            per_day_usd: number;
+            warnings: ("under_used" | "nearly_used" | "runs_out")[];
+        };
+        ProviderCommitmentReply: {
+            commitment: components["schemas"]["ProviderCommitment"] | null;
+            note: string;
+        };
         GuardrailTemplate: {
             id: string;
             name: string;
@@ -4538,6 +4592,11 @@ export interface components {
             ttfb_ms: number;
             attempts: number;
             fallbacks: number;
+            /**
+             * @description Why a headroom config picked the target.
+             * @enum {string}
+             */
+            route_reason: "" | "budget_saver" | "commitment" | "room" | "weights";
             tags: {
                 [key: string]: string;
             };
@@ -4563,6 +4622,11 @@ export interface components {
             ttfb_ms: number;
             attempts: number;
             fallbacks: number;
+            /**
+             * @description Why a headroom config picked the target.
+             * @enum {string}
+             */
+            route_reason: "" | "budget_saver" | "commitment" | "room" | "weights";
             tags: {
                 [key: string]: string;
             };
@@ -4633,7 +4697,7 @@ export interface components {
             id: string;
             name: string;
             type: string;
-            kinds: ("budget" | "model_watch" | "security_finding" | "skill_run" | "provider_down" | "error_rate" | "policy_request" | "benchmark_finished")[];
+            kinds: ("budget" | "model_watch" | "security_finding" | "skill_run" | "provider_down" | "error_rate" | "policy_request" | "benchmark_finished" | "commitment")[];
             team_ids: string[];
             enabled: boolean;
             /** @description set on the server and read-only */
@@ -4663,7 +4727,7 @@ export interface components {
             /** @enum {string} */
             type: "slack" | "email" | "pagerduty" | "teams" | "webhook";
             name: string;
-            kinds: ("budget" | "model_watch" | "security_finding" | "skill_run" | "provider_down" | "error_rate" | "policy_request" | "benchmark_finished")[];
+            kinds: ("budget" | "model_watch" | "security_finding" | "skill_run" | "provider_down" | "error_rate" | "policy_request" | "benchmark_finished" | "commitment")[];
             team_ids?: string[];
             enabled?: boolean;
             /** @description slack, teams and webhook */
@@ -4684,7 +4748,7 @@ export interface components {
         };
         AlertChannelChange: {
             name?: string;
-            kinds?: ("budget" | "model_watch" | "security_finding" | "skill_run" | "provider_down" | "error_rate" | "policy_request" | "benchmark_finished")[];
+            kinds?: ("budget" | "model_watch" | "security_finding" | "skill_run" | "provider_down" | "error_rate" | "policy_request" | "benchmark_finished" | "commitment")[];
             team_ids?: string[];
             enabled?: boolean;
             /** @description slack, teams and webhook */
@@ -5464,6 +5528,87 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getProviderCommitment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The commitment, or null. Only calls through this gateway are counted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderCommitmentReply"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putProviderCommitment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderCommitmentValues"];
+            };
+        };
+        responses: {
+            /** @description The commitment now set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderCommitmentReply"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteProviderCommitment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];

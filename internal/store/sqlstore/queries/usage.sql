@@ -51,3 +51,16 @@ WHERE granularity = 'minute' AND tag = '' AND key_id <> ''
   AND bucket_start < sqlc.arg(to_ts)
 GROUP BY 1, key_id, provider, model, status
 ORDER BY 1, key_id, provider, model, status;
+
+-- name: ListProviderCosts :many
+SELECT
+    CAST(bucket_start - bucket_start % 86400 AS BIGINT) AS day,
+    key_id,
+    CAST(SUM(cost_nanousd) AS BIGINT) AS cost_nanousd
+FROM usage_rollups
+WHERE granularity = 'minute' AND tag = ''
+  AND provider = sqlc.arg(provider)
+  AND bucket_start >= sqlc.arg(from_ts)
+  AND bucket_start < sqlc.arg(to_ts)
+GROUP BY 1, key_id
+ORDER BY 1, key_id;

@@ -99,14 +99,16 @@ var auditedOps = map[string]auditOp{
 	"updateServiceAccount": {action: "service_account.update", resource: "service_account", idParam: "id"},
 	"deleteServiceAccount": {action: "service_account.delete", resource: "service_account", idParam: "id"},
 
-	"createProvider":      {action: "provider.create", resource: "provider"},
-	"updateProvider":      {action: "provider.update", resource: "provider", idParam: "id"},
-	"deleteProvider":      {action: "provider.delete", resource: "provider", idParam: "id"},
-	"createCredential":    {action: "credential.create", resource: "credential"},
-	"updateCredential":    {action: "credential.update", resource: "credential", idParam: "cred_id"},
-	"putProviderLimits":   {action: "provider.limits", resource: "provider", idParam: "id"},
-	"putCredentialLimits": {action: "credential.limits", resource: "credential", idParam: "cred_id"},
-	"deleteCredential":    {action: "credential.delete", resource: "credential", idParam: "cred_id"},
+	"createProvider":           {action: "provider.create", resource: "provider"},
+	"updateProvider":           {action: "provider.update", resource: "provider", idParam: "id"},
+	"deleteProvider":           {action: "provider.delete", resource: "provider", idParam: "id"},
+	"createCredential":         {action: "credential.create", resource: "credential"},
+	"updateCredential":         {action: "credential.update", resource: "credential", idParam: "cred_id"},
+	"putProviderLimits":        {action: "provider.limits", resource: "provider", idParam: "id"},
+	"putCredentialLimits":      {action: "credential.limits", resource: "credential", idParam: "cred_id"},
+	"putProviderCommitment":    {action: "provider.commitment_set", resource: "provider", idParam: "id"},
+	"deleteProviderCommitment": {action: "provider.commitment_delete", resource: "provider", idParam: "id"},
+	"deleteCredential":         {action: "credential.delete", resource: "credential", idParam: "cred_id"},
 
 	"createModel":  {action: "model.create", resource: "model"},
 	"updateModel":  {action: "model.update", resource: "model", idParam: "id"},
@@ -226,7 +228,8 @@ var auditSafeFields = func() map[string]bool {
 		allow deny required_metadata budget_enforcement default_output_reservation tracing zero_retention
 		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool template targets scope scope_id budget_usd budget_period sources require_two_step mode exempt confirm
 		kinds team_ids security_checks model_watch log_retention_days confirm_delete
-		backup pay_key_id share key_ids policy_ids daily_cap_usd`) {
+		backup pay_key_id share key_ids policy_ids daily_cap_usd
+		amount_usd used_before_usd starts_at ends_at`) {
 		m[f] = true
 	}
 	return m

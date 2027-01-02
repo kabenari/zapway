@@ -18,6 +18,7 @@ func TestHotPathRouterNoDBCall(t *testing.T) {
 	}
 	keyCfg := w.config(w.orgA, "k", `{"strategy":{"mode":"fallback"},"targets":[{"model":"a/m1"},{"model":"b/m2"}]}`)
 	w.alias(w.orgA, "x", w.config(w.orgA, "x", `{"strategy":{"mode":"loadbalance"},"targets":[{"model":"a/m1"},{"model":"b/m2"}]}`))
+	w.alias(w.orgA, "h", w.config(w.orgA, "h", `{"strategy":{"mode":"headroom","saver":{"at_percent":50,"model":"c/m3"}},"targets":[{"model":"a/m1"},{"model":"b/m2"}]}`))
 	snap := w.snap()
 	must(t, w.st.Close())
 	pingCtx, cancel := context.WithTimeout(t.Context(), time.Second)
@@ -29,7 +30,7 @@ func TestHotPathRouterNoDBCall(t *testing.T) {
 	r := New(Options{})
 	keys := []struct {
 		cfg, model string
-	}{{keyCfg, "anything"}, {"", "x"}, {"", "c/m3"}}
+	}{{keyCfg, "anything"}, {"", "x"}, {"", "c/m3"}, {"", "h"}}
 	var wg sync.WaitGroup
 	for range 32 {
 		wg.Add(1)

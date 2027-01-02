@@ -306,9 +306,9 @@ func cleanTags(tags map[string]string) string {
 
 const columns = `ts, org_id, trace_id, surface, key_id, user_id, team_id, provider, model, stream,
 	status, outcome, error_kind, input_tokens, output_tokens, cost_nanousd, priced, latency_ms, ttfb_ms,
-	attempts, fallbacks, tags`
+	attempts, fallbacks, tags, route_reason`
 
-const insertColumns = 24 // columns plus the two bodies
+const insertColumns = 25 // columns plus the two bodies
 
 // WriteTraces implements telemetry.TraceWriter. Events without a Trace, and
 // events already older than the retention period, are skipped.
@@ -327,7 +327,7 @@ func (s *Sink) WriteTraces(ctx context.Context, batch []telemetry.Event) error {
 			cleanText(e.KeyID), cleanText(e.UserID), cleanText(e.TeamID), cleanText(e.ProviderSlug), cleanText(e.Model), e.Stream,
 			e.Status, string(e.Outcome), cleanText(e.ErrorKind), e.Usage.PromptTokens, e.Usage.CompletionTokens,
 			e.CostNanoUSD, e.Priced, e.Latency.Milliseconds(), e.TTFB.Milliseconds(), e.Attempts, e.Fallbacks,
-			cleanTags(e.Tags), cleanText(string(e.Trace.Request)), cleanText(string(e.Trace.Response))})
+			cleanTags(e.Tags), cleanText(e.RouteReason), cleanText(string(e.Trace.Request)), cleanText(string(e.Trace.Response))})
 	}
 	if len(rows) == 0 {
 		return nil

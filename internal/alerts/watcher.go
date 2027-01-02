@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zapway/zapway/internal/headroom"
+	"github.com/zapway/zapway/internal/pricing"
 	"github.com/zapway/zapway/internal/router"
 	"github.com/zapway/zapway/internal/store"
 )
@@ -40,8 +42,9 @@ type WatcherOptions struct {
 }
 
 // Watcher publishes the alerts that nothing else raises: providers down, error
-// rates, waiting policy requests, finished benchmarks and security findings. It
-// runs on every replica; the events' keys keep each one single.
+// rates, waiting policy requests, finished benchmarks, security findings and
+// commitments that will not go as planned. It runs on every replica; the
+// events' keys keep each one single.
 type Watcher struct {
 	o      WatcherOptions
 	cancel context.CancelFunc
@@ -108,7 +111,7 @@ func (w *Watcher) Scan(ctx context.Context) error {
 	for org, kinds := range chosen {
 		for kind, scan := range map[string]func(context.Context, string) error{
 			KindProviderDown: w.providers, KindErrorRate: w.errorRates, KindPolicyRequest: w.requests,
-			KindBenchmark: w.benchmarks, KindSecurity: w.findings,
+			KindBenchmark: w.benchmarks, KindSecurity: w.findings, KindCommitment: w.commitments,
 		} {
 			if kinds[kind] && ctx.Err() == nil {
 				if err := scan(ctx, org); err != nil {
@@ -310,4 +313,48 @@ func FindingEvent(f store.SecurityFinding) Event {
 		Severity: severity, Lasting: true, Text: text,
 		Body: findingBody{Type: "security_finding", Text: text, ID: f.ID, Kind: f.Kind, Severity: string(f.Severity),
 			OrgID: f.OrgID, Title: title, FirstSeen: f.FirstSeen}}
+}
+
+// commitments warns about the org's provider commitments and credits. A warning
+// that stops being true is no longer published, which ends it.
+func (w *Watcher) commitments(ctx context.Context, orgID string) error {
+	list, err := w.o.Store.ListProviderCommitments(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, c := range list {
+		p, err := w.o.Store.GetProvider(ctx, c.ProviderID)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && p.OrgID != orgID) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		s, err := headroom.ReadStatus(ctx, w.o.Store, c, w.o.Now())
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		money := func(nano int64) string { return "$" + pricing.FormatUSD(nano) }
+		for _, warn := range s.Warnings {
+			var text string
+			switch warn {
+			case headroom.WarnUnderUsed:
+				text = "at the last 7 days' pace the commitment will not be used up"
+			case headroom.WarnNearlyUsed:
+				text = "90% of the credit is used"
+			case headroom.WarnRunsOut:
+				text = "at the last 7 days' pace the credit runs out early"
+			}
+			ends := c.EndsAt.UTC().Format("2006-01-02")
+			errs = append(errs, w.o.Hub.Publish(ctx, Event{Key: "commitment:" + p.ID + ":" + warn, Kind: KindCommitment, OrgID: orgID,
+				Title: "provider " + p.Slug + " " + string(c.Kind), Severity: SeverityWarning, Lasting: true,
+				Text: fmt.Sprintf("Provider %s: %s. Estimated use is %s of %s, and it ends on %s. %s",
+					p.Slug, text, money(s.UsedNanoUSD), money(c.AmountNanoUSD), ends, headroom.EstimateNote),
+				Body: map[string]any{"provider": p.Slug, "kind": c.Kind, "warning": warn, "used_usd_estimate": pricing.FormatUSD(s.UsedNanoUSD),
+					"amount_usd": pricing.FormatUSD(c.AmountNanoUSD), "ends_at": c.EndsAt.UTC()}}))
+		}
+	}
+	return errors.Join(errs...)
 }

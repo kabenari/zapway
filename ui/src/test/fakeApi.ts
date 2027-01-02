@@ -160,6 +160,8 @@ export interface FakeState {
   types: ProviderManifest[];
   providers: Provider[];
   credentials: Credential[];
+  /** commitments is keyed by provider id. */
+  commitments: Record<string, components["schemas"]["ProviderCommitment"]>;
   /** providerLimits is keyed by provider or credential id. */
   providerLimits: Record<string, Partial<ProviderLimit>>;
   models: Model[];
@@ -238,6 +240,7 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     providers: [],
     credentials: [],
     providerLimits: {},
+    commitments: {},
     models: [],
     modelWatch: { enabled: true, feed: { enabled: false, fetched_at: null, error: "" }, problems: [], providers: [] },
     keys: [],
@@ -380,6 +383,20 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
         return new Response(null, { status: 204 });
       }
     }
+    // provider commitment
+    if ((m = path.match(/^\/providers\/([^/]+)\/commitment$/))) {
+      const id = m[1] ?? "";
+      if (req.method === "DELETE") {
+        delete state.commitments[id];
+        return new Response(null, { status: 204 });
+      }
+      if (req.method === "PUT") {
+        const v = body as components["schemas"]["ProviderCommitmentValues"];
+        state.commitments[id] = { ...v, used_before_usd: v.used_before_usd ?? 0, used_usd: v.used_before_usd ?? 0, per_day_usd: 0, warnings: [] };
+      }
+      return json(200, { commitment: state.commitments[id] ?? null, note: "Only calls through this gateway are counted." });
+    }
+
     // provider limits
     if ((m = path.match(/^\/providers\/([^/]+)(?:\/credentials\/([^/]+))?\/limits$/))) {
       const id = m[2] ?? m[1] ?? "";

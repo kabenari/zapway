@@ -33,18 +33,19 @@ const (
 	KindErrorRate     = "error_rate"
 	KindPolicyRequest = "policy_request"
 	KindBenchmark     = "benchmark_finished"
+	KindCommitment    = "commitment"
 )
 
 // Kinds lists every kind.
 var Kinds = []string{KindBudget, KindModelWatch, KindSecurity, KindSkillRun,
-	KindProviderDown, KindErrorRate, KindPolicyRequest, KindBenchmark}
+	KindProviderDown, KindErrorRate, KindPolicyRequest, KindBenchmark, KindCommitment}
 
 // ServerKinds are the kinds the channels set on the server receive.
 var ServerKinds = []string{KindBudget, KindModelWatch, KindSkillRun, KindSecurity}
 
 // endingKinds are the kinds that end, which is all PagerDuty may choose.
 var endingKinds = []string{KindProviderDown, KindErrorRate, KindBudget,
-	KindPolicyRequest, KindSecurity, KindModelWatch}
+	KindPolicyRequest, KindSecurity, KindModelWatch, KindCommitment}
 
 // recoveryKinds are the kinds whose end is also told to channels other than
 // PagerDuty.

@@ -29,7 +29,7 @@ func recentFrom(r sqlcgen.RecentRequest) store.RecentRequest {
 	out := store.RecentRequest{
 		TraceID: r.TraceID, OrgID: r.OrgID, KeyID: r.KeyID, UserID: r.UserID, TeamID: r.TeamID, TS: fromMS(r.Ts),
 		Provider: r.Provider, Model: r.Model, Status: int(r.Status), Outcome: r.Outcome, ErrorKind: r.ErrorKind,
-		Stream: r.Stream, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CachedTokens: r.CachedTokens,
+		Stream: r.Stream, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CachedTokens: r.CachedTokens, RouteReason: r.RouteReason,
 		CostNanoUSD: r.CostNanousd, LatencyMs: r.LatencyMs,
 	}
 	_ = json.Unmarshal([]byte(r.Tags), &out.Tags) // written by us
@@ -172,7 +172,7 @@ func (s *Store) SaveRecentRequests(ctx context.Context, rows []store.RecentReque
 				UserID: cleanText(r.UserID), TeamID: r.TeamID, Ts: toMS(r.TS), Provider: cleanText(r.Provider),
 				Model: cleanText(r.Model), Status: int64(r.Status), Outcome: r.Outcome, ErrorKind: cleanText(r.ErrorKind),
 				Stream: r.Stream, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CachedTokens: r.CachedTokens,
-				CostNanousd: r.CostNanoUSD, LatencyMs: r.LatencyMs, Tags: cleanText(string(tags)),
+				CostNanousd: r.CostNanoUSD, LatencyMs: r.LatencyMs, Tags: cleanText(string(tags)), RouteReason: cleanText(r.RouteReason),
 			})
 			if err != nil {
 				return err

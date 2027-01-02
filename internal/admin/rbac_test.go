@@ -69,6 +69,7 @@ var roleMatrix = map[string]string{
 	"listProviderTypes": "av", "listProviders": "av", "createProvider": "a", "getProvider": "av",
 	"updateProvider": "a", "deleteProvider": "a",
 	"getProviderLimits": "a", "putProviderLimits": "a", "putCredentialLimits": "a",
+	"getProviderCommitment": "av", "putProviderCommitment": "a", "deleteProviderCommitment": "a",
 	"listCredentials": "a", "createCredential": "a", "updateCredential": "a", "deleteCredential": "a",
 	"apply": "a", "testConnection": "a", "listUpstreamModels": "a", "importModels": "a",
 

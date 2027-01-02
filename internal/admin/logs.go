@@ -37,6 +37,7 @@ type logDTO struct {
 	TTFBMS       int64             `json:"ttfb_ms"`
 	Attempts     int               `json:"attempts"`
 	Fallbacks    int               `json:"fallbacks"`
+	RouteReason  string            `json:"route_reason"`
 	Tags         map[string]string `json:"tags"`
 }
 
@@ -57,7 +58,8 @@ func toLogDTO(r requestlog.Record) logDTO {
 	d := logDTO{TraceID: r.TraceID, Time: r.Time, Surface: r.Surface, KeyID: r.KeyID, UserID: r.UserID, TeamID: r.TeamID,
 		Provider: r.Provider, Model: r.Model, Stream: r.Stream, Status: r.Status, Outcome: r.Outcome, ErrorKind: r.ErrorKind,
 		InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, LatencyMS: r.LatencyMS, TTFBMS: r.TTFBMS,
-		Attempts: r.Attempts, Fallbacks: r.Fallbacks, Tags: r.Tags}
+		Attempts: r.Attempts, Fallbacks: r.Fallbacks, Tags: r.Tags,
+		RouteReason: r.RouteReason}
 	if d.Tags == nil {
 		d.Tags = map[string]string{}
 	}

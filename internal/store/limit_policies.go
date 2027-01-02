@@ -98,6 +98,7 @@ type RecentRequest struct {
 	CostNanoUSD  int64
 	LatencyMs    int64
 	Tags         map[string]string
+	RouteReason  string // why a headroom config picked; "" otherwise
 }
 
 // RecentRequests keeps the newest requests of each key. Intended for async

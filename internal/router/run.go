@@ -24,6 +24,8 @@ type Options struct {
 	Rand   func() float64   // [0,1); default math/rand/v2 Float64; tests inject a sequence
 	Now    func() time.Time // times deployment rests; default time.Now
 	Logger *slog.Logger
+	// Signals is what headroom picks go by; nil: only the weights decide.
+	Signals Signals
 }
 
 // Router resolves requests to plans and runs them. It is safe for concurrent
@@ -37,16 +39,20 @@ type Router struct {
 	cur     atomic.Pointer[ccache]
 	now     func() time.Time
 	rot     rotations
+	signals Signals
 }
 
 // New returns a Router.
 func New(o Options) *Router {
-	r := &Router{health: o.Health, timeout: o.DefaultTimeout, sleep: o.Sleep, rnd: o.Rand, log: o.Logger, now: o.Now}
+	r := &Router{health: o.Health, timeout: o.DefaultTimeout, sleep: o.Sleep, rnd: o.Rand, log: o.Logger, now: o.Now, signals: o.Signals}
 	if r.now == nil {
 		r.now = time.Now
 	}
 	if r.health == nil {
 		r.health = nopHealth{}
+	}
+	if r.signals == nil {
+		r.signals = nopSignals{}
 	}
 	if r.timeout <= 0 {
 		r.timeout = defaultAttemptTimeout
@@ -100,6 +106,9 @@ type Result struct {
 	Attempts  int                // upstream tries, retries included
 	Fallbacks int                // distinct leaves tried minus one
 	Trail     []Attempt          // per-attempt metadata, no bodies
+	// RouteReason says why the first headroom pick chose as it did: one of the
+	// Route constants, or "" when no headroom group ran.
+	RouteReason string
 }
 
 // errSkipped means nothing under a node was attempted (every leaf was
@@ -172,6 +181,8 @@ func (rn *run) exec(n *rnode) (bool, error) {
 		return rn.loadBalance(n)
 	case strategyRR:
 		return rn.roundRobin(n)
+	case strategyHeadroom:
+		return rn.headroom(n)
 	default: // single and fallback walk children in order
 		return rn.fallback(n)
 	}
