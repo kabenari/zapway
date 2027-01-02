@@ -57,6 +57,9 @@ type chatHandler struct {
 	guardHits GuardrailCounter
 	// checker runs the outside checks of guardrails.
 	checker *guardcheck.Runner
+	// labeller takes the requests to label; nil labels none. rand picks them.
+	labeller Labeller
+	rand     func(n int) int
 	// unpriced dedupes the "model has no price" warning, one per
 	// (provider type, upstream id). Its keys are bounded by the models in the
 	// config.
@@ -95,6 +98,8 @@ type call struct {
 	// contacted is true once an attempt has started, so a request that ends
 	// without usage still counts against the rate limits.
 	contacted bool
+	// maybeBilled is true once a decision try may have been billed.
+	maybeBilled bool
 	// source tags the usage event with where an in-process request came from
 	// (TagSource); "" for a request from the data-plane listener.
 	source string
@@ -117,6 +122,12 @@ type call struct {
 
 	// job is set when this call submits or runs an async job (WI-61).
 	job *jobCall
+	// labelBody is the request of one picked to be labelled (WI-87), nil
+	// otherwise.
+	labelBody        []byte
+	serviceAccountID string
+	// saver answers a headroom config's saver question.
+	saver saverState
 }
 
 // serve handles one chat completion request: authenticate, decode, resolve a
@@ -174,6 +185,7 @@ func (c *call) finish() {
 	c.ri.inTokens, c.ri.outTokens = c.ev.Usage.PromptTokens, c.ev.Usage.CompletionTokens
 	c.attachTrace()
 	c.h.usage.Emit(c.ev)
+	c.offerLabel()
 }
 
 // reject writes a gateway-originated error and records it.
@@ -219,6 +231,7 @@ func (c *call) run() {
 	if !ok {
 		return
 	}
+	c.pickForLabel(snap, key, eff, raw)
 	req, apiErr := decodeChat(raw)
 	if apiErr != nil {
 		c.reject(*apiErr)
@@ -238,7 +251,7 @@ func (c *call) run() {
 // requested model have passed. The data-plane listener and the playground both
 // end here, so they cannot drift.
 func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Effective, req *canonical.ChatRequest, tags map[string]string) {
-	in := router.Input{Tags: tags, Stream: req.Stream, Deny: eff, Check: c.h.checkLeaf(snap, provider.CapChat, req.Stream)}
+	in := c.routeInput(snap, key, eff, tags, req.Stream, c.h.checkLeaf(snap, provider.CapChat, req.Stream))
 	plan, err := c.h.router.Resolve(snap, key, req.Model, in)
 	if err != nil {
 		c.routeFailed(err, key.OrgID, req.Model)
@@ -307,9 +320,8 @@ func (c *call) execute(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.E
 		return err
 	}
 	c.jobTimeout(plan)
-	res, err := c.h.router.Run(c.r.Context(), plan, c.limited(snap, nil, attempt))
-	c.ev.Attempts, c.ev.Fallbacks = res.Attempts, res.Fallbacks
-	c.ri.attempts, c.ri.fallbacks = res.Attempts, res.Fallbacks
+	res, err := c.h.router.Run(c.r.Context(), plan, c.watched(plan, c.limited(snap, nil, attempt)))
+	c.routed(res)
 	if err != nil {
 		if _, ok := routeError(err, req.Model); ok {
 			c.routeFailed(err, key.OrgID, req.Model)

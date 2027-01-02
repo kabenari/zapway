@@ -2,8 +2,8 @@
 // its limit, once per threshold per period (WI-38).
 //
 // It runs beside the request path, never in it: one goroutine reads the budget
-// rows the admission flusher writes, records each alert in the store before
-// sending it, and sends to the configured webhook, Slack and email channels.
+// rows the admission flusher writes and records each alert in the store before
+// publishing it to the Hub, which sends it to the channels.
 // A message holds names, ids and amounts, never a credential or a key.
 package alerts
 
@@ -81,10 +81,10 @@ type Store interface {
 // implements it.
 type Refusals interface{ Refused() []policy.BudgetRef }
 
-// Options configure New. Store and Senders are required.
+// Options configure New. Store and Hub are required.
 type Options struct {
 	Store    Store
-	Senders  []Sender
+	Hub      Publisher
 	Refusals Refusals         // nil: only recorded spend raises alerts
 	Interval time.Duration    // default 10s
 	Now      func() time.Time // default time.Now
@@ -96,9 +96,9 @@ type Alerter struct {
 	o Options
 
 	mu sync.Mutex // serialises Scan
-	// done remembers alerts known to be recorded, so an exceeded budget does not
-	// cost a store write on every scan.
-	done map[store.BudgetAlert]bool
+	// done remembers alerts known to be recorded, by org, so an exceeded budget
+	// does not cost a store write on every scan.
+	done map[store.BudgetAlert]string
 
 	cancel  context.CancelFunc
 	stopped chan struct{}
@@ -115,7 +115,7 @@ func New(o Options) *Alerter {
 	if o.Logger == nil {
 		o.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &Alerter{o: o, done: map[store.BudgetAlert]bool{}}
+	return &Alerter{o: o, done: map[store.BudgetAlert]string{}}
 }
 
 // Start scans now and then every interval, until ctx ends or Stop. Call it once.
@@ -186,8 +186,14 @@ func (al *Alerter) Scan(ctx context.Context) error {
 				continue
 			}
 			key := store.BudgetAlert{ScopeType: b.ScopeType, ScopeID: b.ScopeID, Period: b.Period, ResetAt: b.ResetAt.UTC(), Threshold: th}
-			if !al.done[key] {
+			orgID, sent := al.done[key]
+			if !sent {
 				due = append(due, key)
+				continue
+			}
+			// The event lasts for as long as the threshold stays reached.
+			if err := al.o.Hub.Seen(ctx, orgID, eventKey(key)); err != nil {
+				errs = append(errs, err)
 			}
 		}
 		if len(due) == 0 {
@@ -207,16 +213,35 @@ func reached(spent, limit int64, pct int) bool {
 	return spent >= limit/100*p+(limit%100*p+99)/100
 }
 
-// fire claims the due thresholds and sends one alert naming the highest one
-// this process claimed. With every channel down the claims are released, so the
-// next scan tries again.
+// eventKey names the alert of one threshold of one period.
+func eventKey(a store.BudgetAlert) string {
+	return fmt.Sprintf("budget:%s:%s:%s:%d:%d", a.ScopeType, a.ScopeID, a.Period, a.ResetAt.Unix(), a.Threshold)
+}
+
+// fire claims the due thresholds and publishes one alert naming the highest one
+// this process claimed. Nothing is claimed while no channel wants it, so a
+// channel added later still gets it. A failed publish releases the claims, so
+// the next scan tries again.
 func (al *Alerter) fire(ctx context.Context, b store.Budget, due []store.BudgetAlert, refusing bool) error {
-	a, err := al.describe(ctx, b)
+	a, teamID, err := al.describe(ctx, b)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil // deleted since the rows were read
 	}
 	if err != nil {
 		return err
+	}
+	wanted, err := al.o.Hub.Wants(ctx, a.OrgID, teamID, KindBudget)
+	if err != nil {
+		return err
+	}
+	if !wanted {
+		// An event published before its channels went away still lasts.
+		for _, key := range due {
+			if err := al.o.Hub.Seen(ctx, a.OrgID, eventKey(key)); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	var claimed []store.BudgetAlert
 	for _, key := range due {
@@ -228,36 +253,29 @@ func (al *Alerter) fire(ctx context.Context, b store.Budget, due []store.BudgetA
 		if ok {
 			claimed = append(claimed, key)
 		} else {
-			al.done[key] = true
+			al.done[key] = a.OrgID
 		}
 	}
 	if len(claimed) == 0 {
 		return nil
 	}
-	a.Threshold = claimed[len(claimed)-1].Threshold
+	top := claimed[len(claimed)-1]
+	a.Threshold = top.Threshold
 	a.Refusing = refusing && a.Threshold == 100
 	a.Text = text(a)
-
-	sent := false
-	for _, s := range al.o.Senders {
-		sctx, cancel := context.WithTimeout(ctx, sendTimeout)
-		err := s.Send(sctx, a)
-		cancel()
-		if err != nil {
-			al.o.Logger.Warn("budget alert not delivered", "channel", s.Name(), "scope", a.Scope, "scope_id", a.ScopeID,
-				"period", a.Period, "threshold", a.Threshold, "error", err)
-			continue
-		}
-		sent = true
-		al.o.Logger.Info("budget alert sent", "channel", s.Name(), "scope", a.Scope, "scope_id", a.ScopeID,
-			"period", a.Period, "threshold", a.Threshold)
+	severity := SeverityWarning
+	if a.Threshold == 100 {
+		severity = SeverityCritical
 	}
-	if !sent {
+	err = al.o.Hub.Publish(ctx, Event{Key: eventKey(top), Kind: KindBudget, OrgID: a.OrgID, TeamID: teamID,
+		Title: fmt.Sprintf("%s budget at %d%% (%s)", a.Period, a.Threshold, clean(a.Name)), Text: a.Text,
+		Severity: severity, Lasting: true, Body: a})
+	if err != nil {
 		al.release(ctx, claimed)
-		return nil
+		return fmt.Errorf("publish: %w", err)
 	}
 	for _, key := range claimed {
-		al.done[key] = true
+		al.done[key] = a.OrgID
 	}
 	return nil
 }
@@ -274,8 +292,9 @@ func (al *Alerter) release(ctx context.Context, keys []store.BudgetAlert) {
 	}
 }
 
-// describe fills an alert with the budget's figures and its owner's name.
-func (al *Alerter) describe(ctx context.Context, b store.Budget) (Alert, error) {
+// describe fills an alert with the budget's figures and its owner's name, and
+// says which team it is about, if one.
+func (al *Alerter) describe(ctx context.Context, b store.Budget) (Alert, string, error) {
 	a := Alert{
 		Type: "budget_alert", Scope: string(b.ScopeType), ScopeID: b.ScopeID, Period: string(b.Period),
 		LimitUSD: float64(b.LimitNanoUSD) / 1e9, SpentUSD: float64(b.SpentNanoUSD) / 1e9,
@@ -285,6 +304,7 @@ func (al *Alerter) describe(ctx context.Context, b store.Budget) (Alert, error) 
 		a.ResetAt = &t
 	}
 	st := al.o.Store
+	var teamID string
 	var err error
 	switch b.ScopeType {
 	case store.ScopeOrg:
@@ -294,15 +314,18 @@ func (al *Alerter) describe(ctx context.Context, b store.Budget) (Alert, error) 
 	case store.ScopeTeam:
 		var t store.Team
 		t, err = st.GetTeam(ctx, b.ScopeID)
-		a.Name, a.OrgID = t.Name, t.OrgID
+		a.Name, a.OrgID, teamID = t.Name, t.OrgID, t.ID
 	case store.ScopeKey:
 		var k store.VirtualKey
 		k, err = st.GetVirtualKey(ctx, b.ScopeID)
 		a.Name, a.OrgID = k.Name, k.OrgID
+		if k.TeamID != nil {
+			teamID = *k.TeamID
+		}
 	case store.ScopeServiceAccount:
 		var s store.ServiceAccount
 		s, err = st.GetServiceAccount(ctx, b.ScopeID)
-		a.Name, a.OrgID = s.Name, s.OrgID
+		a.Name, a.OrgID, teamID = s.Name, s.OrgID, s.TeamID
 	case store.ScopeShared:
 		var s store.SharedBudget
 		s, err = st.GetSharedBudget(ctx, b.ScopeID)
@@ -315,7 +338,7 @@ func (al *Alerter) describe(ctx context.Context, b store.Budget) (Alert, error) 
 	default:
 		err = store.ErrNotFound
 	}
-	return a, err
+	return a, teamID, err
 }
 
 // text is the one-line form of an alert.

@@ -109,9 +109,12 @@ func (s stubRuns) KeyInfo(id string) (dataplane.KeyInfo, bool) {
 }
 
 func TestEveryAdminWriteIsAudited(t *testing.T) {
-	f := newFx(t, func(d *admin.Deps, f *fx) {
+	dec := &decisions{}
+	labelling := withLabels(t, dec)
+	f := newFx(t, func(d *admin.Deps, fixture *fx) {
+		labelling(d, fixture)
 		d.Benchmarks = stubBenchmarks{}
-		d.Playground = cannedSelf{selfTarget: selfTarget{f: f}} // only its presence is read elsewhere
+		d.Playground = cannedSelf{selfTarget: selfTarget{f: fixture}} // only its presence is read elsewhere
 		d.SelfTest = d.Playground.(cannedSelf)
 		d.SkillRuns = skillrun.New(skillrun.Config{Store: d.Store, Cipher: d.Cipher, Gateway: stubRuns{st: d.Store}})
 		d.SkillTriggers = skilltrigger.New(skilltrigger.Config{Store: d.Store, Cipher: d.Cipher, Gateway: stubRuns{st: d.Store},
@@ -360,6 +363,9 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	do("deleteModel", "DELETE", "/models/"+model, nil, 204)
 	do("putProviderLimits", "PUT", "/providers/"+provider+"/limits", map[string]any{"rpm": 60}, 200)
 	do("putCredentialLimits", "PUT", "/providers/"+provider+"/credentials/"+cred+"/limits", map[string]any{"tpm": 1000, "budget_usd": 2, "budget_period": "daily"}, 200)
+	do("putProviderCommitment", "PUT", "/providers/"+provider+"/commitment", map[string]any{"kind": "credit", "amount_usd": 100,
+		"starts_at": "2026-01-01T00:00:00Z", "ends_at": "2027-06-01T00:00:00Z"}, 200)
+	do("deleteProviderCommitment", "DELETE", "/providers/"+provider+"/commitment", nil, 204)
 	do("deleteCredential", "DELETE", "/providers/"+provider+"/credentials/"+cred, nil, 204)
 	do("deleteProvider", "DELETE", "/providers/"+provider, nil, 204)
 	do("deleteServiceAccount", "DELETE", "/service-accounts/"+sa, nil, 204)
@@ -380,6 +386,31 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	if e.Detail.Changes["enabled"] != false {
 		t.Errorf("putModelFeed event = %+v", e)
 	}
+
+	// Alert channels: what is secret is recorded by name only.
+	channel, e := do("createAlertChannel", "POST", "/alert-channels", map[string]any{"type": "webhook", "name": "hook",
+		"kinds": []string{"budget"}, "url": "https://alerts.invalid/SENTINEL-HOOK-PATH"}, 201)
+	if e.ResourceID != channel {
+		t.Errorf("createAlertChannel event = %+v", e)
+	}
+	do("updateAlertChannel", "PATCH", "/alert-channels/"+channel, map[string]any{"url": "https://alerts.invalid/SENTINEL-HOOK-TWO"}, 200)
+	do("testAlertChannel", "POST", "/alert-channels/"+channel+"/test", nil, 200)
+	do("rotateAlertSigningSecret", "POST", "/alert-channels/"+channel+"/signing-secret", nil, 200)
+	do("deleteAlertChannel", "DELETE", "/alert-channels/"+channel, nil, 204)
+	_, e = do("putSettings", "PUT", "/settings", map[string]any{"model_watch": false}, 200)
+	if e.Detail.Changes["model_watch"] != false {
+		t.Errorf("putSettings event = %+v", e)
+	}
+
+	// Request types: the typed text is recorded nowhere.
+	labels := seedLabels(f, dec)
+	_, e = do("putRequestTypes", "PUT", "/request-types/settings", labels.body(true, map[string]any{"confirm_receiver": []string{"dec"}}), 200)
+	if e.Detail.Changes["share"] != 50.0 {
+		t.Errorf("putRequestTypes event = %+v", e)
+	}
+	do("tryRequestType", "POST", "/request-types/try", map[string]any{"text": "SENTINEL-TRY"}, 200)
+	do("checkRequestTypeAccuracy", "POST", "/request-types/accuracy", map[string]any{
+		"rows": []any{map[string]any{"text": "SENTINEL-ROW", "difficulty": "simple", "kind": "chat"}}}, 200)
 
 	// Logins: the user, a wrong password, and an email that matches nobody.
 	login := f.login("bo@example.com", pw2, nil, "")
@@ -471,7 +502,7 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	}
 	all := strings.Join(details, "\n") + f.logs.String()
 	for _, secret := range []string{pw1, pw2, pw3, upstream, rotated, mcpSecret, created.Key, session.Token, f.token,
-		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note", "SENTINEL-SKILL-BODY", "SENTINEL-ROW", "SENTINEL-RULE", "SENTINEL-TRY"} {
+		"wrong-secret-passphrase", "typed-secret-in-the-wrong-box", "private-note", "SENTINEL-SKILL-BODY", "SENTINEL-ROW", "SENTINEL-RULE", "SENTINEL-TRY", "SENTINEL-HOOK", "whsec_"} {
 		if strings.Contains(all, secret) {
 			t.Errorf("audit detail or log holds %q", secret)
 		}

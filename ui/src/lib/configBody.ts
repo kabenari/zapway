@@ -2,7 +2,7 @@
 export interface ConfigNode {
   model?: string;
   weight?: number;
-  strategy?: { mode?: string; on_status_codes?: number[] };
+  strategy?: { mode?: string; on_status_codes?: number[]; saver?: { at_percent?: number; model?: string } };
   targets?: ConfigNode[];
   retry?: { attempts?: number; backoff?: string; [k: string]: unknown };
   request_timeout_ms?: number;

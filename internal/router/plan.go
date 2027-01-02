@@ -51,6 +51,15 @@ type Input struct {
 	// ReasonNone. The data plane supplies it (provider build and capabilities),
 	// so the router does not import pkg/provider. nil: every leaf passes.
 	Check func(*Leaf) Reason
+	// Saver decides for a headroom config with a saver model; nil: no saver.
+	Saver Saver
+}
+
+// Saver decides, per request, whether a saver model replaces the targets.
+type Saver interface {
+	// Saves reports whether the caller's budget use has reached atPercent and
+	// the caller may use the saver model l. It reads memory only.
+	Saves(atPercent int, l *Leaf) bool
 }
 
 // Leaf is one concrete target bound to the snapshot. Model and Provider are nil
@@ -63,9 +72,10 @@ type Leaf struct {
 
 // rnode is a plan node: a usable leaf, or a group of usable children.
 type rnode struct {
-	n    *node
-	leaf *Leaf
-	kids []*rnode
+	n     *node
+	leaf  *Leaf
+	kids  []*rnode
+	saver bool // a headroom group narrowed to its saver model
 }
 
 // Plan is the resolved route for one request: a tree of usable leaves. It is
@@ -80,7 +90,11 @@ type Plan struct {
 	cache          Cache
 	root           *rnode
 	leaves         []*Leaf
+	headroom       bool
 }
+
+// Headroom reports whether the plan picks by headroom anywhere.
+func (p *Plan) Headroom() bool { return p.headroom }
 
 // Via reports how the route was found.
 func (p *Plan) Via() Via { return p.via }
@@ -108,9 +122,8 @@ func (p *Plan) Servable() []*Leaf {
 			}
 			return
 		}
-		weighted := n.n.mode == strategyLB || n.n.mode == strategyRR
 		for _, k := range n.kids {
-			if !weighted || k.n.weight > 0 {
+			if !weighted(n.n.mode) || k.n.weight > 0 {
 				walk(k)
 			}
 		}
@@ -131,9 +144,8 @@ func (p *Plan) Pin(slug, providerID string) (*Plan, bool) {
 			}
 			return nil
 		}
-		weighted := n.n.mode == strategyLB || n.n.mode == strategyRR
 		for _, k := range n.kids {
-			if weighted && k.n.weight <= 0 {
+			if weighted(n.n.mode) && k.n.weight <= 0 {
 				continue
 			}
 			if f := find(k); f != nil {
@@ -201,10 +213,12 @@ func newNoTarget(via Via, counts map[Reason]int) *NoTargetError {
 // planBuilder prunes a bound config tree down to the usable leaves of one
 // request.
 type planBuilder struct {
-	in     Input
-	counts map[Reason]int
-	seen   map[string]struct{}
-	leaves []*Leaf
+	in       Input
+	health   Health
+	headroom bool
+	counts   map[Reason]int
+	seen     map[string]struct{}
+	leaves   []*Leaf
 }
 
 func (b *planBuilder) skip(r Reason) {
@@ -240,6 +254,13 @@ func (b *planBuilder) build(n *bnode) *rnode {
 		return &rnode{n: n.n, leaf: l}
 	}
 	out := &rnode{n: n.n}
+	if n.n.mode == strategyHeadroom {
+		b.headroom = true
+		if b.saves(n) {
+			out.saver, out.kids = true, []*rnode{b.build(n.saver)}
+			return out
+		}
+	}
 	for _, k := range n.kids {
 		if r := b.build(k); r != nil {
 			out.kids = append(out.kids, r)
@@ -249,6 +270,20 @@ func (b *planBuilder) build(n *bnode) *rnode {
 		return nil
 	}
 	return out
+}
+
+// saves reports whether the headroom group n is narrowed to its saver model:
+// the model resolves, nothing rules it out, its circuit is closed and the
+// caller's budget use asks for it. Otherwise the normal targets are used.
+func (b *planBuilder) saves(n *bnode) bool {
+	if n.saver == nil || b.in.Saver == nil {
+		return false
+	}
+	l := n.saver.leaf
+	return l.Model != nil && l.Provider != nil &&
+		(b.in.Deny == nil || !b.in.Deny.TargetDenied(l.Slug)) &&
+		(b.in.Check == nil || b.in.Check(l) == ReasonNone) &&
+		b.health.Allow(l) && b.in.Saver.Saves(n.n.saver.atPercent, l)
 }
 
 // singleNode is the shared policy of a synthetic single-leaf plan.
@@ -302,7 +337,7 @@ func (r *Router) fromConfig(snap *snapshot.Snapshot, row *snapshot.Config, via V
 	if root == nil {
 		return nil, newNoTarget(via, map[Reason]int{ReasonNoMatch: 1})
 	}
-	b := planBuilder{in: in}
+	b := planBuilder{in: in, health: r.health}
 	rt := b.build(root)
 	if rt == nil {
 		return nil, newNoTarget(via, b.counts)
@@ -310,5 +345,6 @@ func (r *Router) fromConfig(snap *snapshot.Snapshot, row *snapshot.Config, via V
 	return &Plan{
 		via: via, configID: row.ID, matched: matched,
 		idle: c.cfg.idle, total: c.cfg.total, cache: c.cfg.cache, root: rt, leaves: b.leaves,
+		headroom: b.headroom,
 	}, nil
 }

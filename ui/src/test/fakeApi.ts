@@ -41,6 +41,54 @@ export const openaiCompat: ProviderManifest = {
   ],
 };
 
+export function alertChannel(
+  over: Partial<components["schemas"]["AlertChannel"]> = {},
+): components["schemas"]["AlertChannel"] {
+  return {
+    id: "alch_1",
+    name: "ops",
+    type: "slack",
+    server: false,
+    enabled: true,
+    kinds: ["provider_down"],
+    team_ids: [],
+    secrets_set: ["url"],
+    host: "hooks.example.com",
+    last_result: null,
+    ...over,
+  };
+}
+
+export function requestTypes(
+  over: Partial<components["schemas"]["RequestTypes"]> = {},
+): components["schemas"]["RequestTypes"] {
+  return {
+    configured: false,
+    enabled: false,
+    model: "",
+    backup: "",
+    pay_key_id: "",
+    share: 10,
+    key_ids: [],
+    policy_ids: [],
+    daily_cap_usd: 1,
+    answers: {
+      difficulty: [
+        { value: "simple", description: "d" },
+        { value: "hard", description: "d" },
+      ],
+      kinds: [
+        { value: "chat", description: "d" },
+        { value: "code", description: "d" },
+      ],
+    },
+    compare: {},
+    receivers: [],
+    updated_at: null,
+    ...over,
+  };
+}
+
 export function provider(over: Partial<Provider> = {}): Provider {
   return {
     id: "prov_1",
@@ -103,10 +151,17 @@ export interface FakeState {
   guardrails: components["schemas"]["NamedGuardrail"][];
   policyRequests: components["schemas"]["PolicyRequest"][];
   session: boolean;
+  alertChannels: components["schemas"]["AlertChannel"][];
+  alertHistory: components["schemas"]["AlertDelivery"][];
+  settings: components["schemas"]["Settings"];
+  requestTypes: components["schemas"]["RequestTypes"];
+  requestTypeSummary: components["schemas"]["RequestTypeSummary"];
   user: User;
   types: ProviderManifest[];
   providers: Provider[];
   credentials: Credential[];
+  /** commitments is keyed by provider id. */
+  commitments: Record<string, components["schemas"]["ProviderCommitment"]>;
   /** providerLimits is keyed by provider or credential id. */
   providerLimits: Record<string, Partial<ProviderLimit>>;
   models: Model[];
@@ -185,6 +240,7 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     providers: [],
     credentials: [],
     providerLimits: {},
+    commitments: {},
     models: [],
     modelWatch: { enabled: true, feed: { enabled: false, fetched_at: null, error: "" }, problems: [], providers: [] },
     keys: [],
@@ -197,6 +253,19 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     sharedBudgets: [],
     limitPolicies: [],
     guardrails: [],
+    alertChannels: [],
+    alertHistory: [],
+    settings: {
+      security_checks: { value: true, source: "default" },
+      model_watch: { value: false, source: "server" },
+      log_retention: { days: 7, source: "default", available: true },
+      server_only: [{ name: "Master key", env: "GW_MASTER_KEY", set: true }],
+    },
+    requestTypes: requestTypes(),
+    requestTypeSummary: {
+      from: NOW, to: NOW, group: "key", labelled: 0, private: 0, failed: 0, groups: [], models: [],
+      difficulty_confidence: 0, kind_confidence: 0, label_cost_usd: 0, label_ms: 0, dropped: 0, capped: 0, estimate: null,
+    },
     policyRequests: [],
     dataPlaneUrl: "https://gw.example.test",
     succeeded: 0,
@@ -314,6 +383,20 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
         return new Response(null, { status: 204 });
       }
     }
+    // provider commitment
+    if ((m = path.match(/^\/providers\/([^/]+)\/commitment$/))) {
+      const id = m[1] ?? "";
+      if (req.method === "DELETE") {
+        delete state.commitments[id];
+        return new Response(null, { status: 204 });
+      }
+      if (req.method === "PUT") {
+        const v = body as components["schemas"]["ProviderCommitmentValues"];
+        state.commitments[id] = { ...v, used_before_usd: v.used_before_usd ?? 0, used_usd: v.used_before_usd ?? 0, per_day_usd: 0, warnings: [] };
+      }
+      return json(200, { commitment: state.commitments[id] ?? null, note: "Only calls through this gateway are counted." });
+    }
+
     // provider limits
     if ((m = path.match(/^\/providers\/([^/]+)(?:\/credentials\/([^/]+))?\/limits$/))) {
       const id = m[2] ?? m[1] ?? "";
@@ -587,6 +670,64 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
     }
     if (/^\/keys\/[^/]+\/guardrails$/.test(path)) {
       return json(200, { data: state.guardrails.map((g) => ({ id: g.id, name: g.name, enabled: g.enabled, scope: "org", source: "Acme" })) });
+    }
+    if (path === "/alert-channels" && req.method === "GET") return json(200, { data: state.alertChannels });
+    if (path === "/alert-channels") {
+      const b = body as components["schemas"]["AlertChannelCreate"];
+      const c = alertChannel({ id: "alch_new", name: b.name, type: b.type, kinds: b.kinds, team_ids: b.team_ids ?? [] });
+      state.alertChannels.push(c);
+      return json(201, { ...c, ...(b.type === "webhook" ? { signing_secret: "whsec_fake_once" } : {}) });
+    }
+    if (/^\/alert-channels\/[^/]+\/test$/.test(path)) return json(200, { ok: false, error: "answered with status 404" });
+    if (/^\/alert-channels\/[^/]+\/signing-secret$/.test(path)) {
+      return json(200, { ...state.alertChannels[0], signing_secret: "whsec_fake_new" });
+    }
+    if ((m = path.match(/^\/alert-channels\/([^/]+)$/))) {
+      const c = state.alertChannels.find((x) => x.id === m?.[1]);
+      if (!c) return json(404, errBody("not_found", "Channel not found."));
+      if (req.method === "DELETE") {
+        state.alertChannels = state.alertChannels.filter((x) => x !== c);
+        return new Response(null, { status: 204 });
+      }
+      Object.assign(c, body);
+      return json(200, c);
+    }
+    if (path === "/alert-history") return json(200, { data: state.alertHistory, next_after: null });
+    if (path === "/request-types/settings") {
+      if (req.method === "PUT") {
+        const { confirm_receiver, ...b } = body as components["schemas"]["RequestTypesInput"];
+        const receivers = confirm_receiver ?? state.requestTypes.receivers;
+        Object.assign(state.requestTypes, b, { configured: true, receivers });
+      }
+      return json(200, state.requestTypes);
+    }
+    if (path === "/request-types/models") {
+      return json(200, { data: [{ model: "dec/m", provider: "dec", provider_name: "Decider Inc", input_usd_per_mtok: 2, output_usd_per_mtok: 8 }] });
+    }
+    if (path === "/request-types/estimate") return json(200, { requests_7d: 0, daily_usd: null });
+    if (path === "/request-types/summary") return json(200, state.requestTypeSummary);
+    if (path === "/request-types/try") {
+      return json(200, {
+        private: false, difficulty: "simple", difficulty_confidence: 0.9, kind: "chat", kind_confidence: 0.8,
+        model: "dec/m", compare_model: "", cost_usd: 0.00028, ms: 120,
+      });
+    }
+    if (path === "/request-types/accuracy") {
+      return json(200, {
+        builtin: true, rows: 40, run: 30, unanswered: 1, private_skipped: 0, cost_usd: 0.01, stopped_early: true, capped: false,
+        difficulty: [{ value: "simple", right: 9, total: 12 }], kinds: [{ value: "code", right: 5, total: 5 }],
+      });
+    }
+    if (path === "/settings/log-retention/preview") return json(200, { days: 2, rows: 40, oldest_kept: "2026-05-29T00:00:00Z" });
+    if (path === "/settings") {
+      if (req.method === "PUT") {
+        const b = body as components["schemas"]["SettingsUpdate"];
+        const s = state.settings;
+        if (b.security_checks !== undefined) s.security_checks = { value: b.security_checks, source: "saved" };
+        if (b.model_watch !== undefined) s.model_watch = { value: b.model_watch, source: "saved" };
+        if (b.log_retention_days !== undefined) s.log_retention = { ...s.log_retention, days: b.log_retention_days, source: "saved" };
+      }
+      return json(200, state.settings);
     }
     if (req.method === "GET" && ["/analytics/budgets", "/users", "/teams", "/mcp-servers", "/skills", "/service-accounts"].includes(path)) {
       return json(200, { data: [] });

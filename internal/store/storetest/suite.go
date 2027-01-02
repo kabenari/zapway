@@ -145,6 +145,7 @@ var suite = []testCase{
 	// CRUD round trips.
 	{"crud orgs", crudOrgs},
 	{"provider limits", providerLimits},
+	{"provider commitments", providerCommitments},
 	{"crud users", crudUsers},
 	{"crud teams", crudTeams},
 	{"crud team_members", crudTeamMembers},
@@ -197,6 +198,8 @@ var suite = []testCase{
 	{"datasets keep immutable versions and cascade on delete", datasetStore},
 	{"benchmark cells start once and go with their dataset", benchmarkStore},
 	{"guardrails keep their targets and counts", guardrailStore},
+	{"alerts are published, claimed and resolved once", alertStore},
+	{"request types, their labels and the daily cap", requestTypeStore},
 	{"delete org removes its policy and budgets", scopeCleanupOrg},
 	{"delete org with children fails and keeps its policy", deleteOrgWithChildren},
 
@@ -1473,4 +1476,49 @@ func providerLimits(t *testing.T, e *env) {
 	eq(t, "after removal", len(must(e.s.ListProviderLimits(e.ctx))), 1)
 	ok(e.s.DeleteCredential(e.ctx, cred.ID))
 	eq(t, "after credential delete", len(must(e.s.ListProviderLimits(e.ctx))), 0)
+}
+
+// providerCommitments covers set, replace, delete, the cascade with the
+// provider, and the cost sum by key and day.
+func providerCommitments(t *testing.T, e *env) {
+	b := e.base()
+	_, err := e.s.GetProviderCommitment(e.ctx, b.provider.ID)
+	wantErr(t, err, store.ErrNotFound)
+	c := store.ProviderCommitment{ProviderID: b.provider.ID, Kind: store.CommitmentCredit, AmountNanoUSD: 100,
+		UsedBeforeNanoUSD: 7, StartsAt: epoch, EndsAt: epoch.Add(48 * time.Hour)}
+	got := must(e.s.SetProviderCommitment(e.ctx, c))
+	eq(t, "used before", got.UsedBeforeNanoUSD, int64(7))
+	eq(t, "ends", got.EndsAt.Equal(c.EndsAt), true)
+	c.Kind, c.AmountNanoUSD = store.CommitmentPromised, 200
+	must(e.s.SetProviderCommitment(e.ctx, c))
+	rows := must(e.s.ListProviderCommitments(e.ctx))
+	eq(t, "one per provider", len(rows), 1)
+	eq(t, "replaced", rows[0].AmountNanoUSD, int64(200))
+	c.EndsAt = c.StartsAt
+	_, err = e.s.SetProviderCommitment(e.ctx, c)
+	wantErr(t, err, store.ErrInvalid)
+
+	// Costs: by key and day, without the tag rows, other providers and older minutes.
+	row := func(at time.Time, key, provider, tag string, cost int64) store.UsageRollup {
+		r := rollup(store.GranularityMinute, at)
+		r.KeyID, r.Provider, r.Tag, r.CostNanoUSD = key, provider, tag, cost
+		return r
+	}
+	at := time.Date(2025, 3, 4, 5, 6, 0, 0, time.UTC)
+	ok(e.s.UpsertUsageRollups(e.ctx, []store.UsageRollup{
+		row(at, "k1", "p", "", 5), row(at.Add(time.Hour), "k1", "p", "", 6), row(at.Add(24*time.Hour), "k1", "p", "", 1),
+		row(at, "k2", "p", "", 2), row(at, "k1", "p", "a=b", 100), row(at, "k1", "q", "", 100), row(at.Add(-time.Hour), "k1", "p", "", 100),
+	}))
+	costs := must(e.s.ListProviderCosts(e.ctx, "p", at, at.Add(48*time.Hour)))
+	day := time.Date(2025, 3, 4, 0, 0, 0, 0, time.UTC)
+	want := []store.ProviderCost{{KeyID: "k1", Day: day, CostNanoUSD: 11}, {KeyID: "k2", Day: day, CostNanoUSD: 2}, {KeyID: "k1", Day: day.Add(24 * time.Hour), CostNanoUSD: 1}}
+	eq(t, "costs", fmt.Sprint(costs), fmt.Sprint(want))
+
+	// Deleted by hand and with its provider.
+	ok(e.s.DeleteProviderCommitment(e.ctx, b.provider.ID))
+	wantErr(t, e.s.DeleteProviderCommitment(e.ctx, b.provider.ID), store.ErrNotFound)
+	c.EndsAt = c.StartsAt.Add(time.Hour)
+	must(e.s.SetProviderCommitment(e.ctx, c))
+	ok(e.s.DeleteProvider(e.ctx, b.provider.ID))
+	eq(t, "after provider delete", len(must(e.s.ListProviderCommitments(e.ctx))), 0)
 }

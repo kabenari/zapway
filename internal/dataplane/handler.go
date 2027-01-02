@@ -4,6 +4,7 @@ package dataplane
 
 import (
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/zapway/zapway/internal/clientaddr"
 	"github.com/zapway/zapway/internal/credpool"
 	"github.com/zapway/zapway/internal/guardcheck"
+	"github.com/zapway/zapway/internal/headroom"
 	"github.com/zapway/zapway/internal/health"
 	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/policy"
@@ -101,9 +103,18 @@ type Deps struct {
 	Affinity *affinity.Table
 	// GuardrailHits counts the named guardrails that matched; nil counts nothing.
 	GuardrailHits GuardrailCounter
-	Logger        *slog.Logger
-	Options       Options
-	Now           func() time.Time // tests only; default time.Now
+	// Labeller takes the requests picked for request type labelling; nil
+	// labels none.
+	Labeller Labeller
+	// Headroom is what headroom configs pick by (WI-86). nil builds one from
+	// the admitter and the reply headers, with no commitments.
+	Headroom *headroom.Tracker
+	// Rand picks the share of requests labelled, as math/rand/v2.IntN; tests
+	// only.
+	Rand    func(n int) int
+	Logger  *slog.Logger
+	Options Options
+	Now     func() time.Time // tests only; default time.Now
 }
 
 // methodNotAllowed answers a known route called with the wrong method: a 405
@@ -167,6 +178,12 @@ func New(d Deps) *Gateway {
 	if d.Affinity == nil {
 		d.Affinity = affinity.New(affinity.Options{Logger: d.Logger, Now: d.Now})
 	}
+	if d.Rand == nil {
+		d.Rand = rand.IntN
+	}
+	if d.Headroom == nil {
+		d.Headroom = headroom.New(headroom.Options{Limits: d.Admitter, Now: d.Now, Logger: d.Logger})
+	}
 	opts := d.Options.withDefaults()
 	if opts.CredentialPool.Now == nil {
 		opts.CredentialPool.Now = d.Now
@@ -181,7 +198,7 @@ func New(d Deps) *Gateway {
 		pricing: d.Pricing,
 		log:     d.Logger,
 		policy:  policy.NewEngine(),
-		router:  router.New(router.Options{Health: d.Health, DefaultTimeout: opts.RequestTimeout, Logger: d.Logger}),
+		router:  router.New(router.Options{Health: d.Health, DefaultTimeout: opts.RequestTimeout, Logger: d.Logger, Signals: d.Headroom}),
 		adm:     d.Admitter,
 		cache:   cache.NewMemory(cache.Options{Now: d.Now}),
 
@@ -189,7 +206,10 @@ func New(d Deps) *Gateway {
 		wrongKeys: newWrongKeys(d.Now),
 		addresses: &Addresses{now: d.Now},
 		guardHits: d.GuardrailHits,
+		labeller:  d.Labeller,
+		rand:      d.Rand,
 	}
+	chat.targets.watch = d.Headroom.Transport
 
 	v1 := http.NewServeMux()
 	v1.HandleFunc("POST /v1/chat/completions", chat.serve)

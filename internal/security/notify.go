@@ -3,9 +3,7 @@ package security
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
-	"unicode"
 
 	"github.com/zapway/zapway/internal/alerts"
 	"github.com/zapway/zapway/internal/store"
@@ -13,9 +11,9 @@ import (
 
 const (
 	kindWrongKeys  = "wrong_keys"
-	wrongKeyFrom   = 100 // in an hour, before an address is reported
-	maxAlerts      = 20  // per scan and org; the rest go with the next
-	alertTimeout   = 10 * time.Second
+	wrongKeyFrom   = 100              // in an hour, before an address is reported
+	maxAlerts      = 20               // per scan and org; the rest go with the next
+	alertTimeout   = 10 * time.Second // the mail to a key's owner
 	releaseTimeout = 5 * time.Second
 )
 
@@ -39,24 +37,17 @@ func (w *Worker) wrongKeys(now time.Time) []finding {
 	return out
 }
 
-// findingAlert is the webhook body of a finding.
-type findingAlert struct {
-	Type      string    `json:"type"` // "security_finding"
-	Text      string    `json:"text"`
-	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`
-	Severity  string    `json:"severity"`
-	OrgID     string    `json:"org_id"`
-	Title     string    `json:"title"`
-	FirstSeen time.Time `json:"first_seen"`
-}
-
-// send delivers each new finding of medium or high severity once. It is
-// claimed in the store first, so replicas do not send it twice, and released
-// when every channel failed.
+// send hands each new finding of medium or high severity to the alert channels
+// once. It is claimed in the store first, so replicas do not send it twice, and
+// released when it could not be stored for sending. The channels' hub retries
+// from there. With no channel for it, it stays unclaimed.
 func (w *Worker) send(ctx context.Context, orgID string, now time.Time) error {
-	if len(w.o.Alerts) == 0 {
+	if w.o.Alerts == nil {
 		return nil
+	}
+	wanted, err := w.o.Alerts.Wants(ctx, orgID, "", alerts.KindSecurity)
+	if err != nil || !wanted {
+		return err
 	}
 	open, err := w.o.Store.ListSecurityFindings(ctx, orgID, store.FindingOpen, maxFindings)
 	if err != nil {
@@ -75,37 +66,17 @@ func (w *Worker) send(ctx context.Context, orgID string, now time.Time) error {
 			continue
 		}
 		sent++
-		w.deliver(ctx, f)
+		w.publish(ctx, f)
 	}
 	return nil
 }
 
-func (w *Worker) deliver(ctx context.Context, f store.SecurityFinding) {
-	// Names come from users: no line breaks in a message.
-	title := strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, f.Title)
-	text := fmt.Sprintf("Security finding (%s): %s. See the Security page.", f.Severity, title)
-	msg := alerts.Alert{Type: "security_finding", Name: "security finding", Text: text, OrgID: f.OrgID,
-		Data: findingAlert{Type: "security_finding", Text: text, ID: f.ID, Kind: f.Kind, Severity: string(f.Severity),
-			OrgID: f.OrgID, Title: title, FirstSeen: f.FirstSeen}}
-	delivered := false
-	for _, s := range w.o.Alerts {
-		sctx, cancel := context.WithTimeout(ctx, alertTimeout)
-		err := s.Send(sctx, msg)
-		cancel()
-		if err != nil {
-			w.o.Logger.Warn("security finding not delivered", "channel", s.Name(), "finding_id", f.ID, "error", err)
-			continue
-		}
-		delivered = true
-	}
-	if delivered {
+func (w *Worker) publish(ctx context.Context, f store.SecurityFinding) {
+	err := w.o.Alerts.Publish(ctx, alerts.FindingEvent(f))
+	if err == nil {
 		return
 	}
+	w.o.Logger.Warn("security finding not published", "finding_id", f.ID, "error", err)
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 	defer cancel()
 	if err := w.o.Store.ReleaseFindingAlert(rctx, f.OrgID, f.ID); err != nil {

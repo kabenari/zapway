@@ -64,7 +64,7 @@ func (a *api) listSecurityFindings(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return mapStoreError(opRead, err)
 	}
-	out := findingListDTO{Data: make([]findingDTO, len(found)), ChecksEnabled: a.security != nil}
+	out := findingListDTO{Data: make([]findingDTO, len(found)), ChecksEnabled: a.securityOn(r.Context())}
 	for i, f := range found {
 		out.Data[i] = toFindingDTO(f)
 	}

@@ -118,6 +118,11 @@ func decisionTokens(raw []byte) int {
 func (h *chatHandler) serveDecision(w http.ResponseWriter, r *http.Request) {
 	c := h.newCall(w, r, canonical.SurfaceDecisions)
 	defer c.finish()
+	c.runDecision()
+}
+
+func (c *call) runDecision() {
+	h := c.h
 
 	snap, key, eff, ok := c.authPolicy()
 	if !ok {
@@ -161,6 +166,7 @@ func (h *chatHandler) serveDecision(w http.ResponseWriter, r *http.Request) {
 		up.Model = l.Model.UpstreamID
 		var err error
 		resp, err = h.targets.get(snap, l.Provider).decider.Decide(ctx, &up)
+		c.maybeBilled = c.maybeBilled || !refusedUnbilled(err)
 		return err
 	}))
 	if !ok {

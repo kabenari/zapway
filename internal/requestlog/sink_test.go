@@ -43,7 +43,7 @@ func event(org, trace string, at time.Time) telemetry.Event {
 		TraceID: trace, Time: at, Surface: canonical.SurfaceChatCompletions, OrgID: org, KeyID: "k1", UserID: "u1",
 		ProviderSlug: "p", Model: "m", Status: 200, Outcome: telemetry.OutcomeOK, Priced: true, CostNanoUSD: 42,
 		Usage: canonical.Usage{PromptTokens: 3, CompletionTokens: 1}, Latency: 120 * time.Millisecond,
-		Tags:  map[string]string{"env": "dev"},
+		Tags: map[string]string{"env": "dev"}, RouteReason: "room",
 		Trace: &telemetry.Trace{Request: []byte("req " + trace), Response: []byte("resp " + trace)},
 	}
 }
@@ -110,7 +110,7 @@ func TestSinkWriteListGet(t *testing.T) {
 
 	r, err := s.Get(ctx, "o1", "b")
 	if err != nil || r.RequestBody != "req b" || r.ResponseBody != "resp b" || r.InputTokens != 3 || r.CostNanoUSD != 42 ||
-		r.LatencyMS != 120 || r.Tags["env"] != "dev" || !r.Time.Equal(now.Add(-2*time.Minute)) {
+		r.LatencyMS != 120 || r.Tags["env"] != "dev" || r.RouteReason != "room" || !r.Time.Equal(now.Add(-2*time.Minute)) {
 		t.Fatalf("get = %+v, %v", r, err)
 	}
 	if _, err := s.Get(ctx, "o2", "b"); !errors.Is(err, requestlog.ErrNotFound) {
@@ -190,7 +190,7 @@ func TestSinkReplicas(t *testing.T) {
 	if n := count(t, dsn, "SELECT count(*) FROM request_logs"); n != 4 {
 		t.Fatalf("rows = %d, want 4", n)
 	}
-	if n := count(t, dsn, "SELECT max(version_id) FROM goose_request_logs_version"); n != 1 {
+	if n := count(t, dsn, "SELECT max(version_id) FROM goose_request_logs_version"); n != 2 {
 		t.Fatalf("schema version = %d", n)
 	}
 }
@@ -225,5 +225,40 @@ func TestSinkOpenErrorsHideTheDSN(t *testing.T) {
 		if err == nil || strings.Contains(err.Error(), "hunter2") {
 			t.Errorf("Open(%q) = %v", dsn, err)
 		}
+	}
+}
+
+// A shorter retention says what it would delete, then deletes it.
+func TestShorterRetention(t *testing.T) {
+	dsn := pgtest.DSN(t)
+	c := &clock{t: time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)}
+	s := open(t, dsn, c)
+	if err := s.SetRetention(t.Context(), 30*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	// One request a day for five days.
+	for i := range 5 {
+		if err := s.WriteTraces(t.Context(), []telemetry.Event{event("o", fmt.Sprint("t", i), c.Now())}); err != nil {
+			t.Fatal(err)
+		}
+		c.add(24 * time.Hour)
+	}
+	c.add(-24 * time.Hour) // now is the fifth day
+	got, err := s.Preview(t.Context(), 48*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Days 1 and 2 are older than two days as a whole.
+	if got.Days != 2 || got.Rows != 2 || got.OldestKept.Format(time.DateOnly) != "2026-03-03" {
+		t.Fatalf("preview = %+v", got)
+	}
+	if n := count(t, dsn, "SELECT count(*) FROM request_logs"); n != 5 {
+		t.Fatalf("preview deleted: %d rows", n)
+	}
+	if err := s.SetRetention(t.Context(), 48*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, dsn, "SELECT count(*) FROM request_logs"); n != 3 {
+		t.Fatalf("%d rows left, want 3", n)
 	}
 }

@@ -73,6 +73,13 @@ GW_KEY=<printed key> SMOKE_MODELS=ollama/llama3.2 SMOKE_ONLY=ops,auth,chat,strea
 `-base-url` must include the `/v1` suffix: the adapter appends `/chat/completions`.
 `-api-key-env VAR` adds an encrypted credential read from that variable and needs `GW_MASTER_KEY`.
 
+## Request types (WI-87)
+
+The admin group reads the request type setup and summary and checks that a bad
+setup is refused; it makes no paid call. The live check of a real decision model
+is `make live-request-types` with `DECISION_TYPE`, `DECISION_MODEL` and
+`DECISION_API_KEY` set.
+
 ## Admin group (WI-10)
 
 Drives the admin API end to end against a running gateway. It needs

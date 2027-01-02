@@ -250,6 +250,10 @@ type Usage interface {
 	// as needed. The batch is atomic: one invalid row writes nothing.
 	UpsertUsageRollups(ctx context.Context, rows []UsageRollup) error
 	ListUsageRollups(ctx context.Context, f RollupFilter) ([]UsageRollup, error)
+	// ListProviderCosts sums the cost of calls to the provider slug from
+	// from until to, by key and UTC day. Slugs are unique per org only: the caller
+	// leaves out the keys of other orgs.
+	ListProviderCosts(ctx context.Context, provider string, from, to time.Time) ([]ProviderCost, error)
 	// ListHourlyUsage sums the total rows of every key by clock hour,
 	// provider, model and status, for hours in [from, to), oldest first.
 	ListHourlyUsage(ctx context.Context, from, to time.Time) ([]HourlyUsage, error)
@@ -308,6 +312,7 @@ type Store interface {
 	Keys
 	SharedBudgets
 	ProviderLimits
+	ProviderCommitments
 	LimitPolicies
 	RecentRequests
 	Providers
@@ -318,6 +323,8 @@ type Store interface {
 	Policies
 	Budgets
 	BudgetAlerts
+	Alerts
+	RequestTypes
 	ResponseAffinities
 	Settings
 	Audit

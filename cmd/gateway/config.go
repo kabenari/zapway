@@ -115,6 +115,11 @@ type config struct {
 	// RecoverAdmin is -recover-admin: the e-mail of a locked-out user to let
 	// back in, then exit.
 	RecoverAdmin string
+	// SecurityChecksSet, ModelWatchSet and LogRetentionSet say the server gave
+	// the value, which the admin UI then cannot change.
+	SecurityChecksSet bool
+	ModelWatchSet     bool
+	LogRetentionSet   bool
 	// Alerts are the budget alert channels, from the GW_ALERT_* environment
 	// variables only: they carry tokens and a password. Nil means no alerts. A
 	// pointer keeps config comparable.
@@ -251,6 +256,17 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 	if len(senders) > 0 {
 		cfg.Alerts = &alertChannels{senders}
 	}
+	cfg.SecurityChecksSet = getenv("GW_SECURITY_CHECKS") != ""
+	cfg.ModelWatchSet = getenv("GW_MODEL_WATCH") != ""
+	cfg.LogRetentionSet = getenv("GW_LOG_RETENTION_DAYS") != ""
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "security-checks":
+			cfg.SecurityChecksSet = true
+		case "model-watch":
+			cfg.ModelWatchSet = true
+		}
+	})
 	switch checks {
 	case "on":
 	case "off":

@@ -64,6 +64,10 @@ type targets struct {
 
 	mu   sync.Mutex // serialises builds; guards byID
 	byID map[string]*target
+
+	// watch wraps a target's transport to read its replies' rate limit
+	// headers (WI-86).
+	watch func(http.RoundTripper) http.RoundTripper
 }
 
 func newTargets(reg *provider.Registry, opts Options, log *slog.Logger) *targets {
@@ -187,6 +191,9 @@ func (t *targets) build(p *snapshot.Provider, fp string) *target {
 		}
 	}
 	cfg.HTTPClient = &http.Client{Transport: tg.tr}
+	if t.watch != nil {
+		cfg.HTTPClient.Transport = t.watch(tg.tr)
+	}
 	cfg.Logger = t.log.With("provider", p.Slug)
 	po := t.opts.CredentialPool
 	po.Provider, po.Logger = p.Slug, t.log

@@ -54,6 +54,12 @@ func TestParseRejectsInvalid(t *testing.T) {
 	two := `"targets":[{"model":"a/m"},{"model":"b/m"}]`
 	tests := map[string]string{
 		"unknown mode":             `{"strategy":{"mode":"random"},` + two + `}`,
+		"saver on another mode":    `{"strategy":{"mode":"fallback","saver":{"at_percent":50,"model":"a/m"}},` + two + `}`,
+		"saver percent 0":          `{"strategy":{"mode":"headroom","saver":{"at_percent":0,"model":"a/m"}},` + two + `}`,
+		"saver percent 100":        `{"strategy":{"mode":"headroom","saver":{"at_percent":100,"model":"a/m"}},` + two + `}`,
+		"saver without a slug":     `{"strategy":{"mode":"headroom","saver":{"at_percent":50,"model":"m"}},` + two + `}`,
+		"headroom of groups":       `{"strategy":{"mode":"headroom"},"targets":[{"targets":[{"model":"a/m"}]},{"model":"b/m"}]}`,
+		"headroom all weight 0":    `{"strategy":{"mode":"headroom"},"targets":[{"model":"a/m","weight":0}]}`,
 		"unknown backoff":          `{"model":"a/m","retry":{"attempts":1,"backoff":"quadratic"}}`,
 		"single with two targets":  `{"strategy":{"mode":"single"},` + two + `}`,
 		"mode missing with two":    `{` + two + `}`,

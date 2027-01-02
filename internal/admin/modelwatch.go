@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/zapway/zapway/internal/modelwatch"
+	"github.com/zapway/zapway/internal/settings"
 	"github.com/zapway/zapway/internal/store"
 	"github.com/zapway/zapway/pkg/provider"
 )
@@ -79,7 +80,7 @@ type modelWatchDTO struct {
 }
 
 func (a *api) modelWatchView(ctx context.Context) (modelWatchDTO, error) {
-	out := modelWatchDTO{Enabled: a.modelWatch, Problems: []modelProblemDTO{}, Providers: []modelListStatusDTO{}}
+	out := modelWatchDTO{Enabled: a.modelWatch && a.settings.On(ctx, settings.ModelWatch), Problems: []modelProblemDTO{}, Providers: []modelListStatusDTO{}}
 	report, err := modelwatch.Build(ctx, modelwatch.Deps{Store: a.st, Pricing: a.pricing, Now: a.now},
 		principalFrom(ctx).User.OrgID)
 	if err != nil {

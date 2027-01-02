@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/zapway/zapway/internal/alerts"
+	"github.com/zapway/zapway/internal/settings"
 	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/store"
 )
@@ -39,9 +40,11 @@ type Snapshots interface{ Current() *snapshot.Snapshot }
 type Options struct {
 	Store     store.Store
 	Snapshots Snapshots
-	Interval  time.Duration    // default 5m
-	Now       func() time.Time // default time.Now
-	Logger    *slog.Logger     // default discard
+	Interval  time.Duration // default 5m
+	// Enabled is asked before each check and download; nil means always.
+	Enabled func(ctx context.Context) bool
+	Now     func() time.Time // default time.Now
+	Logger  *slog.Logger     // default discard
 	// Version is the gateway's release, matched against its own advisories.
 	Version string
 	// Components is what the advisories are matched against; nil means
@@ -49,9 +52,9 @@ type Options struct {
 	Components []Component
 	// Transport downloads advisories; nil means http.DefaultTransport.
 	Transport http.RoundTripper
-	// Alerts are the channels a finding of medium or high severity is sent to,
-	// once; none sends nothing.
-	Alerts []alerts.Sender
+	// Alerts takes each finding of medium or high severity, once, to the alert
+	// channels; nil sends nothing.
+	Alerts alerts.Publisher
 	// WrongKeys lists the addresses that sent at least min wrong keys in the
 	// last hour; nil reports none.
 	WrongKeys func(min int) []WrongKeySource
@@ -99,18 +102,11 @@ func (w *Worker) Start(ctx context.Context) {
 	ctx, w.cancel = context.WithCancel(ctx)
 	every := func(d time.Duration, what string, run func() error) {
 		w.loops.Go(func() {
-			t := time.NewTicker(d)
-			defer t.Stop()
-			for {
+			settings.Every(ctx, d, settings.Poll, w.o.Enabled, func() {
 				if err := run(); err != nil && ctx.Err() == nil {
 					w.o.Logger.Error(what+" failed", "error", err)
 				}
-				select {
-				case <-ctx.Done():
-					return
-				case <-t.C:
-				}
-			}
+			})
 		})
 	}
 	every(w.o.Interval, "security checks", func() error { return w.Scan(ctx) })

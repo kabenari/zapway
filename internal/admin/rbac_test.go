@@ -62,9 +62,14 @@ var roleMatrix = map[string]string{
 	"getServiceAccountPolicy": "amv", "putServiceAccountPolicy": "a",
 	"listServiceAccountBudgets": "amv", "putServiceAccountBudget": "a", "deleteServiceAccountBudget": "a",
 
+	"getRequestTypes": "av", "putRequestTypes": "a", "listRequestTypeModels": "av",
+	"estimateRequestTypes": "av", "getRequestTypeSummary": "av",
+	"tryRequestType": "a", "checkRequestTypeAccuracy": "a",
+
 	"listProviderTypes": "av", "listProviders": "av", "createProvider": "a", "getProvider": "av",
 	"updateProvider": "a", "deleteProvider": "a",
 	"getProviderLimits": "a", "putProviderLimits": "a", "putCredentialLimits": "a",
+	"getProviderCommitment": "av", "putProviderCommitment": "a", "deleteProviderCommitment": "a",
 	"listCredentials": "a", "createCredential": "a", "updateCredential": "a", "deleteCredential": "a",
 	"apply": "a", "testConnection": "a", "listUpstreamModels": "a", "importModels": "a",
 
@@ -93,6 +98,9 @@ var roleMatrix = map[string]string{
 	"listSecurityFindings": "av", "updateSecurityFinding": "a",
 	"getAdvisories": "av", "putAdvisories": "a",
 	"getModelWatch": "av", "putModelFeed": "a",
+	"listAlertChannels": "av", "createAlertChannel": "a", "getAlertChannel": "av", "updateAlertChannel": "a",
+	"deleteAlertChannel": "a", "testAlertChannel": "a", "rotateAlertSigningSecret": "a", "listAlertHistory": "av",
+	"getSettings": "av", "putSettings": "a", "previewLogRetention": "av",
 
 	"listSkills": "amv", "createSkill": "am", "importSkill": "am", "getSkill": "amv", "deleteSkill": "am",
 	"createSkillVersion": "am", "submitSkillVersion": "am", "approveSkillVersion": "a", "rejectSkillVersion": "a",

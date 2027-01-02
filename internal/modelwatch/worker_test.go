@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,6 +31,7 @@ type env struct {
 	feed  string
 	gets  int
 	w     *Worker
+	hub   *alerts.Hub
 }
 
 func (e *env) Name() string { return "test" }
@@ -63,12 +65,13 @@ func newEnv(t *testing.T) *env {
 	}
 	e := &env{t: t, st: st, org: org.ID, now: time.Now().Add(time.Minute),
 		lists: map[string][]provider.ModelInfo{}, fail: map[string]error{}}
+	e.hub = alerts.NewHub(alerts.HubOptions{Store: st, Server: []alerts.Sender{e}, Now: func() time.Time { return e.now }})
 	e.w = New(Options{
 		Deps: Deps{Store: st, Now: func() time.Time { return e.now }},
 		List: func(_ context.Context, p store.Provider) ([]provider.ModelInfo, error) {
 			return e.lists[p.Slug], e.fail[p.Slug]
 		},
-		Senders: []alerts.Sender{e}, Transport: e,
+		Alerts: e.hub, Transport: e,
 	})
 	return e
 }
@@ -105,6 +108,9 @@ func listed(ids ...string) []provider.ModelInfo {
 func (e *env) scan() []string {
 	e.t.Helper()
 	if err := e.w.Scan(e.t.Context()); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := e.hub.Dispatch(e.t.Context()); err != nil {
 		e.t.Fatal(err)
 	}
 	r, err := Build(e.t.Context(), e.w.o.Deps, e.org)
@@ -249,6 +255,7 @@ func TestAlertsAreRetriedWhenNotDelivered(t *testing.T) {
 	e.down = true
 	e.scan()
 	e.down = false
+	e.now = e.now.Add(10 * time.Second) // the first retry
 	e.scan()
 	e.scan()
 	if len(e.sent) != 1 {
@@ -272,5 +279,44 @@ func TestListedNames(t *testing.T) {
 		if _, found, judged := find(c.typ, c.id, list); found != c.found || judged != c.judged {
 			t.Errorf("find(%s, %s) = %v, %v", c.typ, c.id, found, judged)
 		}
+	}
+}
+
+func TestSwitchedOffListsNothing(t *testing.T) {
+	e := newEnv(t)
+	e.provider("oa", "openai", `{}`, "gpt")
+	var on atomic.Bool
+	asked, listedModels := make(chan struct{}), make(chan struct{}, 1)
+	o := e.w.o
+	o.Interval = time.Millisecond
+	o.Enabled = func(context.Context) bool {
+		select {
+		case asked <- struct{}{}:
+		default:
+		}
+		return on.Load()
+	}
+	o.List = func(context.Context, store.Provider) ([]provider.ModelInfo, error) {
+		select {
+		case listedModels <- struct{}{}:
+		default:
+		}
+		return listed("gpt"), nil
+	}
+	w := New(o)
+	w.Start(t.Context())
+	defer w.Stop()
+	<-asked
+	<-asked
+	select {
+	case <-listedModels:
+		t.Fatal("the provider was asked while the watch is off")
+	default:
+	}
+	on.Store(true)
+	select {
+	case <-listedModels:
+	case <-time.After(10 * time.Second):
+		t.Fatal("turning the watch on did nothing")
 	}
 }

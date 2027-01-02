@@ -10,9 +10,10 @@ import (
 // bnode is a config node bound to one snapshot: a leaf carries the model and
 // provider its slug resolves to (nil when it does not).
 type bnode struct {
-	n    *node
-	leaf *Leaf
-	kids []*bnode
+	n     *node
+	leaf  *Leaf
+	kids  []*bnode
+	saver *bnode // the bound saver model of a headroom group
 }
 
 // compiled is one config parsed and bound against one snapshot.
@@ -86,6 +87,9 @@ func bind(r *Router, snap *snapshot.Snapshot, row *snapshot.Config, cfg *Config)
 		}
 		for _, k := range n.kids {
 			b.kids = append(b.kids, walk(k))
+		}
+		if n.saver != nil {
+			b.saver = walk(n.saver.leaf)
 		}
 		return b
 	}

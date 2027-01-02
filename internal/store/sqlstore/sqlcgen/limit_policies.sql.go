@@ -189,8 +189,8 @@ func (q *Queries) GetPolicyRequest(ctx context.Context, id string) (PolicyReques
 }
 
 const insertRecentRequest = `-- name: InsertRecentRequest :exec
-INSERT INTO recent_requests (id, trace_id, org_id, key_id, user_id, team_id, ts, provider, model, status, outcome, error_kind, stream, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_ms, tags)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO recent_requests (id, trace_id, org_id, key_id, user_id, team_id, ts, provider, model, status, outcome, error_kind, stream, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_ms, tags, route_reason)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertRecentRequestParams struct {
@@ -213,6 +213,7 @@ type InsertRecentRequestParams struct {
 	CostNanousd  int64
 	LatencyMs    int64
 	Tags         string
+	RouteReason  string
 }
 
 func (q *Queries) InsertRecentRequest(ctx context.Context, arg InsertRecentRequestParams) error {
@@ -236,6 +237,7 @@ func (q *Queries) InsertRecentRequest(ctx context.Context, arg InsertRecentReque
 		arg.CostNanousd,
 		arg.LatencyMs,
 		arg.Tags,
+		arg.RouteReason,
 	)
 	return err
 }
@@ -316,7 +318,7 @@ func (q *Queries) ListPolicyRequests(ctx context.Context, orgID string) ([]Polic
 }
 
 const listRecentRequests = `-- name: ListRecentRequests :many
-SELECT id, trace_id, org_id, key_id, user_id, team_id, ts, provider, model, status, outcome, error_kind, stream, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_ms, tags FROM recent_requests
+SELECT id, trace_id, org_id, key_id, user_id, team_id, ts, provider, model, status, outcome, error_kind, stream, input_tokens, output_tokens, cached_tokens, cost_nanousd, latency_ms, tags, route_reason FROM recent_requests
 WHERE org_id = ?1 AND (?2 = '' OR key_id = ?2)
 ORDER BY ts DESC, id DESC LIMIT ?3
 `
@@ -356,6 +358,7 @@ func (q *Queries) ListRecentRequests(ctx context.Context, arg ListRecentRequests
 			&i.CostNanousd,
 			&i.LatencyMs,
 			&i.Tags,
+			&i.RouteReason,
 		); err != nil {
 			return nil, err
 		}

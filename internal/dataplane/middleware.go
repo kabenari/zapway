@@ -24,8 +24,10 @@ const (
 const (
 	headerTraceID  = "x-gw-trace-id"
 	headerProvider = "x-gw-provider"
-	headerMetadata = "x-gw-metadata"
-	headerCost     = "x-gw-cost" // non-stream, priced responses only
+	// headerRouteReason says why a headroom config picked as it did.
+	headerRouteReason = "x-gw-route-reason"
+	headerMetadata    = "x-gw-metadata"
+	headerCost        = "x-gw-cost" // non-stream, priced responses only
 
 	// headerBudgetExhausted names the scope (key, team or org) whose budget
 	// refused a request, on the 429.

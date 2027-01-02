@@ -99,14 +99,16 @@ var auditedOps = map[string]auditOp{
 	"updateServiceAccount": {action: "service_account.update", resource: "service_account", idParam: "id"},
 	"deleteServiceAccount": {action: "service_account.delete", resource: "service_account", idParam: "id"},
 
-	"createProvider":      {action: "provider.create", resource: "provider"},
-	"updateProvider":      {action: "provider.update", resource: "provider", idParam: "id"},
-	"deleteProvider":      {action: "provider.delete", resource: "provider", idParam: "id"},
-	"createCredential":    {action: "credential.create", resource: "credential"},
-	"updateCredential":    {action: "credential.update", resource: "credential", idParam: "cred_id"},
-	"putProviderLimits":   {action: "provider.limits", resource: "provider", idParam: "id"},
-	"putCredentialLimits": {action: "credential.limits", resource: "credential", idParam: "cred_id"},
-	"deleteCredential":    {action: "credential.delete", resource: "credential", idParam: "cred_id"},
+	"createProvider":           {action: "provider.create", resource: "provider"},
+	"updateProvider":           {action: "provider.update", resource: "provider", idParam: "id"},
+	"deleteProvider":           {action: "provider.delete", resource: "provider", idParam: "id"},
+	"createCredential":         {action: "credential.create", resource: "credential"},
+	"updateCredential":         {action: "credential.update", resource: "credential", idParam: "cred_id"},
+	"putProviderLimits":        {action: "provider.limits", resource: "provider", idParam: "id"},
+	"putCredentialLimits":      {action: "credential.limits", resource: "credential", idParam: "cred_id"},
+	"putProviderCommitment":    {action: "provider.commitment_set", resource: "provider", idParam: "id"},
+	"deleteProviderCommitment": {action: "provider.commitment_delete", resource: "provider", idParam: "id"},
+	"deleteCredential":         {action: "credential.delete", resource: "credential", idParam: "cred_id"},
 
 	"createModel":  {action: "model.create", resource: "model"},
 	"updateModel":  {action: "model.update", resource: "model", idParam: "id"},
@@ -151,6 +153,13 @@ var auditedOps = map[string]auditOp{
 	"deleteSkillTrigger":  {action: "skill_trigger.delete", resource: "skill_trigger", idParam: "trigger_id"},
 	"putKeySkillsAllowed": {action: "key.skills_allowed", resource: "virtual_key", idParam: "id"},
 
+	"createAlertChannel":       {action: "alert_channel.create", resource: "alert_channel"},
+	"updateAlertChannel":       {action: "alert_channel.update", resource: "alert_channel", idParam: "id"},
+	"deleteAlertChannel":       {action: "alert_channel.delete", resource: "alert_channel", idParam: "id"},
+	"testAlertChannel":         {action: "alert_channel.test", resource: "alert_channel", idParam: "id"},
+	"rotateAlertSigningSecret": {action: "alert_channel.rotate_secret", resource: "alert_channel", idParam: "id"},
+	"putSettings":              {action: "settings.update", resource: "org"},
+
 	// Dataset bodies are prompt text: never part of an event.
 	"createDataset":        {action: "dataset.create", resource: "dataset", noBody: true},
 	"createDatasetVersion": {action: "dataset.edit", resource: "dataset", idParam: "id", noBody: true},
@@ -174,12 +183,17 @@ var auditedOps = map[string]auditOp{
 	"updateAlias": {action: "alias.update", resource: "alias", idParam: "id"},
 	"deleteAlias": {action: "alias.delete", resource: "alias", idParam: "id"},
 
-	"createLimitPolicy":     {action: "limit_policy.create", resource: "limit_policy"},
-	"updateLimitPolicy":     {action: "limit_policy.update", resource: "limit_policy", idParam: "id"},
-	"deleteLimitPolicy":     {action: "limit_policy.delete", resource: "limit_policy", idParam: "id"},
-	"createPolicyRequest":   {action: "policy_request.create", resource: "key", idParam: "id"},
-	"approvePolicyRequest":  {action: "policy_request.approve", resource: "key", idParam: "id"},
-	"rejectPolicyRequest":   {action: "policy_request.reject", resource: "key", idParam: "id"},
+	"createLimitPolicy":    {action: "limit_policy.create", resource: "limit_policy"},
+	"updateLimitPolicy":    {action: "limit_policy.update", resource: "limit_policy", idParam: "id"},
+	"deleteLimitPolicy":    {action: "limit_policy.delete", resource: "limit_policy", idParam: "id"},
+	"createPolicyRequest":  {action: "policy_request.create", resource: "key", idParam: "id"},
+	"approvePolicyRequest": {action: "policy_request.approve", resource: "key", idParam: "id"},
+	"rejectPolicyRequest":  {action: "policy_request.reject", resource: "key", idParam: "id"},
+	"putRequestTypes":      {action: "request_types.settings_set", resource: "org"},
+	// Both take request text: never part of an event.
+	"tryRequestType":           {action: "request_types.try", resource: "org", noBody: true},
+	"checkRequestTypeAccuracy": {action: "request_types.accuracy", resource: "org", noBody: true},
+
 	"createModelDeployment": {action: "model_deployment.create", resource: "model_deployment"},
 	"updateModelDeployment": {action: "model_deployment.update", resource: "model_deployment", idParam: "id"},
 	"deleteModelDeployment": {action: "model_deployment.delete", resource: "model_deployment", idParam: "id"},
@@ -212,7 +226,10 @@ var auditSafeFields = func() map[string]bool {
 		period limit_usd budgets unlimited_budget budget_ids allowed_models rate_limits rpm tpm
 		policy_id budget_mode denied_models provider_budget_ids request_logging
 		allow deny required_metadata budget_enforcement default_output_reservation tracing zero_retention
-		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool template targets scope scope_id budget_usd budget_period sources require_two_step mode exempt confirm `) {
+		models deployments model capabilities status server_ids auth_header kind method revision mcp_server_id mcp_tool template targets scope scope_id budget_usd budget_period sources require_two_step mode exempt confirm
+		kinds team_ids security_checks model_watch log_retention_days confirm_delete
+		backup pay_key_id share key_ids policy_ids daily_cap_usd
+		amount_usd used_before_usd starts_at ends_at`) {
 		m[f] = true
 	}
 	return m

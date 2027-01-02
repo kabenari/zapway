@@ -119,7 +119,7 @@ func (c *call) guardText(text string) (string, bool) {
 // routeFor resolves the plan for a request that needs one capability.
 func (c *call) routeFor(snap *snapshot.Snapshot, key *snapshot.Key, eff *policy.Effective, tags map[string]string,
 	model string, need provider.Capability, stream bool) (*router.Plan, router.Input, bool) {
-	in := router.Input{Tags: tags, Stream: stream, Deny: eff, Check: c.h.checkLeaf(snap, need, false)}
+	in := c.routeInput(snap, key, eff, tags, stream, c.h.checkLeaf(snap, need, false))
 	plan, err := c.h.router.Resolve(snap, key, model, in)
 	if err != nil {
 		c.routeFailed(err, key.OrgID, model)
@@ -149,9 +149,8 @@ func (c *call) admit(snap *snapshot.Snapshot, key *snapshot.Key, model string, p
 
 // runPlan executes plan and writes the error itself when ok is false.
 func (c *call) runPlan(key *snapshot.Key, model string, plan *router.Plan, attempt router.AttemptFunc) (*router.Result, bool) {
-	res, err := c.h.router.Run(c.r.Context(), plan, attempt)
-	c.ev.Attempts, c.ev.Fallbacks = res.Attempts, res.Fallbacks
-	c.ri.attempts, c.ri.fallbacks = res.Attempts, res.Fallbacks
+	res, err := c.h.router.Run(c.r.Context(), plan, c.watched(plan, attempt))
+	c.routed(res)
 	if err != nil {
 		if _, ok := routeError(err, model); ok {
 			c.routeFailed(err, key.OrgID, model)

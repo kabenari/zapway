@@ -17,6 +17,53 @@ type AdvisoryFeed struct {
 	Advisories     string
 }
 
+type AlertChannel struct {
+	ID        string
+	OrgID     string
+	Name      string
+	Type      string
+	Config    string
+	Secret    string
+	Kinds     string
+	TeamIds   string
+	Enabled   bool
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type AlertDelivery struct {
+	ID          string
+	EventID     string
+	Phase       string
+	ChannelID   string
+	ChannelName string
+	ChannelType string
+	Status      string
+	Attempts    int64
+	NextAt      int64
+	LeaseUntil  int64
+	Error       string
+	CreatedAt   int64
+	SentAt      int64
+}
+
+type AlertEvent struct {
+	ID         string
+	OrgID      string
+	TeamID     string
+	Kind       string
+	EventKey   string
+	Dedup      string
+	Title      string
+	Text       string
+	Severity   string
+	Data       string
+	State      string
+	CreatedAt  int64
+	SeenAt     int64
+	ResolvedAt int64
+}
+
 type Alias struct {
 	ID        string
 	OrgID     string
@@ -307,6 +354,17 @@ type Provider struct {
 	UpdatedAt int64
 }
 
+type ProviderCommitment struct {
+	ProviderID        string
+	Kind              string
+	AmountNanousd     int64
+	UsedBeforeNanousd int64
+	StartsAt          int64
+	EndsAt            int64
+	CreatedAt         int64
+	UpdatedAt         int64
+}
+
 type ProviderCredential struct {
 	ID         string
 	ProviderID string
@@ -354,11 +412,55 @@ type RecentRequest struct {
 	CostNanousd  int64
 	LatencyMs    int64
 	Tags         string
+	RouteReason  string
 }
 
 type RecoveryCode struct {
 	UserID   string
 	CodeHash string
+}
+
+type RequestLabel struct {
+	ID                   string
+	OrgID                string
+	CreatedAt            int64
+	KeyID                string
+	TeamID               string
+	ServiceAccountID     string
+	Provider             string
+	Model                string
+	Status               string
+	Difficulty           string
+	DifficultyConfidence float64
+	Kind                 string
+	KindConfidence       float64
+	InputTokens          int64
+	OutputTokens         int64
+	CostNanousd          int64
+	LabelModel           string
+	LabelCostNanousd     int64
+	LabelMs              int64
+}
+
+type RequestTypeSetting struct {
+	OrgID           string
+	Enabled         bool
+	Model           string
+	Backup          string
+	PayKeyID        string
+	Share           int64
+	KeyIds          string
+	PolicyIds       string
+	DailyCapNanousd int64
+	Answers         string
+	Compare         string
+	UpdatedAt       int64
+}
+
+type RequestTypeSpend struct {
+	OrgID string
+	Day   string
+	Nano  int64
 }
 
 type ResponseAffinity struct {

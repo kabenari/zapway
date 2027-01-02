@@ -215,6 +215,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/providers/{id}/commitment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** The provider's commitment or credit and what is used of it (an estimate) */
+        get: operations["getProviderCommitment"];
+        /** Set the provider's commitment or credit */
+        put: operations["putProviderCommitment"];
+        post?: never;
+        /** Remove the provider's commitment or credit */
+        delete: operations["deleteProviderCommitment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/providers/{id}/credentials/{cred_id}/limits": {
         parameters: {
             query?: never;
@@ -748,6 +769,259 @@ export interface paths {
          * @description Off by default. When allowed, the gateway downloads public advisory lists once a day from osv-vulnerabilities.storage.googleapis.com and api.github.com, and matches them locally.
          */
         put: operations["putAdvisories"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Alert channels, then those set on the server */
+        get: operations["listAlertChannels"];
+        put?: never;
+        /**
+         * Add an alert channel
+         * @description Secrets are stored encrypted and never returned. A webhook channel answers once with its signing_secret.
+         */
+        post: operations["createAlertChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-channels/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One alert channel */
+        get: operations["getAlertChannel"];
+        put?: never;
+        post?: never;
+        /** Delete an alert channel; its history stays */
+        delete: operations["deleteAlertChannel"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an alert channel
+         * @description A field left out is kept. Changing the mail server needs the password again, and the PagerDuty region the routing key. A webhook URL on a new host gets a new signing secret.
+         */
+        patch: operations["updateAlertChannel"];
+        trace?: never;
+    };
+    "/alert-channels/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a test message now
+         * @description The error is one of a fixed set of phrases. A PagerDuty test is resolved at once.
+         */
+        post: operations["testAlertChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-channels/{id}/signing-secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a webhook channel a new signing secret */
+        post: operations["rotateAlertSigningSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/alert-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Alert deliveries, newest first */
+        get: operations["listAlertHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/request-types/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Request type labelling setup */
+        get: operations["getRequestTypes"];
+        /**
+         * Save the setup and switch labelling on or off
+         * @description Switching on needs confirm_receiver to name the providers that get request text. Switching off keeps the rest as saved.
+         */
+        put: operations["putRequestTypes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/request-types/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Decision models that can label requests */
+        get: operations["listRequestTypeModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/request-types/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estimated daily labelling cost of a setup */
+        get: operations["estimateRequestTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/request-types/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the labelled requests add up to
+         * @description Covers labelled requests only; nothing is scaled up to the rest.
+         */
+        get: operations["getRequestTypeSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/request-types/try": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Label one typed text with one paid call */
+        post: operations["tryRequestType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/request-types/accuracy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the decision model against labelled rows
+         * @description Without rows, a built-in set of made-up examples is used. Starts no row after 20 seconds.
+         */
+        post: operations["checkRequestTypeAccuracy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Instance settings and where each comes from */
+        get: operations["getSettings"];
+        /**
+         * Save instance settings
+         * @description A setting given by flag or environment answers 409 conflict. A retention that would delete logs answers 409 confirm_required unless confirm_delete is true.
+         */
+        put: operations["putSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/settings/log-retention/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a retention of days would delete now */
+        get: operations["previewLogRetention"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2661,6 +2935,161 @@ export interface components {
             provider: components["schemas"]["ProviderLimit"];
             credentials: components["schemas"]["CredentialLimit"][];
         };
+        RequestAnswer: {
+            value: string;
+            description: string;
+        };
+        RequestAnswers: {
+            difficulty: components["schemas"]["RequestAnswer"][];
+            kinds: components["schemas"]["RequestAnswer"][];
+        };
+        RequestTypes: {
+            configured: boolean;
+            enabled: boolean;
+            model: string;
+            backup: string;
+            pay_key_id: string;
+            share: number;
+            key_ids: string[];
+            policy_ids: string[];
+            daily_cap_usd: number;
+            answers: components["schemas"]["RequestAnswers"];
+            compare: {
+                [key: string]: string;
+            };
+            receivers: string[];
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        RequestTypesInput: {
+            enabled: boolean;
+            model?: string;
+            backup?: string;
+            pay_key_id?: string;
+            share?: number;
+            key_ids?: string[];
+            policy_ids?: string[];
+            daily_cap_usd?: number;
+            answers?: components["schemas"]["RequestAnswers"];
+            compare?: {
+                [key: string]: string;
+            };
+            confirm_receiver?: string[];
+        };
+        RequestTypeModel: {
+            model: string;
+            provider: string;
+            provider_name: string;
+            input_usd_per_mtok: number;
+            output_usd_per_mtok: number;
+        };
+        RequestTypeModelList: {
+            data: components["schemas"]["RequestTypeModel"][];
+        };
+        RequestTypeEstimate: {
+            requests_7d: number;
+            daily_usd: number | null;
+        };
+        RequestTypeGroup: {
+            id: string;
+            name: string;
+            labelled: number;
+            difficulty: {
+                [key: string]: number;
+            };
+            kinds: {
+                [key: string]: number;
+            };
+        };
+        RequestTypeServed: {
+            model: string;
+            labelled: number;
+        };
+        RequestTypeSaving: {
+            saved_usd: number;
+            counted: number;
+            min_confidence: number;
+        };
+        RequestTypeSummary: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            group: string;
+            labelled: number;
+            private: number;
+            failed: number;
+            groups: components["schemas"]["RequestTypeGroup"][];
+            models: components["schemas"]["RequestTypeServed"][];
+            difficulty_confidence: number;
+            kind_confidence: number;
+            label_cost_usd: number;
+            label_ms: number;
+            dropped: number;
+            capped: number;
+            estimate: components["schemas"]["RequestTypeSaving"] | null;
+        };
+        RequestTypeTry: {
+            private: boolean;
+            difficulty: string;
+            difficulty_confidence: number;
+            kind: string;
+            kind_confidence: number;
+            model: string;
+            compare_model: string;
+            cost_usd: number;
+            ms: number;
+        };
+        RequestTypeScore: {
+            value: string;
+            right: number;
+            total: number;
+        };
+        RequestTypeAccuracy: {
+            builtin: boolean;
+            rows: number;
+            run: number;
+            unanswered: number;
+            private_skipped: number;
+            difficulty: components["schemas"]["RequestTypeScore"][];
+            kinds: components["schemas"]["RequestTypeScore"][];
+            cost_usd: number;
+            stopped_early: boolean;
+            capped: boolean;
+        };
+        ProviderCommitmentValues: {
+            /**
+             * @description A promised spend or a prepaid credit.
+             * @enum {string}
+             */
+            kind: "commitment" | "credit";
+            amount_usd: number;
+            /** @description Used before or outside the gateway. */
+            used_before_usd?: number;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+        };
+        ProviderCommitment: {
+            /** @enum {string} */
+            kind: "commitment" | "credit";
+            amount_usd: number;
+            used_before_usd: number;
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            /** @description Estimate. Only calls through this gateway are counted. */
+            used_usd: number;
+            /** @description Estimated spend a day over the last 7 days; 0 until 3 days have spend. */
+            per_day_usd: number;
+            warnings: ("under_used" | "nearly_used" | "runs_out")[];
+        };
+        ProviderCommitmentReply: {
+            commitment: components["schemas"]["ProviderCommitment"] | null;
+            note: string;
+        };
         GuardrailTemplate: {
             id: string;
             name: string;
@@ -4163,6 +4592,11 @@ export interface components {
             ttfb_ms: number;
             attempts: number;
             fallbacks: number;
+            /**
+             * @description Why a headroom config picked the target.
+             * @enum {string}
+             */
+            route_reason: "" | "budget_saver" | "commitment" | "room" | "weights";
             tags: {
                 [key: string]: string;
             };
@@ -4188,6 +4622,11 @@ export interface components {
             ttfb_ms: number;
             attempts: number;
             fallbacks: number;
+            /**
+             * @description Why a headroom config picked the target.
+             * @enum {string}
+             */
+            route_reason: "" | "budget_saver" | "commitment" | "room" | "weights";
             tags: {
                 [key: string]: string;
             };
@@ -4253,6 +4692,142 @@ export interface components {
                 attempted_at: string | null;
                 error: string;
             }[];
+        };
+        AlertChannel: {
+            id: string;
+            name: string;
+            type: string;
+            kinds: ("budget" | "model_watch" | "security_finding" | "skill_run" | "provider_down" | "error_rate" | "policy_request" | "benchmark_finished" | "commitment")[];
+            team_ids: string[];
+            enabled: boolean;
+            /** @description set on the server and read-only */
+            server: boolean;
+            host?: string;
+            region?: string;
+            address?: string;
+            username?: string;
+            from?: string;
+            to?: string[];
+            /** @description names of the stored secrets */
+            secrets_set: string[];
+            last_result: components["schemas"]["AlertResult"] | null;
+            /** @description only in the answer that made it */
+            signing_secret?: string;
+        };
+        AlertResult: {
+            status: string;
+            error: string;
+            /** Format: date-time */
+            time: string;
+        };
+        AlertChannelList: {
+            data: components["schemas"]["AlertChannel"][];
+        };
+        AlertChannelCreate: {
+            /** @enum {string} */
+            type: "slack" | "email" | "pagerduty" | "teams" | "webhook";
+            name: string;
+            kinds: ("budget" | "model_watch" | "security_finding" | "skill_run" | "provider_down" | "error_rate" | "policy_request" | "benchmark_finished" | "commitment")[];
+            team_ids?: string[];
+            enabled?: boolean;
+            /** @description slack, teams and webhook */
+            url?: string;
+            /**
+             * @description pagerduty
+             * @enum {string}
+             */
+            region?: "us" | "eu";
+            /** @description pagerduty */
+            routing_key?: string;
+            /** @description email server, host:port */
+            address?: string;
+            username?: string;
+            password?: string;
+            from?: string;
+            to?: string[];
+        };
+        AlertChannelChange: {
+            name?: string;
+            kinds?: ("budget" | "model_watch" | "security_finding" | "skill_run" | "provider_down" | "error_rate" | "policy_request" | "benchmark_finished" | "commitment")[];
+            team_ids?: string[];
+            enabled?: boolean;
+            /** @description slack, teams and webhook */
+            url?: string;
+            /**
+             * @description pagerduty
+             * @enum {string}
+             */
+            region?: "us" | "eu";
+            /** @description pagerduty */
+            routing_key?: string;
+            /** @description email server, host:port */
+            address?: string;
+            username?: string;
+            password?: string;
+            from?: string;
+            to?: string[];
+        };
+        AlertTest: {
+            ok: boolean;
+            error: string;
+        };
+        AlertDelivery: {
+            id: string;
+            event_id: string;
+            kind: string;
+            title: string;
+            /** @enum {string} */
+            phase: "fired" | "resolved";
+            channel_id: string;
+            channel_name: string;
+            channel_type: string;
+            /** @enum {string} */
+            status: "pending" | "sent" | "failed";
+            attempts: number;
+            /** Format: date-time */
+            next_at: string | null;
+            error: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            sent_at: string | null;
+        };
+        AlertHistoryList: {
+            data: components["schemas"]["AlertDelivery"][];
+            next_after: string | null;
+        };
+        SwitchSetting: {
+            value: boolean;
+            /** @enum {string} */
+            source: "server" | "saved" | "default";
+        };
+        Settings: {
+            security_checks: components["schemas"]["SwitchSetting"];
+            model_watch: components["schemas"]["SwitchSetting"];
+            log_retention: {
+                days: number;
+                /** @enum {string} */
+                source: "server" | "saved" | "default";
+                /** @description false without a request log */
+                available: boolean;
+            };
+            server_only: {
+                name: string;
+                env: string;
+                set: boolean;
+            }[];
+        };
+        SettingsUpdate: {
+            security_checks?: boolean;
+            model_watch?: boolean;
+            log_retention_days?: number;
+            confirm_delete?: boolean;
+        };
+        RetentionPreview: {
+            days: number;
+            rows: number;
+            /** Format: date-time */
+            oldest_kept: string | null;
         };
         ModelWatch: {
             /** @description false when this deployment runs no model watch */
@@ -4953,6 +5528,87 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getProviderCommitment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The commitment, or null. Only calls through this gateway are counted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderCommitmentReply"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putProviderCommitment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderCommitmentValues"];
+            };
+        };
+        responses: {
+            /** @description The commitment now set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderCommitmentReply"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteProviderCommitment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -6219,6 +6875,504 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Advisories"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listAlertChannels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannelList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertChannelCreate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannel"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannel"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertChannelChange"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannel"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    testAlertChannel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertTest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    rotateAlertSigningSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertChannel"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listAlertHistory: {
+        parameters: {
+            query?: {
+                status?: "pending" | "sent" | "failed";
+                channel_id?: string;
+                kind?: string;
+                limit?: number;
+                /** @description next_after of the page before */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertHistoryList"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getRequestTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypes"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putRequestTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestTypesInput"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypes"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listRequestTypeModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypeModelList"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    estimateRequestTypes: {
+        parameters: {
+            query: {
+                model: string;
+                share: number;
+                key_id?: string[];
+                policy_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypeEstimate"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getRequestTypeSummary: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                group?: "key" | "team" | "service_account" | "model";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypeSummary"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    tryRequestType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypeTry"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    checkRequestTypeAccuracy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rows?: {
+                        text: string;
+                        difficulty: string;
+                        kind: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestTypeAccuracy"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    previewLogRetention: {
+        parameters: {
+            query: {
+                days: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPreview"];
                 };
             };
             400: components["responses"]["Error"];

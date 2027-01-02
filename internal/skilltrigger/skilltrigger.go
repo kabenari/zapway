@@ -51,8 +51,8 @@ type Config struct {
 	Queue   Queue
 	Calls   *dataplane.CallCounter
 	Pricing *pricing.Catalog
-	// Senders get a notice when a run of a trigger that asks for one ends.
-	Senders  []alerts.Sender
+	// Alerts takes a notice when a run of a trigger that asks for one ends.
+	Alerts   alerts.Publisher
 	Logger   *slog.Logger
 	Now      func() time.Time
 	Interval time.Duration // default 5s
@@ -87,8 +87,8 @@ func New(c Config) *Engine {
 // InputLabel binds a trigger's input to it.
 func InputLabel(id string) string { return "skill_trigger:" + id + ":input" }
 
-// SetSenders sets where notices go. Call it before Start.
-func (e *Engine) SetSenders(s []alerts.Sender) { e.c.Senders = s }
+// SetAlerts sets where notices go. Call it before Start.
+func (e *Engine) SetAlerts(p alerts.Publisher) { e.c.Alerts = p }
 
 // Refresh makes the counter watch the keys that have a trigger on calls. Call
 // it after adding one.
@@ -405,7 +405,7 @@ func (e *Engine) queue(ctx context.Context, t store.SkillTrigger, news []found) 
 // Finished tells the notification channels that a triggered run ended. The
 // notice names the run and never carries what it read or wrote.
 func (e *Engine) Finished(run store.SkillRun) {
-	if run.TriggerID == "" || len(e.c.Senders) == 0 {
+	if run.TriggerID == "" || e.c.Alerts == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -421,11 +421,14 @@ func (e *Engine) Finished(run store.SkillRun) {
 	subject := "zapway: skill " + name + " " + string(run.Status)
 	text := fmt.Sprintf("The skill %s ran on %s and is %s. Cost $%.4f. Open Skills to read the result (run %s).",
 		name, run.Model, run.Status, float64(run.CostNano)/1e9, run.ID)
-	a := alerts.Alert{Name: subject, Text: text, OrgID: run.OrgID, Data: map[string]any{"type": "skill_run", "text": text,
-		"run_id": run.ID, "skill": name, "status": string(run.Status), "key_id": run.KeyID, "org_id": run.OrgID}}
-	for _, s := range e.c.Senders {
-		if err := s.Send(ctx, a); err != nil {
-			e.c.Logger.Warn("skill run notice not sent", "channel", s.Name(), "error", err.Error())
-		}
+	teamID := ""
+	if k, err := e.c.Store.GetVirtualKey(ctx, run.KeyID); err == nil && k.TeamID != nil {
+		teamID = *k.TeamID
+	}
+	err = e.c.Alerts.Publish(ctx, alerts.Event{Key: "skill_run:" + run.ID, Kind: alerts.KindSkillRun, OrgID: run.OrgID,
+		TeamID: teamID, Title: subject, Text: text, Severity: alerts.SeverityInfo, Body: map[string]any{"type": "skill_run",
+			"text": text, "run_id": run.ID, "skill": name, "status": string(run.Status), "key_id": run.KeyID, "org_id": run.OrgID}})
+	if err != nil {
+		e.c.Logger.Warn("skill run notice not published", "run_id", run.ID, "error", err.Error())
 	}
 }

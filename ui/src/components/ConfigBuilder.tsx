@@ -37,6 +37,43 @@ function CodesInput({ path, codes, onChange }: { path: string; codes: number[] |
   );
 }
 
+// SaverInputs edits the cheaper model a headroom group moves to when the
+// caller's budget is nearly used.
+function SaverInputs({ path, node, onChange }: { path: string; node: ConfigNode; onChange: (n: ConfigNode) => void }) {
+  const saver = node.strategy?.saver;
+  const change = (model: string, at: number | undefined) => {
+    const next = { ...(model && { model }), ...(at !== undefined && { at_percent: at }) };
+    onChange({ ...node, strategy: { mode: "headroom", ...(Object.keys(next).length > 0 && { saver: next }) } });
+  };
+  return (
+    <>
+      <label className={field}>
+        Saver model
+        <Input
+          aria-label={`${path} saver model`}
+          className="w-72 font-mono"
+          list="model-slugs"
+          placeholder="none"
+          value={saver?.model ?? ""}
+          onChange={(e) => change(e.target.value, saver?.at_percent ?? (e.target.value ? 80 : undefined))}
+        />
+      </label>
+      {saver && (
+        <label className={field}>
+          Use it from this % of the budget
+          <Input
+            aria-label={`${path} saver percent`}
+            className="w-20"
+            inputMode="numeric"
+            value={saver.at_percent ?? ""}
+            onChange={(e) => change(saver.model ?? "", number(e.target.value))}
+          />
+        </label>
+      )}
+    </>
+  );
+}
+
 function Node({ node, path, weighted, onChange, onRemove }: NodeProps) {
   const group = node.targets !== undefined;
   const mode = node.strategy?.mode ?? "";
@@ -66,6 +103,7 @@ function Node({ node, path, weighted, onChange, onRemove }: NodeProps) {
             <option value="fallback">Fallback</option>
             <option value="loadbalance">Load balance</option>
             <option value="roundrobin">Round robin</option>
+            <option value="headroom">Headroom</option>
             <option value="single">Single</option>
           </Select>
         ) : (
@@ -105,6 +143,7 @@ function Node({ node, path, weighted, onChange, onRemove }: NodeProps) {
             onChange={(c) => onChange(set(node, "strategy", c ? { mode, on_status_codes: c } : { mode }))}
           />
         )}
+        {group && mode === "headroom" && <SaverInputs path={path} node={node} onChange={onChange} />}
         <label className={field}>
           Retries
           <Input
@@ -160,7 +199,7 @@ function Node({ node, path, weighted, onChange, onRemove }: NodeProps) {
               key={i}
               node={t}
               path={`${path}.${i + 1}`}
-              weighted={mode === "loadbalance" || mode === "roundrobin"}
+              weighted={mode === "loadbalance" || mode === "roundrobin" || mode === "headroom"}
               onChange={(next) => setTarget(i, next)}
               onRemove={() => onChange({ ...node, targets: node.targets?.filter((_, j) => j !== i) ?? [] })}
             />

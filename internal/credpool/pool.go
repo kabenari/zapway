@@ -112,6 +112,12 @@ func WithChoice(ctx context.Context, c *Choice) context.Context {
 	return context.WithValue(ctx, choiceKey{}, c)
 }
 
+// ChoiceFrom returns the choice of ctx, or nil when it has none.
+func ChoiceFrom(ctx context.Context) *Choice {
+	c, _ := ctx.Value(choiceKey{}).(*Choice)
+	return c
+}
+
 // Pick returns the next credential. It skips credentials that are cooling down.
 // It returns provider.ErrNoCredentials only when the pool is empty, and ctx.Err()
 // when ctx is already done. When every credential is cooling it returns the one

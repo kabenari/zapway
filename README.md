@@ -164,6 +164,40 @@ needs a price for every model called. Each attempt reserves its estimated tokens
 and cost first, so a budget can be passed only by how far those estimates were
 low.
 
+#### Headroom routing
+
+A config with `"strategy":{"mode":"headroom"}` sends each call where there is
+room, and moves on before a limit is hit:
+
+```json
+{"strategy": {"mode": "headroom", "saver": {"at_percent": 80, "model": "openai/small"}},
+ "targets": [{"model": "openai/gpt", "weight": 2}, {"model": "azure/gpt", "weight": 1}]}
+```
+
+For each request, from memory only:
+
+1. **Saver** (optional). Once the caller's budget (key, service account, team or
+   shared budget) is `at_percent` used, the saver model replaces the targets, if
+   the key may use it and it has a price. At 100% the call is refused as before.
+2. **Commitment.** A target whose provider has a commitment or credit with money
+   left comes first, the one ending soonest first, while it has 5% room or more.
+3. **Room.** Otherwise targets share the calls by weight times room. Room is read
+   from the provider limits above and from the provider's rate limit reply
+   headers. With no information the weights alone decide.
+
+A request moved to the saver model does not go back to the normal targets if the
+saver fails; while the saver's circuit is open, the normal targets are used.
+
+A failed call goes to the next target, only before the first byte. The reply
+header `x-gw-route-reason` and the log detail say why: `budget_saver`,
+`commitment`, `room` or `weights`.
+
+Set a commitment or credit on a provider's page (or `PUT
+$A/providers/{id}/commitment`). Its used amount is an estimate: **only calls
+through this gateway are counted.** The `commitment` alert warns when a
+commitment will not be used up, or a credit is 90% used or will run out early.
+Room and reply headers are counted per replica.
+
 #### Pricing a model
 
 The shipped price list is empty, so a finite budget refuses every model that has
@@ -411,7 +445,8 @@ while a key uses it, nor a provider while a budget names it.
 
 Every budget (key, service account, team, organisation, shared and provider) can
 raise an alert at 50%, 80% and 100% of its limit, once per threshold per period.
-Alerts are on when at least one channel is set, through the environment only:
+Alerts go to the channels added on the **Alerts** page (see below), and to the
+channels set through the environment:
 
 | Variable | Channel |
 |---|---|
@@ -425,10 +460,38 @@ A private or loopback webhook or mail server must be listed in
 `GW_ALLOWED_PRIVATE_HOSTS`. Budgets are checked every 10 seconds, away from the
 request path. When several thresholds are crossed at once, one alert names the
 highest. Strict enforcement refuses requests before spend reaches the limit, so
-a budget that is at least 80% spent and refuses one counts as 100%. An alert is
-retried while every channel fails; once one channel has it, it is not repeated.
+a budget that is at least 80% spent and refuses one counts as 100%. A channel
+that fails is retried on its own for a day; the others are not sent it again.
 A `total` budget alerts once per threshold ever, also after its limit is raised.
 When first turned on, budgets already past a threshold alert once.
+
+#### Alert channels
+
+Admins add channels on the **Alerts** page (`/api/v1/alert-channels`): Slack,
+email, PagerDuty, Microsoft Teams, or a webhook of your own. No restart is
+needed. Each channel picks what it gets: budget thresholds, model watch
+problems, security findings, finished skill runs and benchmarks, a provider
+that is down, many server errors, and policy requests. PagerDuty takes only the
+alerts that can end, and closes the incident when they do. A channel may name
+teams: a team's alerts then go only to the channels that name it. The channels
+from `GW_ALERT_*` are listed there too, read only, and get budget, model watch,
+skill run and security finding alerts as before.
+
+- Saving a channel needs `GW_MASTER_KEY`. Web addresses, keys and passwords are
+  stored encrypted and never shown again. Use **Test** to see the real answer.
+- Private and loopback addresses are refused unless listed in
+  `GW_ALLOWED_PRIVATE_HOSTS`; only those may use plain `http`.
+- A webhook gets JSON signed in the Standard Webhooks way (`webhook-id`,
+  `webhook-timestamp`, `webhook-signature`). The signing secret is shown once.
+- A failed delivery is retried with growing waits for a day. The History tab
+  shows each attempt and is kept for 90 days.
+
+#### Settings
+
+The **Settings** page turns the security checks and the model watch on or off and
+sets how long request logs are kept, without a restart. A value set by a flag or
+environment variable on the server wins and is shown as locked. Keeping logs for
+fewer days asks for confirmation, because it deletes rows.
 
 #### Service accounts
 
@@ -596,6 +659,28 @@ retirement feed, deprecations.info, adds shutdown dates only after an admin
 allows it on that page. Turn the model watch off with `GW_MODEL_WATCH=off`
 (flag `-model-watch`).
 
+### Smart routing: request types
+
+Models > Smart routing shows what kind of requests your keys send. It watches
+only: no request is changed or delayed.
+
+A switched-on key's chat completions, messages and responses requests are
+labelled after the reply, by a decision model you choose, with two questions: how
+hard is it, and what kind of task is it. The labels are paid by a key you choose,
+under its limits and a daily cap in USD that holds over all replicas.
+
+What is sent: the last user message, up to three earlier ones and the start of
+the system prompt, 4,000 characters at most. Never files, tool results or
+replies. Nothing is sent for a request whose text the built-in personal-data and
+secrets rules match anywhere, for a zero-retention key, or when the key does not
+allow the decision model. Those rules do not find names, addresses or other
+free-form personal data, and the decision provider may keep what it is sent.
+
+No request text is stored: a row holds the labels, the model that served it,
+token counts and costs, and is removed after 90 days. Requests still waiting are
+lost on shutdown. The estimated saving compares labelled requests only with the
+cheaper models you name; it does not measure the quality of their answers.
+
 ### Audio and decisions
 
 - `POST /v1/audio/speech` and `POST /v1/audio/transcriptions` take OpenAI's
@@ -688,7 +773,8 @@ Logging in:
   `zapway_auth_failures_total`; 100 an hour from one address is a security
   finding.
 - **Security findings** of medium or high severity are sent once to the alert
-  channels set for budget alerts.
+  channels set on the server and to those added on the Alerts page for security
+  findings.
 
 ### Auto-protect and the emergency stop
 

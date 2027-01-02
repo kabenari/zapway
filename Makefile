@@ -12,7 +12,7 @@ SQLC ?= go run github.com/sqlc-dev/sqlc/cmd/sqlc@v$(SQLC_VERSION)
 GOVULNCHECK_VERSION := 1.11.0
 
 .DEFAULT_GOAL := help
-.PHONY: help build vet test test-pg lint fmt sqlc sqlc-check vulncheck ui-vulncheck migrate-check conformance live-judge live-guardrails live-ollama live-anthropic live-gemini live-azure-openai live-azure-foundry live-bedrock live-vertex check run smoke smoke-providers agent-status agent-plan agent-run \
+.PHONY: help build vet test test-pg lint fmt sqlc sqlc-check vulncheck ui-vulncheck migrate-check conformance live-judge live-guardrails live-ollama live-anthropic live-gemini live-azure-openai live-azure-foundry live-bedrock live-vertex live-request-types check run smoke smoke-providers agent-status agent-plan agent-run \
 	ui-deps ui ui-api ui-api-check ui-test ui-check ui-dev build-ui \
 	docker-build compose-check compose-up compose-down compose-verify \
 	notices notices-check release-snapshot
@@ -88,6 +88,9 @@ live-bedrock: ## Run the bedrock adapter against a real account (default credent
 
 live-vertex: ## Run the vertex adapter against a real project (ADC by default): VERTEX_PROJECT=... VERTEX_REGION=us-central1 VERTEX_MODEL=gemini-2.5-flash make live-vertex
 	ZW_LIVE_VERTEX=1 go test -race -count=1 -run LiveVertex -v ./providers/vertex/
+
+live-request-types: ## Label the built-in rows with a real decision model (paid): DECISION_TYPE=openai DECISION_MODEL=<model> DECISION_API_KEY=... make live-request-types
+	ZW_LIVE_REQUEST_TYPES=1 go test -count=1 -run LiveRequestTypes -v ./internal/reqtypes/
 
 check: build vet lint sqlc-check test ## Everything CI runs
 
