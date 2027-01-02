@@ -13,6 +13,7 @@ package snapshot
 
 import (
 	"encoding/json"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -35,6 +36,11 @@ type Key struct {
 	Metadata         json.RawMessage
 	Disabled         bool
 	ExpiresAt        time.Time // zero = never
+	// AllowedSources are the prefixes the key may be used from; none allows
+	// any address.
+	AllowedSources []netip.Prefix
+	// Paused means auto-protect paused the key until an admin resumes it.
+	Paused bool
 }
 
 // Org is a tenant.
@@ -195,6 +201,8 @@ type scopeKey struct {
 // usable; obtain one from Holder.Current or Build. All methods are safe for
 // concurrent use.
 type Snapshot struct {
+	stopped, watchAddresses bool
+
 	version uint64
 	builtAt time.Time
 	stats   Stats
@@ -369,3 +377,9 @@ func SplitSlug(slug string) (provider, model string, ok bool) {
 	}
 	return provider, model, true
 }
+
+// TrafficStopped reports whether an admin has stopped all model traffic.
+func (s *Snapshot) TrafficStopped() bool { return s.stopped }
+
+// WatchAddresses reports whether auto-protect wants caller networks noted.
+func (s *Snapshot) WatchAddresses() bool { return s.watchAddresses }

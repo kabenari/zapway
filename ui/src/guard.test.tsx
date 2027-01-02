@@ -30,7 +30,9 @@ describe("login guard", () => {
     await waitFor(() => expect(app.router.state.location.pathname).toBe("/login"));
     expect(fake.callsTo("POST", /^\/auth\/logout$/)).toHaveLength(1);
     expect(fake.state.session).toBe(false);
-    expect(app.queryClient.getQueryCache().getAll().filter((q) => q.state.data !== undefined)).toHaveLength(0);
+    // The login page's own public question, which is about no user, may be there.
+    const cached = app.queryClient.getQueryCache().getAll().filter((q) => q.queryKey[0] !== "auth-options");
+    expect(cached.filter((q) => q.state.data !== undefined)).toHaveLength(0);
   });
 
   it("a 401 from any later call returns to /login", async () => {

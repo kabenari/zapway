@@ -69,6 +69,14 @@ func NewMetrics() *Metrics {
 	return m
 }
 
+// WatchWrongKeys exports the count of requests refused for a wrong key. Call it
+// at most once.
+func (m *Metrics) WatchWrongKeys(total func() int64) {
+	m.reg.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{
+		Name: "zapway_auth_failures_total", Help: "Data-plane requests with a key that was not accepted."},
+		func() float64 { return float64(total()) }))
+}
+
 // WatchPipeline exports the usage pipeline's loss counters. Call it at most
 // once.
 func (m *Metrics) WatchPipeline(stats func() Stats) {

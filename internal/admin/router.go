@@ -61,6 +61,29 @@ func (a *api) routes() []route {
 	return []route{
 		{http.MethodGet, "/openapi.yaml", "getOpenAPI", accPublic, a.getOpenAPI},
 		{http.MethodPost, "/auth/login", "login", accPublic, a.login},
+		{http.MethodPost, "/security/self-test", "runSelfTest", accAdmin, a.runSelfTest},
+		{http.MethodGet, "/security/self-test/prompts", "estimatePromptTest", accAdmin, a.getPromptEstimate},
+		{http.MethodPost, "/security/self-test/prompts", "runPromptTest", accAdmin, a.runPromptTest},
+		{http.MethodGet, "/protection", "getProtection", accRead, a.writeProtection},
+		{http.MethodPut, "/protection", "putProtection", accAdmin, a.putProtection},
+		{http.MethodGet, "/keys/{id}/protection", "getKeyProtection", accAll, a.getKeyProtection},
+		{http.MethodPut, "/keys/{id}/protection", "putKeyProtection", accAdmin, a.putKeyProtection},
+		{http.MethodPost, "/keys/{id}/resume", "resumeKey", accAdmin, a.resumeKey},
+		{http.MethodPost, "/traffic/stop", "stopTraffic", accAdmin, a.stopTraffic},
+		{http.MethodPost, "/traffic/start", "startTraffic", accAdmin, a.startTraffic},
+		{http.MethodGet, "/auth/options", "getAuthOptions", accPublic, a.getAuthOptions},
+		{http.MethodPost, "/auth/password-reset", "requestPasswordReset", accPublic, a.requestPasswordReset},
+		{http.MethodPost, "/auth/password-reset/confirm", "confirmPasswordReset", accPublic, a.confirmPasswordReset},
+		{http.MethodGet, "/auth/two-step", "getTwoStep", accSession, a.getTwoStep},
+		{http.MethodPost, "/auth/two-step/setup", "startTwoStep", accSession, a.startTwoStep},
+		{http.MethodPost, "/auth/two-step/confirm", "confirmTwoStep", accSession, a.confirmTwoStep},
+		{http.MethodPost, "/auth/two-step/recovery-codes", "replaceRecoveryCodes", accSession, a.replaceRecoveryCodes},
+		{http.MethodPost, "/auth/two-step/disable", "disableTwoStep", accSession, a.disableTwoStep},
+		{http.MethodDelete, "/users/{id}/two-step", "resetUserTwoStep", accAdmin, a.resetUserTwoStep},
+		{http.MethodGet, "/security/sign-in", "getSignInSettings", accRead, a.getSignInSettings},
+		{http.MethodPut, "/security/sign-in", "putSignInSettings", accAdmin, a.putSignInSettings},
+		{http.MethodGet, "/keys/{id}/allowed-sources", "getKeyAllowedSources", accAll, a.getKeySources},
+		{http.MethodPut, "/keys/{id}/allowed-sources", "putKeyAllowedSources", accAdmin, a.putKeySources},
 		{http.MethodPost, "/auth/logout", "logout", accSession, a.logout},
 		{http.MethodGet, "/auth/me", "getMe", accSession, a.me},
 		{http.MethodPost, "/auth/password", "changePassword", accSession, a.changePassword},
@@ -261,7 +284,7 @@ func (a *api) apiMux() http.Handler {
 		}
 		h := a.serve(handle)
 		if rt.Access != accPublic {
-			h = a.authenticate(rt.Access, h)
+			h = a.authenticate(rt.Access, unenrolledOps[rt.OperationID], h)
 		}
 		mux.Handle(rt.Method+" "+apiPrefix+rt.Path, h)
 	}

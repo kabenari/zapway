@@ -17,6 +17,11 @@ type userDTO struct {
 	Email string `json:"email"`
 	Name  string `json:"name"`
 	Role  string `json:"role"`
+	// TwoStep is whether two-step login is on; TwoStepRequired that the user
+	// must set it up before anything else. Only me, login and the user list
+	// say.
+	TwoStep         bool `json:"two_step"`
+	TwoStepRequired bool `json:"two_step_required"`
 }
 
 func toUserDTO(u store.User) userDTO {

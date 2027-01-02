@@ -167,7 +167,10 @@ func (a *api) mayRunAs(ctx context.Context, keyID, configID string) error {
 
 // playgroundError maps an error returned before anything was written.
 func playgroundError(err error) error {
+	var blocked *dataplane.BlockedError
 	switch {
+	case errors.As(err, &blocked):
+		return apiError{Status: http.StatusConflict, Code: blocked.Code, Message: blocked.Message}
 	case errors.Is(err, dataplane.ErrKeyNotFound), errors.Is(err, dataplane.ErrConfigNotFound):
 		return notFound()
 	case errors.Is(err, dataplane.ErrKeyInactive):

@@ -7,12 +7,14 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/benchmark"
+	"github.com/zapway/zapway/internal/clientaddr"
 	"github.com/zapway/zapway/internal/guardcheck"
 	"github.com/zapway/zapway/internal/health"
 	"github.com/zapway/zapway/internal/netguard"
@@ -27,8 +29,10 @@ import (
 // Deps is everything the admin API needs. A nil Store mounts the probes only
 // (used by tests that exercise the listeners, not the API).
 type Deps struct {
-	Ready *health.Readiness
-	Store store.Store
+	// SelfTest is this gateway's data plane, for the security self-test.
+	SelfTest SelfTestTarget
+	Ready    *health.Readiness
+	Store    store.Store
 	// Cipher encrypts provider credentials. It is nil when GW_MASTER_KEY is
 	// unset: credential writes then return 409 master_key_not_configured.
 	Cipher    *secrets.Cipher
@@ -73,6 +77,14 @@ type Deps struct {
 	// Guard decides which provider addresses are accepted and dialled. Nil
 	// means one that allows no private or loopback host.
 	Guard *netguard.Guard
+	// Proxies are the proxies whose forwarding headers count; nil trusts none.
+	Proxies *clientaddr.Proxies
+	// AdminURL is the address people use for this UI, for reset links; with
+	// Mailer it turns "forgot password" on.
+	AdminURL string
+	Mailer   Mailer
+	// Background runs work that outlives its request; nil starts a goroutine.
+	Background func(func())
 	// Checks checks and tries the outside checks of guardrails; nil makes one
 	// over Guard, without an AI judge.
 	Checks *guardcheck.Runner
@@ -125,6 +137,20 @@ type api struct {
 	security      SecurityChecks
 	modelWatch    bool
 	checks        *guardcheck.Runner
+
+	selfTarget  SelfTestTarget
+	self        http.Handler // this admin handler, for the self-test
+	hasMetrics  bool
+	selfTesting sync.Mutex
+
+	proxies      *clientaddr.Proxies
+	adminURL     string
+	mailer       Mailer
+	background   func(func())
+	codeThrottle *auth.Throttle // wrong second-factor codes
+	resetByAddr  *limiter
+	resetByUser  *limiter
+	resetSlots   chan struct{}
 }
 
 // NewHandler returns the admin-plane handler.
@@ -151,7 +177,9 @@ func NewHandler(d Deps) http.Handler {
 		a.log.Warn("admin ui is not built into this binary; run make build-ui")
 	}
 	mux.Handle("/", uh)
-	return mux
+	a.hasMetrics = d.Metrics != nil
+	a.self = a.hsts(mux)
+	return a.self
 }
 
 // newAPI resolves d's defaults.
@@ -159,6 +187,7 @@ func newAPI(d Deps) *api {
 	a := &api{st: d.Store, cipher: d.Cipher, reg: d.Providers, sessions: d.Sessions,
 		hasher: d.Hasher, throttle: d.Throttle, log: d.Logger, maxBody: d.Options.MaxBodyBytes, now: d.Now}
 	a.mcp = d.MCP
+	a.selfTarget = d.SelfTest
 	a.skillRuns, a.triggers = d.SkillRuns, d.SkillTriggers
 	a.providerUsage = d.ProviderUsage
 	a.playground, a.publicURL, a.logs, a.security = d.Playground, d.PublicURL, d.Logs, d.Security
@@ -196,6 +225,14 @@ func newAPI(d Deps) *api {
 		a.now = time.Now
 	}
 	a.modelWatch = d.ModelWatch
+	a.proxies, a.adminURL, a.mailer = d.Proxies, d.AdminURL, d.Mailer
+	a.codeThrottle = auth.NewThrottle(auth.ThrottleOptions{Now: d.Now})
+	a.resetByAddr = newLimiter(resetPerAddr, resetWindow)
+	a.resetByUser = newLimiter(1, resetCooldown)
+	a.resetSlots = make(chan struct{}, resetSenders)
+	if a.background = d.Background; a.background == nil {
+		a.background = func(f func()) { go f() }
+	}
 	return a
 }
 
@@ -208,4 +245,16 @@ func sleepContext(ctx context.Context, d time.Duration) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// hsts tells a browser that reached the admin plane over HTTPS to keep doing
+// so. It says nothing over plain HTTP, which browsers would ignore.
+func (a *api) hsts(next http.Handler) http.Handler {
+	public := strings.HasPrefix(strings.ToLower(a.adminURL), "https://")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if public || a.proxies.HTTPS(r) {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
 }

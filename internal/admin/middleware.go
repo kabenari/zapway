@@ -126,7 +126,7 @@ func (a *api) serve(h handlerFunc) http.Handler {
 // virtual key ("gw-...") or anything else is the same 401 as no credentials.
 // The user, org and role come from the session and the store, never from a
 // request header.
-func (a *api) authenticate(level access, next http.Handler) http.Handler {
+func (a *api) authenticate(level access, unenrolled bool, next http.Handler) http.Handler {
 	return a.serve(func(w http.ResponseWriter, r *http.Request) error {
 		token, viaCookie := tokenFrom(r)
 		if token == "" {
@@ -148,11 +148,28 @@ func (a *api) authenticate(level access, next http.Handler) http.Handler {
 			a.sessions.RevokeUser(u.ID)
 			return unauthorized()
 		}
+		sec, err := a.st.GetUserSecurity(r.Context(), u.ID)
+		if err != nil {
+			return mapStoreError(opRead, err)
+		}
+		if sessionEnded(sec, sess.CreatedAt) {
+			a.sessions.Revoke(token)
+			return unauthorized()
+		}
 		if !level.allows(u.Role) {
 			return forbidden("your role does not allow this operation")
 		}
 		if viaCookie && !safeMethod(r.Method) && !sameOrigin(r) {
 			return forbidden("cross-origin request rejected")
+		}
+		if !unenrolled {
+			required, err := a.twoStepRequired(r.Context(), u, sec)
+			if err != nil {
+				return err
+			}
+			if required {
+				return apiError{Status: http.StatusForbidden, Code: codeTwoStepRequired, Message: "set up two-step login to continue"}
+			}
 		}
 		ctx := context.WithValue(r.Context(), ctxPrincipal, principal{User: u, Token: token, ViaCookie: viaCookie})
 		next.ServeHTTP(w, r.WithContext(ctx))

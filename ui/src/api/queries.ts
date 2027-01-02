@@ -130,7 +130,7 @@ export function useLogin() {
   const api = useApi();
   return useMutation({
     gcTime: 0,
-    mutationFn: async (body: { email: string; password: string }): Promise<User> =>
+    mutationFn: async (body: { email: string; password: string; code?: string }): Promise<User> =>
       unwrap(await api.POST("/auth/login", { body })).user,
   });
 }

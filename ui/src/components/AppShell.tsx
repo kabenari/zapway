@@ -1,8 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Navigate, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useLogout, useMe } from "@/api/queries";
+import { StoppedBanner } from "@/components/Protection";
 import { Sidebar } from "@/components/Sidebar";
 import { RoleNotice } from "@/pages/RoleNotice";
+import { TwoStepRequired } from "@/pages/TwoStepRequired";
 
 /** AppShell is the layout behind the login guard: the sidebar and the current page. */
 export function AppShell() {
@@ -23,6 +25,7 @@ export function AppShell() {
   };
 
   const user = me.data;
+  if (user?.two_step_required) return <TwoStepRequired onSignOut={signOut} />;
   // Members see their own keys, key pages, skills, datasets and benchmarks; viewers have no pages yet.
   const member = user?.role === "member";
   if (user && user.role !== "admin" && !member) return <RoleNotice onSignOut={signOut} />;
@@ -35,6 +38,7 @@ export function AppShell() {
       </a>
       <Sidebar member={member} email={user?.email} onSignOut={signOut} />
       <main id="content" tabIndex={-1} className="mx-auto w-full max-w-6xl min-w-0 space-y-6 p-6">
+        <StoppedBanner enabled={user?.role === "admin"} />
         <Outlet />
       </main>
     </div>

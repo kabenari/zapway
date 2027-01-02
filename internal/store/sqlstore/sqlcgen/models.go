@@ -174,9 +174,30 @@ type Job struct {
 	ExpiresAt       int64
 }
 
+type KeyAddress struct {
+	KeyID     string
+	Address   string
+	FirstSeen int64
+	LastSeen  int64
+}
+
+type KeyProtection struct {
+	KeyID        string
+	Exempt       int64
+	PausedAt     int64
+	WouldPauseAt int64
+	Reason       string
+	QuietUntil   int64
+}
+
 type KeySharedBudget struct {
 	KeyID    string
 	BudgetID string
+}
+
+type KeySource struct {
+	KeyID   string
+	Sources string
 }
 
 type LimitPolicy struct {
@@ -242,6 +263,12 @@ type Org struct {
 	Name      string
 	CreatedAt int64
 	UpdatedAt int64
+}
+
+type PasswordReset struct {
+	TokenHash string
+	UserID    string
+	ExpiresAt int64
 }
 
 type Policy struct {
@@ -329,6 +356,11 @@ type RecentRequest struct {
 	Tags         string
 }
 
+type RecoveryCode struct {
+	UserID   string
+	CodeHash string
+}
+
 type ResponseAffinity struct {
 	KeyID        string
 	ResponseID   string
@@ -353,6 +385,7 @@ type SecurityFinding struct {
 	Status      string
 	FirstSeen   int64
 	LastSeen    int64
+	AlertedAt   int64
 }
 
 type ServiceAccount struct {
@@ -567,6 +600,15 @@ type User struct {
 	CreatedAt    int64
 	UpdatedAt    int64
 	LastLoginAt  int64
+}
+
+type UserSecurity struct {
+	UserID          string
+	TotpSecret      string
+	TotpEnabled     bool
+	TotpLastStep    int64
+	TotpFailures    int64
+	SessionsEndedAt int64
 }
 
 type VirtualKey struct {

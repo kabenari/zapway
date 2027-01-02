@@ -137,3 +137,14 @@ func plainHTTPHost(raw string) (string, bool) {
 	}
 	return host, true
 }
+
+// OldCredential is the age from which a provider credential counts as old.
+const OldCredential = oldCredential
+
+// MissingLimits names what nothing limits for the key: "rate limit", "budget".
+func MissingLimits(snap *snapshot.Snapshot, keyID string) []string {
+	return missingLimits(snap, policy.NewEngine(), keyID)
+}
+
+// PlainHTTPHost returns the host of an http:// URL that leaves this machine.
+func PlainHTTPHost(raw string) (string, bool) { return plainHTTPHost(raw) }

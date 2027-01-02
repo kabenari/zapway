@@ -15,6 +15,7 @@ import (
 	"github.com/zapway/zapway/internal/telemetry"
 
 	"github.com/zapway/zapway/internal/admin"
+	"github.com/zapway/zapway/internal/auth"
 	"github.com/zapway/zapway/internal/skillrun"
 	"github.com/zapway/zapway/internal/skills"
 	"github.com/zapway/zapway/internal/skilltrigger"
@@ -108,9 +109,10 @@ func (s stubRuns) KeyInfo(id string) (dataplane.KeyInfo, bool) {
 }
 
 func TestEveryAdminWriteIsAudited(t *testing.T) {
-	f := newFx(t, func(d *admin.Deps, _ *fx) {
+	f := newFx(t, func(d *admin.Deps, f *fx) {
 		d.Benchmarks = stubBenchmarks{}
-		d.Playground = (*dataplane.Gateway)(nil) // only its presence is read here
+		d.Playground = cannedSelf{selfTarget: selfTarget{f: f}} // only its presence is read elsewhere
+		d.SelfTest = d.Playground.(cannedSelf)
 		d.SkillRuns = skillrun.New(skillrun.Config{Store: d.Store, Cipher: d.Cipher, Gateway: stubRuns{st: d.Store}})
 		d.SkillTriggers = skilltrigger.New(skilltrigger.Config{Store: d.Store, Cipher: d.Cipher, Gateway: stubRuns{st: d.Store},
 			Queue: stubRuns{st: d.Store}})
@@ -408,6 +410,60 @@ func TestEveryAdminWriteIsAudited(t *testing.T) {
 	call("logout", session.Token, "POST", "/auth/logout", nil, 204)
 	do("deleteUser", "DELETE", "/users/"+user, nil, 204)
 
+	// Two-step login, sign-in rules, key addresses and password reset.
+	factorUser := f.mkUser("mo@example.com", store.RoleMember, nil)
+	mo := f.newSession(factorUser.ID)
+	call("startTwoStep", mo, "POST", "/auth/two-step/setup", map[string]any{"password": adminPassword}, 200)
+	sec, secErr := f.st.GetUserSecurity(t.Context(), factorUser.ID)
+	if secErr != nil {
+		t.Fatal(secErr)
+	}
+	totpSecret, err := f.cipher.Open(sec.TOTPSecret, admin.TOTPSecretLabel(factorUser.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	totpNow, err := auth.TOTPCode(string(totpSecret), f.clock.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codes struct {
+		RecoveryCodes []string `json:"recovery_codes"`
+	}
+	resp := f.as(mo, "POST", apiBase+"/auth/two-step/confirm", map[string]any{"code": totpNow})
+	resp.JSON(t, &codes)
+	event("confirmTwoStep")
+	ran["confirmTwoStep"] = true
+	resp = f.as(mo, "POST", apiBase+"/auth/two-step/recovery-codes", map[string]any{"password": adminPassword, "code": codes.RecoveryCodes[0]})
+	resp.JSON(t, &codes)
+	event("replaceRecoveryCodes")
+	ran["replaceRecoveryCodes"] = true
+	call("disableTwoStep", mo, "POST", "/auth/two-step/disable", map[string]any{"password": adminPassword, "code": codes.RecoveryCodes[0]}, 204)
+	do("resetUserTwoStep", "DELETE", "/users/"+factorUser.ID+"/two-step", nil, 204)
+	do("putSignInSettings", "PUT", "/security/sign-in", map[string]any{"require_two_step": false}, 200)
+	limited, _ := f.mkKey("limited")
+	event("createKey")
+	do("putKeyAllowedSources", "PUT", "/keys/"+limited+"/allowed-sources", map[string]any{"sources": []string{"192.0.2.0/24"}}, 200)
+	if err := f.st.SavePasswordReset(t.Context(), auth.HashResetToken("reset-token-value"), factorUser.ID, f.clock.Now().Add(time.Hour), f.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	call("confirmPasswordReset", "", "POST", "/auth/password-reset/confirm", map[string]any{"token": "reset-token-value", "password": pw3}, 204) //nolint:gosec // a test value
+	details = append(details, string(totpSecret))
+
+	// The security self-test.
+	do("runSelfTest", "POST", "/security/self-test", nil, 200)
+	est := map[string]any{"key_id": limited, "model": "any/model", "accept_cost_usd": 1}
+	do("runPromptTest", "POST", "/security/self-test/prompts", est, 200)
+
+	// Auto-protect and the emergency stop.
+	do("putProtection", "PUT", "/protection", map[string]any{"mode": "off"}, 200)
+	do("putKeyProtection", "PUT", "/keys/"+limited+"/protection", map[string]any{"exempt": false}, 200)
+	if ok, err := f.st.PauseKey(t.Context(), limited, "test", f.clock.Now()); err != nil || !ok {
+		t.Fatalf("pause = %v, %v", ok, err)
+	}
+	do("resumeKey", "POST", "/keys/"+limited+"/resume", nil, 200)
+	do("stopTraffic", "POST", "/traffic/stop", map[string]any{"confirm": "STOP"}, 200)
+	do("startTraffic", "POST", "/traffic/start", map[string]any{"confirm": "START"}, 200)
+
 	for op := range audited {
 		if !ran[op] {
 			t.Errorf("%s was never called: add it to this test", op)
@@ -479,4 +535,20 @@ func TestAuditListFiltersPagesAndExpires(t *testing.T) {
 	if len(got) != 1 {
 		t.Errorf("after 90 days = %d team events, want 1", len(got))
 	}
+}
+
+// cannedSelf answers the self-test without a data plane.
+type cannedSelf struct {
+	selfTarget
+}
+
+func (cannedSelf) Handler() http.Handler                        { return http.NotFoundHandler() }
+func (cannedSelf) ModelPrice(_, _ string) (pricing.Rates, bool) { return pricing.Rates{}, true }
+
+func (cannedSelf) RunAsKey(context.Context, http.ResponseWriter, dataplane.JobRequest) (telemetry.Event, error) {
+	return telemetry.Event{}, nil
+}
+
+func (cannedSelf) RunPlayground(context.Context, http.ResponseWriter, dataplane.PlaygroundRequest) (telemetry.Event, error) {
+	return telemetry.Event{}, nil
 }

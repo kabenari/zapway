@@ -32,6 +32,7 @@ import { LogsPage } from "@/pages/LogsPage";
 import { ModelsPage } from "@/pages/ModelsPage";
 import { ProviderDetailPage } from "@/pages/ProviderDetailPage";
 import { ProvidersPage } from "@/pages/ProvidersPage";
+import { ForgotPasswordPage, ResetPasswordPage } from "@/pages/ResetPages";
 import { SecurityPage } from "@/pages/SecurityPage";
 import { ServiceAccountPage } from "@/pages/ServiceAccountPage";
 import { TeamDetailPage } from "@/pages/TeamDetailPage";
@@ -52,6 +53,9 @@ const loginRoute = createRoute({
     typeof s.redirect === "string" ? { redirect: s.redirect } : {},
   component: LoginPage,
 });
+
+const forgotRoute = createRoute({ getParentRoute: () => rootRoute, path: "/forgot-password", component: ForgotPasswordPage });
+const resetRoute = createRoute({ getParentRoute: () => rootRoute, path: "/reset-password", component: ResetPasswordPage });
 
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -136,7 +140,7 @@ const benchmarksRoute = createRoute({
 const benchmarkRoute = createRoute({ getParentRoute: () => appRoute, path: "/benchmarks/$benchmarkId", component: BenchmarkPage });
 
 const routeTree = rootRoute.addChildren([
-  loginRoute,
+  loginRoute, forgotRoute, resetRoute,
   indexRoute,
   appRoute.addChildren([overviewRoute, analyticsRoute, logsRoute, auditRoute, securityRoute, providersRoute, providerRoute, modelsRoute, configsRoute, keysRoute, teamsRoute, teamRoute, accountRoute, budgetsRoute, policiesRoute, keyRoute, usersRoute, playgroundRoute, mcpRoute, skillsRoute, toolsRoute, datasetsRoute, benchmarksRoute, benchmarkRoute, guardrailsRoute]),
 ]);

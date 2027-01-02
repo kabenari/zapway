@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { useResetUserTwoStep } from "@/api/lockdown";
 import { useMe } from "@/api/queries";
 import { type Account, type UserPatch, useCreateUser, useDeleteUser, useUpdateUser, useUsers } from "@/api/teamQueries";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -155,6 +156,8 @@ function UserRow({ user, self }: { user: Account; self: boolean }) {
   const del = useDeleteUser();
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const reset = useResetUserTwoStep();
+  const [resetting, setResetting] = useState(false);
   return (
     <TR>
       <TD className="font-medium">{user.email}</TD>
@@ -162,6 +165,7 @@ function UserRow({ user, self }: { user: Account; self: boolean }) {
       <TD>{user.role}</TD>
       <TD>
         <Badge tone={user.disabled ? "gray" : "green"}>{user.disabled ? "Disabled" : "Active"}</Badge>
+        {user.two_step && <span className="ml-1 text-xs text-muted">two-step</span>}
       </TD>
       <TD className="space-x-2 whitespace-nowrap">
         <Button variant="outline" size="sm" aria-label={`Edit ${user.email}`} onClick={() => setEditing(true)}>
@@ -172,6 +176,21 @@ function UserRow({ user, self }: { user: Account; self: boolean }) {
             Delete
           </Button>
         )}
+        {!self && user.two_step && (
+          <Button variant="outline" size="sm" aria-label={`Reset two-step login of ${user.email}`} onClick={() => setResetting(true)}>
+            Reset two-step
+          </Button>
+        )}
+        <ConfirmDialog
+          open={resetting}
+          title={`Reset two-step login of ${user.email}?`}
+          description="Use this when they lost their phone and recovery codes. They are signed out, and sign in with the password alone."
+          confirmLabel="Reset"
+          pending={reset.isPending}
+          onCancel={() => setResetting(false)}
+          onConfirm={() => reset.mutate(user.id, { onSettled: () => setResetting(false) })}
+        />
+        <ErrorNotice error={reset.error} />
         {editing && <EditDialog user={user} self={self} onClose={() => setEditing(false)} />}
         <ConfirmDialog
           open={confirming}

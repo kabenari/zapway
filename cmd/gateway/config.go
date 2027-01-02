@@ -15,6 +15,7 @@ import (
 
 	"github.com/zapway/zapway/internal/alerts"
 	"github.com/zapway/zapway/internal/auth"
+	"github.com/zapway/zapway/internal/clientaddr"
 	"github.com/zapway/zapway/internal/jobs"
 	"github.com/zapway/zapway/internal/netguard"
 	"github.com/zapway/zapway/internal/requestlog"
@@ -105,6 +106,15 @@ type config struct {
 	// ModelWatchOff stops the model watch: -model-watch, GW_MODEL_WATCH,
 	// on|off, default on.
 	ModelWatchOff bool
+	// AdminURL is -admin-url, GW_ADMIN_URL: the address people use for the
+	// admin UI. Reset links are built from it; "" turns them off.
+	AdminURL string
+	// TrustedProxies is -trusted-proxies, GW_TRUSTED_PROXIES: the proxies whose
+	// forwarding headers count. Nil trusts none.
+	TrustedProxies *clientaddr.Proxies
+	// RecoverAdmin is -recover-admin: the e-mail of a locked-out user to let
+	// back in, then exit.
+	RecoverAdmin string
 	// Alerts are the budget alert channels, from the GW_ALERT_* environment
 	// variables only: they carry tokens and a password. Nil means no alerts. A
 	// pointer keeps config comparable.
@@ -174,7 +184,7 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 		}
 	}
 
-	var level, allowedHosts, identityHosts, checks, watch string
+	var level, allowedHosts, identityHosts, checks, watch, proxies string
 	fs := flag.NewFlagSet("gateway", flag.ContinueOnError)
 	var adminEmail string
 	fs.StringVar(&adminEmail, "admin-email", getenv("GW_ADMIN_EMAIL"), "email of the first admin, created on first start with GW_ADMIN_PASSWORD (env GW_ADMIN_EMAIL)")
@@ -203,6 +213,9 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 	fs.StringVar(&cfg.PricingOverride, "pricing-override", getenv("GW_PRICING_OVERRIDE"), "operator price override file; default pricing.override.yaml beside -db-path (env GW_PRICING_OVERRIDE)")
 	fs.StringVar(&checks, "security-checks", envOr("GW_SECURITY_CHECKS", "on"), "background checks for unusual usage and unsafe settings: on or off (env GW_SECURITY_CHECKS)")
 	fs.StringVar(&watch, "model-watch", envOr("GW_MODEL_WATCH", "on"), "background checks for removed, retiring and duplicate models, which list each provider's models daily: on or off (env GW_MODEL_WATCH)")
+	fs.StringVar(&cfg.AdminURL, "admin-url", getenv("GW_ADMIN_URL"), "URL people use to reach the admin UI, used in password reset links; https also sends HSTS (env GW_ADMIN_URL)")
+	fs.StringVar(&proxies, "trusted-proxies", getenv("GW_TRUSTED_PROXIES"), "reverse proxies whose X-Forwarded-For and X-Forwarded-Proto count, comma separated IPs or CIDRs (env GW_TRUSTED_PROXIES)")
+	fs.StringVar(&cfg.RecoverAdmin, "recover-admin", "", "give the user with this e-mail a new password, remove their two-step login, make them an enabled admin, then exit")
 	fs.BoolVar(&showVersion, "version", false, "print version and exit")
 	fs.BoolVar(&cfg.Healthcheck, "healthcheck", false, "probe /readyz on the data plane and exit 0 or 1; for container healthchecks")
 
@@ -227,6 +240,9 @@ func parseConfig(args []string, getenv func(string) string, stderr io.Writer) (c
 		if err := cfg.Guard.AllowIdentityHosts(strings.Split(identityHosts, ",")...); err != nil {
 			return config{}, false, fmt.Errorf("GW_ALLOWED_IDENTITY_HOSTS: %w", err)
 		}
+	}
+	if cfg.TrustedProxies, err = clientaddr.Parse(proxies); err != nil {
+		return config{}, false, fmt.Errorf("GW_TRUSTED_PROXIES: %w", err)
 	}
 	senders, err := alerts.FromEnv(getenv, cfg.Guard)
 	if err != nil {
@@ -386,6 +402,12 @@ func (c config) validate() error {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 			// The value is not echoed: a mistake here could be a secret.
 			return errors.New("public-url: want an http or https URL with a host and no credentials, query or fragment")
+		}
+	}
+	if c.AdminURL != "" {
+		u, err := url.Parse(c.AdminURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return errors.New("admin-url: want an http or https URL with a host and no credentials, query or fragment")
 		}
 	}
 	if strings.TrimSpace(c.DBPath) == "" {

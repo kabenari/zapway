@@ -638,17 +638,94 @@ Sessions are kept in memory, so a restart logs everyone out.
 Logging in:
 
 - After 30 failed logins in 15 minutes an address gets 429 (10 for one email).
-  Behind a reverse proxy all users share the proxy's address.
+  Behind a reverse proxy all users share the proxy's address unless it is in
+  `GW_TRUSTED_PROXIES`.
 - An email with more than 10 failures is answered slowly (up to 5 seconds) but
   never locked.
 - The session cookie is marked `Secure` when `GW_PUBLIC_URL` is `https://` (or
-  the gateway serves TLS itself). `X-Forwarded-Proto` is not read, so set it
-  when a TLS proxy is in front.
+  the gateway serves TLS itself). For this cookie `X-Forwarded-Proto` is not
+  read, so set `GW_PUBLIC_URL` when a TLS proxy is in front.
 - A browser gets the session only as a cookie. Other clients also get `token`
   in the login body.
 - Change your own password under "Change password" in the UI, or with
   `POST /api/v1/auth/password`. It signs out your other sessions.
 - A request with more than one `Authorization` header gets a 400 on both ports.
+
+### Sign-in protections
+
+- **Two-step login.** Each user turns it on from "Two-step login" in the UI,
+  with any authenticator app (6 digits, 30 seconds), and gets ten recovery
+  codes, shown once. It needs `GW_MASTER_KEY`. "Require two-step login" on the
+  Security page makes every local user set it up at their next visit. SSO users
+  use their provider's.
+- **Lost phone.** Sign in with a recovery code, or another admin presses "Reset
+  two-step" on the Users page.
+- **Locked out entirely.** On the server, with the gateway's database settings
+  in the environment:
+
+  ```bash
+  gateway -recover-admin you@example.com                            # binary
+  docker compose exec gateway /gateway -recover-admin you@example.com  # compose
+  ```
+
+  It prints a new password, removes that user's two-step login, makes them an
+  enabled admin and ends their sessions.
+- **Forgot password.** Offered on the sign-in page when SMTP is set
+  (`GW_ALERT_SMTP_ADDR`, `GW_ALERT_EMAIL_FROM` and `GW_ALERT_EMAIL_TO`, as for
+  budget alerts) and
+  `GW_ADMIN_URL` is the address of the admin UI. The link works once, for 30
+  minutes, and does not skip two-step login.
+- **Passwords** that are common or easy to guess are refused when set, from a
+  list in the binary. Passwords already in use keep working.
+- **Behind a reverse proxy** set `GW_TRUSTED_PROXIES` to its addresses (IPs or
+  CIDRs), so that login limits, key address rules and the audit log see the
+  caller. Forwarding headers from anyone else are ignored. The admin plane sends
+  HSTS when `GW_ADMIN_URL` is `https://` or a trusted proxy says the request
+  was.
+- **Allowed addresses.** A key can be limited to IPs or CIDRs on its page.
+- **Wrong keys** on the data plane are counted per address: past 20 a minute
+  the answer is slowed and becomes 429. Valid keys are unaffected. The count is
+  `zapway_auth_failures_total`; 100 an hour from one address is a security
+  finding.
+- **Security findings** of medium or high severity are sent once to the alert
+  channels set for budget alerts.
+
+### Auto-protect and the emergency stop
+
+Both are on the Security page.
+
+- **Auto-protect** is off by default. When on, a key is paused if, within one
+  clock hour, it spends more than max(5 x its usual busy hour, $5) or makes
+  more than max(5 x usual, 500) requests, **and** uses a model it had not used
+  in 30 days or calls from a new network (IPv4 /24, IPv6 /64). A key younger
+  than 7 days or with under 24 active hours is never paused. It is judged each
+  minute and needs the security checks. "Record only" shows what would have
+  been paused and changes nothing; networks are stored only while the mode is
+  not off.
+- A paused key gets 403 `key_paused`. The reason is shown on the Security page
+  and the key's page, sent to the alert channels, and mailed to the key's owner
+  when SMTP is set. An admin resumes it (it is then not judged for 24 hours) or
+  exempts it.
+- **Emergency stop** refuses every model call with 503 `traffic_stopped` on
+  every replica, until an admin starts traffic again. The admin UI, and MCP
+  tool calls, keep working. A replica takes a moment to see it.
+
+### Self-test
+
+The Security page has a **Self-test** for admins, and so does the command line:
+
+```sh
+gwctl selftest                                              # settings checks
+gwctl selftest -key KEY_ID -model provider/name -yes        # plus prompt attacks
+```
+
+It checks that model, admin and metrics routes refuse callers without
+credentials, and looks for admins without two-step login, keys without a budget
+or rate limit, plain HTTP, provider keys older than 90 days and allowed private
+hosts. It tests only the gateway it runs in, changes no setting and exits
+non-zero on a failure. The sample prompt attacks call a model: the key you name
+pays, and the estimate is shown first. For an attack test from outside, on a
+throwaway copy, see `docs/guidelines/attack-testing.md`.
 
 ### Provider addresses
 

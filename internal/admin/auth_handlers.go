@@ -3,7 +3,6 @@ package admin
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -16,6 +15,8 @@ import (
 type loginRequest struct {
 	Email    string         `json:"email"`
 	Password secrets.Secret `json:"password"`
+	// Code is an authenticator or recovery code, for a user with two-step login.
+	Code secrets.Secret `json:"code"`
 }
 
 type loginResponse struct {
@@ -45,7 +46,7 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) error {
 	if len(email) > 320 || len(req.Password.Reveal()) > 4*1024 {
 		return badRequest("email or password is too long")
 	}
-	ip := clientIP(r)
+	ip := a.clientIP(r)
 	ctx := r.Context()
 
 	if err := a.throttlePassword(ctx, ip, email); err != nil {
@@ -87,6 +88,23 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	a.throttle.Success(ip, email)
 
+	// The right password alone gives no session to a user with two-step login.
+	sec, err := a.st.GetUserSecurity(ctx, user.ID)
+	if err != nil {
+		return mapStoreError(opRead, err)
+	}
+	if sec.TOTPEnabled {
+		if req.Code.IsZero() {
+			return apiError{Status: http.StatusUnauthorized, Code: codeSecondFactorRequired, Message: "enter the code from your authenticator app, or a recovery code"}
+		}
+		if len(req.Code.Reveal()) > 64 {
+			return badRequest("code is too long")
+		}
+		if err := a.checkSecondFactor(ctx, ip, user, sec, req.Code.Reveal()); err != nil {
+			return err
+		}
+	}
+
 	var newHash string
 	if rehash {
 		// Best effort: a failure only means the old hash stays.
@@ -104,7 +122,11 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) error {
 	if fromBrowser(r) {
 		token = ""
 	}
-	writeJSON(w, http.StatusOK, loginResponse{Token: token, ExpiresAt: sess.ExpiresAt.UTC(), User: toUserDTO(user)})
+	dto := toUserDTO(user)
+	if dto.TwoStepRequired, err = a.twoStepRequired(ctx, user, sec); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, loginResponse{Token: token, ExpiresAt: sess.ExpiresAt.UTC(), User: dto})
 	return nil
 }
 
@@ -116,15 +138,8 @@ func (a *api) logout(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// clientIP is the peer address. Forwarding headers are not read: a caller
-// could write anything in them.
-func clientIP(r *http.Request) string {
-	ip, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return ip
-}
+// clientIP is the caller's address: the peer, or what a trusted proxy reports.
+func (a *api) clientIP(r *http.Request) string { return a.proxies.IP(r) }
 
 // fromBrowser reports whether a browser sent the request. Browsers put Origin,
 // and current ones Sec-Fetch-Mode, on every POST; command line clients do not.
@@ -187,16 +202,16 @@ func (a *api) changePassword(w http.ResponseWriter, r *http.Request) error {
 	if req.CurrentPassword.IsZero() || len(req.CurrentPassword.Reveal()) > 4*1024 {
 		return badRequest("current_password is required")
 	}
-	if err := checkPassword(req.NewPassword); err != nil {
-		return err
-	}
 	ctx := r.Context()
 	p := principalFrom(ctx)
 	u := p.User
+	if err := checkPassword(req.NewPassword, u.Email); err != nil {
+		return err
+	}
 	if u.AuthSource != "local" || u.PasswordHash == "" {
 		return badRequest("only a local user has a password")
 	}
-	ip := clientIP(r)
+	ip := a.clientIP(r)
 	if err := a.throttlePassword(ctx, ip, u.Email); err != nil {
 		return err
 	}
@@ -227,6 +242,10 @@ func (a *api) changePassword(w http.ResponseWriter, r *http.Request) error {
 	if _, err := a.st.UpdateUser(ctx, cur); err != nil {
 		return mapStoreError(opWrite, err)
 	}
+	// A reset link asked for before the change must not undo it.
+	if err := a.st.DropPasswordResets(ctx, u.ID); err != nil {
+		return mapStoreError(opWrite, err)
+	}
 	a.sessions.RevokeOthers(u.ID, p.Token)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
@@ -246,6 +265,17 @@ func (a *api) setSessionCookie(w http.ResponseWriter, r *http.Request, value str
 }
 
 func (a *api) me(w http.ResponseWriter, r *http.Request) error {
-	writeJSON(w, http.StatusOK, toUserDTO(principalFrom(r.Context()).User))
+	ctx := r.Context()
+	u := principalFrom(ctx).User
+	sec, err := a.st.GetUserSecurity(ctx, u.ID)
+	if err != nil {
+		return mapStoreError(opRead, err)
+	}
+	dto := toUserDTO(u)
+	dto.TwoStep = sec.TOTPEnabled
+	if dto.TwoStepRequired, err = a.twoStepRequired(ctx, u, sec); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, dto)
 	return nil
 }

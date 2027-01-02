@@ -1,5 +1,6 @@
 import { ChangePassword } from "@/components/ChangePassword";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
+import { TwoStep } from "@/components/TwoStep";
 import { Button } from "@/components/ui/button";
 
 /** RoleNotice replaces the pages for an account that is not an admin. */
@@ -11,6 +12,7 @@ export function RoleNotice({ onSignOut }: { onSignOut: () => void }) {
       <div className="flex gap-2">
         <Button onClick={onSignOut}>Sign out</Button>
         <ChangePassword />
+        <TwoStep />
       </div>
       <ThemeSwitch />
     </div>

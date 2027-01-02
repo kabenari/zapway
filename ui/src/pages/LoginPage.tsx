@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { ApiError, errorMessage } from "@/api/client";
+import { useAuthOptions } from "@/api/lockdown";
 import { meQuery, useApi, useLogin } from "@/api/queries";
 import { Icon } from "@/components/Icon";
 import { ThemeSwitch } from "@/components/ThemeSwitch";
@@ -32,6 +33,11 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string>();
+  const [code, setCode] = useState("");
+  // Set once the server has accepted the password and asked for the code.
+  const [needsCode, setNeedsCode] = useState(false);
+  const options = useAuthOptions();
+  const codeWanted = (e: unknown) => e instanceof ApiError && e.code === "second_factor_required";
 
   const submit = (ev: FormEvent) => {
     ev.preventDefault();
@@ -41,8 +47,11 @@ export function LoginPage() {
     }
     setProblem(undefined);
     login.mutate(
-      { email: email.trim(), password },
+      { email: email.trim(), password, ...(needsCode ? { code: code.trim() } : {}) },
       {
+        onError: (e) => {
+          if (codeWanted(e)) setNeedsCode(true);
+        },
         onSuccess: (user) => {
           setPassword("");
           // Seed "me" so the guard does not need a second round trip.
@@ -76,12 +85,25 @@ export function LoginPage() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
+        {needsCode && (
+          <div className="space-y-1">
+            <Label htmlFor="code">Code from your authenticator app, or a recovery code</Label>
+            <Input id="code" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} />
+          </div>
+        )}
         {problem && <Alert>{problem}</Alert>}
-        {login.error && <Alert>{loginError(login.error)}</Alert>}
+        {login.error && !codeWanted(login.error) && <Alert>{loginError(login.error)}</Alert>}
         <Button type="submit" className="w-full" disabled={login.isPending}>
           Sign in
         </Button>
       </form>
+      {options.data?.password_reset && (
+        <p className="text-sm">
+          <Link to="/forgot-password" className="underline">
+            Forgot your password?
+          </Link>
+        </p>
+      )}
       </div>
       <ThemeSwitch />
     </div>

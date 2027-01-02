@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { type Finding, type FindingFilter, useFindings, useSetFindingStatus } from "@/api/security";
 import { AdvisorySettings } from "@/components/AdvisorySettings";
+import { Protection } from "@/components/Protection";
+import { SelfTest } from "@/components/SelfTest";
+import { SignInSettings } from "@/components/SignInSettings";
 import { ErrorNotice } from "@/components/ErrorNotice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,7 +29,7 @@ export function SecurityPage() {
 
   return (
     <section className="space-y-4">
-      <PageHeader title="Security" purpose="Fixed checks on usage totals and settings, without AI. They change nothing." />
+      <PageHeader title="Security" purpose="Fixed checks on usage totals and settings, without AI. Only auto-protect, when on, changes anything." />
       {q.data && !q.data.checks_enabled && <p role="status">Security checks are turned off on this gateway.</p>}
       {q.data?.checks_enabled && (
         <p className="text-sm text-muted">
@@ -111,6 +114,9 @@ export function SecurityPage() {
           </TBody>
         </Table>
       )}
+      <Protection />
+      <SelfTest />
+      <SignInSettings />
       <AdvisorySettings />
     </section>
   );

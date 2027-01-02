@@ -254,6 +254,32 @@ admin_wi48() {
   jq -e '(.problems | type == "array") and (.feed.enabled | type == "boolean")' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "model watch listed" || fail "model watch listed" "HTTP $HTTP_CODE: $(short_err)"
 }
 
+# WI-81: sign-in protections. Reads only, except one create that must be refused.
+# Reads AH and A from admin_smoke.
+admin_wi81() {
+  http GET "$A/auth/options"
+  jq -e '.password_reset | type == "boolean"' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "sign-in options" || fail "sign-in options" "HTTP $HTTP_CODE: $(short_err)"
+  http GET "$A/auth/two-step" "" "$AH"
+  jq -e '.enabled | type == "boolean"' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "two-step status" || fail "two-step status" "HTTP $HTTP_CODE: $(short_err)"
+  http POST "$A/users" "$(jq -nc --arg e "smoke-common-$$@example.com" '{email: $e, name: "smoke", role: "viewer", password: "password1234"}')" "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "common password refused" || fail "common password refused" "HTTP $HTTP_CODE"
+}
+
+# WI-82: auto-protect and the emergency stop. Read-only: a smoke run never stops
+# traffic. Reads AH and A from admin_smoke.
+admin_wi82() {
+  http GET "$A/protection" "" "$AH"
+  jq -e '(.mode | type == "string") and (.keys | type == "array")' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "auto-protect status" || fail "auto-protect status" "HTTP $HTTP_CODE: $(short_err)"
+  http POST "$A/traffic/stop" '{"confirm":"no"}' "$AH"
+  [[ "$HTTP_CODE" == 400 ]] && pass "unconfirmed stop refused" || fail "unconfirmed stop refused" "HTTP $HTTP_CODE"
+}
+
+# WI-83: the self-test only reads. The prompt attacks cost money and are not run.
+admin_wi83() {
+  http POST "$A/security/self-test" "" "$AH"
+  jq -e '(.checks | length) == 8 and (.not_checked | length) > 0' <<<"$HTTP_BODY" >/dev/null 2>&1 && pass "security self-test" || fail "security self-test" "HTTP $HTTP_CODE: $(short_err)"
+}
+
 # WI-10: drives the admin API end to end. Everything it creates is deleted at the
 # end. The data plane picks up admin writes after the next snapshot publish, so
 # the data-plane calls retry for up to 5 seconds (20 x 250ms).
@@ -291,6 +317,9 @@ admin_smoke() {
   admin_wi56
   admin_wi40
   admin_wi48
+  admin_wi81
+  admin_wi82
+  admin_wi83
   admin_wi76
   [[ -n "$id_p" ]] && admin_wi77
   [[ -n "$id_p" ]] && admin_wi84

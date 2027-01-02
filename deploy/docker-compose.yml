@@ -26,6 +26,10 @@ services:
       GW_ADMIN_EMAIL: ${GW_ADMIN_EMAIL:?run deploy/init-env.sh, or set GW_ADMIN_EMAIL}
       GW_ADMIN_PASSWORD: ${GW_ADMIN_PASSWORD:?run deploy/init-env.sh, or set GW_ADMIN_PASSWORD (12 to 256 characters)}
       GW_LOG_LEVEL: ${GW_LOG_LEVEL:-info}
+      # The admin UI's address (turns on password reset links, with SMTP) and
+      # the reverse proxies whose forwarding headers count. See the README.
+      GW_ADMIN_URL: ${GW_ADMIN_URL:-}
+      GW_TRUSTED_PROXIES: ${GW_TRUSTED_PROXIES:-}
       # Private and loopback provider hosts the gateway may call. "ollama" is
       # the service below; keep it in the list if you add your own.
       GW_ALLOWED_PRIVATE_HOSTS: ${GW_ALLOWED_PRIVATE_HOSTS:-ollama}

@@ -65,6 +65,7 @@ func (s *syncBuf) String() string {
 
 // fx is a real SQLite store behind the real admin handler.
 type fx struct {
+	built    admin.Deps
 	t        *testing.T
 	st       *sqlite.Store
 	dbPath   string
@@ -139,9 +140,17 @@ func newFx(t *testing.T, opts ...fxOpt) *fx {
 	for _, o := range opts {
 		o(&d, f)
 	}
+	f.built = d
 	f.h = admin.NewHandler(d)
 	f.token = f.newSession(f.adminID)
 	return f
+}
+
+// deps is what the fixture's handler was built from, with change applied.
+func (f *fx) deps(change func(*admin.Deps)) admin.Deps {
+	d := f.built
+	change(&d)
+	return d
 }
 
 // newSession starts a session directly, without a login round trip.

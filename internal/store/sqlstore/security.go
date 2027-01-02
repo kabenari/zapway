@@ -49,7 +49,8 @@ func (s *Store) SaveSecurityFinding(ctx context.Context, f store.SecurityFinding
 func findingFrom(r sqlcgen.SecurityFinding) store.SecurityFinding {
 	return store.SecurityFinding{ID: r.ID, OrgID: r.OrgID, DedupKey: r.DedupKey, Kind: r.Kind,
 		Severity: store.Severity(r.Severity), SubjectType: r.SubjectType, SubjectID: r.SubjectID, Title: r.Title,
-		Detail: jsonRaw(r.Detail), Status: store.FindingStatus(r.Status), FirstSeen: fromMS(r.FirstSeen), LastSeen: fromMS(r.LastSeen)}
+		Detail: jsonRaw(r.Detail), Status: store.FindingStatus(r.Status), FirstSeen: fromMS(r.FirstSeen), LastSeen: fromMS(r.LastSeen),
+		AlertedAt: fromMS(r.AlertedAt)}
 }
 
 // GetSecurityFinding implements store.SecurityFindings.

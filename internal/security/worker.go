@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/zapway/zapway/internal/alerts"
 	"github.com/zapway/zapway/internal/snapshot"
 	"github.com/zapway/zapway/internal/store"
 )
@@ -48,6 +49,16 @@ type Options struct {
 	Components []Component
 	// Transport downloads advisories; nil means http.DefaultTransport.
 	Transport http.RoundTripper
+	// Alerts are the channels a finding of medium or high severity is sent to,
+	// once; none sends nothing.
+	Alerts []alerts.Sender
+	// WrongKeys lists the addresses that sent at least min wrong keys in the
+	// last hour; nil reports none.
+	WrongKeys func(min int) []WrongKeySource
+	// Addresses drains the caller networks the data plane noted; nil has none.
+	Addresses func() []store.KeyAddress
+	// Mailer tells a key's owner it was paused; nil sends nothing.
+	Mailer alerts.Mailer
 	// TempDir holds a downloaded archive while it is read; "" means os.TempDir.
 	TempDir string
 }
@@ -57,6 +68,7 @@ type Worker struct {
 	o          Options
 	components []Component
 	mu         sync.Mutex // serialises Scan
+	protecting sync.Mutex // serialises Protect
 	lastScan   atomic.Int64
 
 	cancel context.CancelFunc
@@ -102,6 +114,7 @@ func (w *Worker) Start(ctx context.Context) {
 		})
 	}
 	every(w.o.Interval, "security checks", func() error { return w.Scan(ctx) })
+	every(protectEvery, "auto-protect", func() error { return w.Protect(ctx) })
 	every(refreshTick, "advisory download", func() error {
 		fetched, err := w.Refresh(ctx)
 		if fetched {
@@ -154,9 +167,17 @@ func (w *Worker) Scan(ctx context.Context) error {
 		return err
 	}
 	var errs []error
-	for _, org := range orgs {
-		if err := w.scanOrg(ctx, org.ID, usage, vulnerable, now); err != nil {
+	for i, org := range orgs {
+		extra := vulnerable
+		if i == 0 {
+			// Wrong keys belong to no org: the first one hears of them.
+			extra = append(w.wrongKeys(now), vulnerable...)
+		}
+		if err := w.scanOrg(ctx, org.ID, usage, extra, now); err != nil {
 			errs = append(errs, fmt.Errorf("org %s: %w", org.ID, err))
+		}
+		if err := w.send(ctx, org.ID, now); err != nil {
+			errs = append(errs, fmt.Errorf("org %s alerts: %w", org.ID, err))
 		}
 	}
 	if err := w.o.Store.PruneSecurityFindings(ctx, now.Add(-retention)); err != nil {

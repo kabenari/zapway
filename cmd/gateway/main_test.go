@@ -146,7 +146,7 @@ func TestRun(t *testing.T) {
 			ctx:        cancelled,
 			args:       []string{"-data-addr", "127.0.0.1:0", "-admin-addr", "127.0.0.1:0", "-db-path", "{db}"},
 			wantCode:   0,
-			wantStderr: []string{"store opened", "schema_version=32", "snapshot loaded", "snapshot_version=1", "gateway started", "gateway stopped"},
+			wantStderr: []string{"store opened", "schema_version=41", "snapshot loaded", "snapshot_version=1", "gateway started", "gateway stopped"},
 			check: func(t *testing.T, dbPath string) {
 				if _, err := os.Stat(dbPath); err != nil {
 					t.Errorf("database file missing after run: %v", err)

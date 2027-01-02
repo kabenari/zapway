@@ -225,6 +225,9 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
       if (o) return json(o.status, o.body, o.headers);
     }
 
+    if (req.method === "GET" && path === "/auth/options") return json(200, { password_reset: false });
+    if (req.method === "POST" && path === "/auth/password-reset") return new Response(null, { status: 202 });
+    if (req.method === "POST" && path === "/auth/password-reset/confirm") return new Response(null, { status: 204 });
     if (req.method === "POST" && path === "/auth/login") {
       const b = body as { email: string; password: string };
       if (b.email !== state.user.email || b.password !== ADMIN_PASSWORD) {
@@ -239,6 +242,24 @@ export function createFakeApi(init: Partial<FakeState> = {}): FakeApi {
       return new Response(null, { status: 204 });
     }
     if (req.method === "GET" && path === "/auth/me") return json(200, state.user);
+    if (path === "/protection" || path.startsWith("/traffic/")) {
+      const stopped_at = path === "/traffic/stop" ? "2026-06-01T12:00:00Z" : null;
+      return json(200, { mode: "off", available: true, stopped_at, keys: [] });
+    }
+    if (/^\/keys\/[^/]+\/(protection|resume)$/.test(path)) {
+      return json(200, { key_id: "key_1", key_name: "k", exempt: false, paused_at: null, would_pause_at: null, reason: "" });
+    }
+    if (req.method === "GET" && path === "/auth/two-step") {
+      return json(200, { enabled: false, recovery_codes_left: 0, required: false, available: true });
+    }
+    if (req.method === "POST" && path === "/auth/two-step/setup") {
+      return json(200, { secret: "JBSWY3DPEHPK3PXP", otpauth_url: "otpauth://totp/zapway" });
+    }
+    if (req.method === "POST" && path === "/auth/two-step/confirm") return json(200, { recovery_codes: ["aaaa-bbbb", "cccc-dddd"] });
+    if (req.method === "GET" && path === "/security/sign-in") return json(200, { require_two_step: false, available: true });
+    if (/^\/keys\/[^/]+\/allowed-sources$/.test(path)) {
+      return json(200, { sources: req.method === "PUT" ? (body as { sources: string[] }).sources : [] });
+    }
     if (req.method === "POST" && path === "/auth/password") {
       const b = body as { current_password: string };
       if (b.current_password !== ADMIN_PASSWORD) {

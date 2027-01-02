@@ -10,7 +10,7 @@ import (
 )
 
 const getSecurityFinding = `-- name: GetSecurityFinding :one
-SELECT id, org_id, dedup_key, kind, severity, subject_type, subject_id, title, detail, status, first_seen, last_seen FROM security_findings WHERE org_id = ? AND id = ?
+SELECT id, org_id, dedup_key, kind, severity, subject_type, subject_id, title, detail, status, first_seen, last_seen, alerted_at FROM security_findings WHERE org_id = ? AND id = ?
 `
 
 type GetSecurityFindingParams struct {
@@ -34,6 +34,7 @@ func (q *Queries) GetSecurityFinding(ctx context.Context, arg GetSecurityFinding
 		&i.Status,
 		&i.FirstSeen,
 		&i.LastSeen,
+		&i.AlertedAt,
 	)
 	return i, err
 }
@@ -73,7 +74,7 @@ func (q *Queries) ListAdvisoryFeeds(ctx context.Context) ([]AdvisoryFeed, error)
 }
 
 const listSecurityFindings = `-- name: ListSecurityFindings :many
-SELECT id, org_id, dedup_key, kind, severity, subject_type, subject_id, title, detail, status, first_seen, last_seen FROM security_findings
+SELECT id, org_id, dedup_key, kind, severity, subject_type, subject_id, title, detail, status, first_seen, last_seen, alerted_at FROM security_findings
 WHERE org_id = ?1
   AND (?2 = '' OR status = ?2)
 ORDER BY last_seen DESC, id
@@ -108,6 +109,7 @@ func (q *Queries) ListSecurityFindings(ctx context.Context, arg ListSecurityFind
 			&i.Status,
 			&i.FirstSeen,
 			&i.LastSeen,
+			&i.AlertedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -205,7 +207,9 @@ ON CONFLICT (org_id, dedup_key) DO UPDATE SET
     title     = excluded.title,
     detail    = excluded.detail,
     last_seen = excluded.last_seen,
-    status    = CASE WHEN security_findings.status = 'resolved' THEN 'open' ELSE security_findings.status END
+    status    = CASE WHEN security_findings.status = 'resolved' THEN 'open' ELSE security_findings.status END,
+    -- A problem that comes back is reported again.
+    alerted_at = CASE WHEN security_findings.status = 'resolved' THEN 0 ELSE security_findings.alerted_at END
 `
 
 type UpsertSecurityFindingParams struct {
